@@ -614,6 +614,309 @@
   .list-row:hover { background: rgba(255, 255, 255, 0.018); }
   .list-row.muted-row { opacity: 0.45; }
 
+  /* ================= EXPANDABLE RULE BLOCK & LIVE PROCESS TREE ================= */
+  .rule-block {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+  }
+  .rule-block:last-child { border-bottom: none; }
+  .rule-block > .list-row { border-bottom: none; }
+  .rule-block.expanded > .list-row {
+    background: rgba(255, 255, 255, 0.02);
+  }
+
+  .tree-chevron-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-faint);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    margin-right: -4px;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .tree-chevron-btn:hover {
+    background: rgba(255, 255, 255, 0.065);
+    color: var(--text-primary);
+  }
+  .tree-chevron-btn svg {
+    width: 13px;
+    height: 13px;
+    stroke-width: 2;
+    transition: transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .tree-chevron-btn.open {
+    color: var(--text-secondary);
+  }
+  .tree-chevron-btn.open svg {
+    transform: rotate(90deg);
+  }
+
+  .rule-live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 19px;
+    padding: 0 7px;
+    border-radius: 999px;
+    border: 1px solid rgba(16, 185, 129, 0.24);
+    background: rgba(16, 185, 129, 0.09);
+    color: #34d399;
+    font-size: 10.5px;
+    font-weight: 550;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background 0.14s ease, border-color 0.14s ease;
+  }
+  .rule-live-pill:hover {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.4);
+  }
+  .rule-live-pill.ghost-only {
+    border-color: rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-secondary);
+  }
+  .rule-live-dot {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 50%;
+    background: var(--accent-emerald);
+    box-shadow: 0 0 7px rgba(16, 185, 129, 0.75);
+  }
+  .rule-live-pill.ghost-only .rule-live-dot {
+    background: var(--text-muted);
+    box-shadow: none;
+  }
+
+  .proc-tree-drawer {
+    display: none;
+    background: linear-gradient(180deg, rgba(8, 8, 11, 0.86) 0%, rgba(11, 11, 15, 0.92) 100%);
+    border-top: 1px solid rgba(255, 255, 255, 0.045);
+    box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.32);
+    padding: 10px 16px 12px 46px;
+  }
+  .rule-block.expanded > .proc-tree-drawer {
+    display: block;
+  }
+
+  .pt-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 7px;
+    font-size: 10.5px;
+    color: var(--text-faint);
+  }
+  .pt-header-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: 0.02em;
+  }
+
+  .pt-root-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .pt-children {
+    display: flex;
+    flex-direction: column;
+  }
+  .pt-branch {
+    position: relative;
+    padding-left: 20px;
+  }
+  .pt-branch::before {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.11);
+  }
+  .pt-branch:last-child::before {
+    bottom: auto;
+    height: 15px;
+  }
+  .pt-branch::after {
+    content: "";
+    position: absolute;
+    left: 7px;
+    top: 15px;
+    width: 10px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.11);
+  }
+
+  .pt-row {
+    min-height: 29px;
+    padding: 4px 8px;
+    border-radius: 7px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    transition: background 0.12s ease;
+  }
+  .pt-row:hover {
+    background: rgba(255, 255, 255, 0.032);
+  }
+  .pt-row.is-ghost {
+    opacity: 0.72;
+  }
+  .pt-row.is-unmanaged {
+    opacity: 0.62;
+  }
+
+  .pt-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+  }
+  .pt-node-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: #71717a;
+  }
+  .pt-node-dot.proxy {
+    background: var(--accent-emerald);
+    box-shadow: 0 0 6px rgba(16, 185, 129, 0.55);
+  }
+  .pt-node-dot.direct { background: #a1a1aa; }
+  .pt-node-dot.block { background: var(--accent-rose); }
+  .pt-node-dot.hollow {
+    background: transparent;
+    border: 1.5px dashed rgba(255, 255, 255, 0.35);
+    box-shadow: none;
+  }
+
+  .pt-proc-name {
+    font-size: 12px;
+    font-weight: 550;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pt-row.is-ghost .pt-proc-name {
+    font-style: italic;
+    color: var(--text-secondary);
+  }
+  .pt-pid {
+    font-size: 10.5px;
+    color: var(--text-faint);
+    flex-shrink: 0;
+  }
+
+  .pt-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 550;
+    white-space: nowrap;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.055);
+    color: var(--text-secondary);
+  }
+  .pt-badge.inherited {
+    background: rgba(16, 185, 129, 0.11);
+    color: #34d399;
+  }
+  .pt-badge.overridden {
+    background: rgba(245, 158, 11, 0.12);
+    color: #fbbf24;
+  }
+  .pt-badge.unmanaged {
+    background: transparent;
+    border: 1px dashed rgba(255, 255, 255, 0.16);
+    color: var(--text-muted);
+  }
+  .pt-badge.ghost {
+    background: rgba(255, 255, 255, 0.045);
+    color: var(--text-muted);
+  }
+
+  .pt-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .pt-host-hint {
+    max-width: 185px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-faint);
+    font-size: 10.5px;
+  }
+  .pt-exempt-btn {
+    height: 21px;
+    padding: 0 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    font-size: 10.5px;
+    font-weight: 550;
+    cursor: pointer;
+    opacity: 0.78;
+    transition: all 0.13s ease;
+  }
+  .pt-row:hover .pt-exempt-btn { opacity: 1; }
+  .pt-exempt-btn:hover {
+    background: var(--accent-white);
+    border-color: var(--accent-white);
+    color: #09090b;
+  }
+  .pt-empty {
+    padding: 8px 4px 4px;
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+  .ancestry-subline {
+    margin-top: 2px;
+    font-size: 10.5px;
+    color: var(--text-faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 245px;
+  }
+  .cell-nowrap { white-space: nowrap; }
+  .cell-host {
+    max-width: 210px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rule-jump-link {
+    color: var(--text-muted);
+    font-size: 11px;
+    cursor: pointer;
+    transition: color 0.12s ease;
+  }
+  .rule-jump-link:hover {
+    color: var(--text-primary);
+    text-decoration: underline;
+  }
+
   .app-identity {
     display: flex;
     align-items: center;
@@ -852,10 +1155,10 @@
 
   /* ================= LIVE CONNECTIONS TABLE ================= */
   .table-scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  table { width: 100%; border-collapse: collapse; }
   th {
     text-align: left;
-    padding: 10px 14px;
+    padding: 9px 10px;
     font-size: 11px;
     font-weight: 550;
     color: var(--text-faint);
@@ -863,7 +1166,7 @@
     white-space: nowrap;
   }
   td {
-    padding: 10px 14px;
+    padding: 9px 10px;
     font-size: 12px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.035);
     vertical-align: middle;
@@ -1738,7 +2041,21 @@
       clearBtn: '清空', followDefault: '默认', spawnedOn: '含子进程', spawnedOff: '仅主进程',
       defaultBadge: '默认', setDefault: '设为默认', test: '测速', testing: '测速中...',
       emptyRules: '当前方案暂无规则 · 点击右上角「运行中应用」或「添加应用」开始配置',
-      searchPlaceholder: '筛选应用或进程...'
+      searchPlaceholder: '筛选应用或活跃子进程...',
+      treeHeader: '实时命中进程树 · 含 60 秒瞬时子进程留痕',
+      treeEmpty: '当前未检测到运行中的匹配进程（如 git / curl 等瞬时子进程退出后将在此保留 60 秒）',
+      treeRefresh: '刷新',
+      nodeRoot: '主进程',
+      nodeInherited: '继承',
+      nodeUnmanaged: '未纳管（子进程关闭 → 直连）',
+      nodeExempted: '已豁免',
+      nodeExited: '已退出',
+      nodeAgo: '前',
+      nodeConns: '连接',
+      nodeIdle: '无网络活动',
+      exemptDirectBtn: '单独直连',
+      procsUnit: '进程',
+      recentUnit: '瞬时留痕'
     },
     en: {
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
@@ -1751,7 +2068,21 @@
       clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Subprocesses', spawnedOff: 'Main PID',
       defaultBadge: 'Default', setDefault: 'Set Default', test: 'Ping', testing: 'Pinging...',
       emptyRules: 'No rules configured yet. Click "Running Apps" or "Add App" to route an application.',
-      searchPlaceholder: 'Filter rules or processes...'
+      searchPlaceholder: 'Filter apps or active subprocesses...',
+      treeHeader: 'Live Process Tree · 60s Ephemeral Child Retention',
+      treeEmpty: 'No matching processes currently running (short-lived CLI children remain visible for 60s after exit).',
+      treeRefresh: 'Refresh',
+      nodeRoot: 'Main',
+      nodeInherited: 'Inherited',
+      nodeUnmanaged: 'Unmanaged (Main PID only → Direct)',
+      nodeExempted: 'Overridden',
+      nodeExited: 'Exited',
+      nodeAgo: 'ago',
+      nodeConns: 'conns',
+      nodeIdle: 'Idle',
+      exemptDirectBtn: 'Exempt Direct',
+      procsUnit: 'procs',
+      recentUnit: 'recent'
     }
   };
 
@@ -1763,11 +2094,14 @@
       proxies: [], defaultProxyId: null, activeProfileId: 'prof-default',
       profiles: [{ id: 'prof-default', name: 'Default', rules: [] }]
     },
+    ruleTrees: {},
     connections: [],
     logs: []
   };
 
   let currentTab = 'rules';
+  const expandedRuleIds = new Set();
+  const drawerRenderSig = new Map();
   let discoveredApps = [];
   let editingProxyId = null;
   let pendingDeleteProxyId = null;
@@ -2072,6 +2406,238 @@
     return 'ProcessName';
   }
 
+  function treeContainsQuery(nodes, q) {
+    if (!nodes || !q) return false;
+    for (const n of nodes) {
+      if ((n.processName || '').toLowerCase().includes(q) ||
+          (n.executablePath || '').toLowerCase().includes(q) ||
+          String(n.pid || '').includes(q) ||
+          treeContainsQuery(n.children, q)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function formatRuleLivePillState(tree) {
+    if (!tree) return { visible: false, ghostOnly: false, text: '' };
+    const active = tree.activeProcessCount || 0;
+    const ghost = tree.ghostProcessCount || 0;
+    if (active > 0) {
+      const label = ghost > 0
+        ? `${active} ${t('procsUnit')} · +${ghost}`
+        : `${active} ${t('procsUnit')}`;
+      return { visible: true, ghostOnly: false, text: label };
+    }
+    if (ghost > 0) {
+      return { visible: true, ghostOnly: true, text: `${ghost} ${t('recentUnit')}` };
+    }
+    return { visible: false, ghostOnly: false, text: '' };
+  }
+
+  function canOfferChildDirectExempt(rule, node) {
+    if (!rule || !node || node.depth < 1) return false;
+    if (node.status !== 'Inherited') return false;
+    if (rule.action === 'Direct' || node.effectiveAction === 'Direct') return false;
+    const effScope = inferRuleScope(rule);
+    if (effScope === 'ExactPath' && rule.executablePath && node.executablePath &&
+        rule.executablePath.toLowerCase() === node.executablePath.toLowerCase()) {
+      return false;
+    }
+    return !!(node.executablePath || node.processName);
+  }
+
+  function renderTreeNodesRecursive(rule, nodes, isRootLevel) {
+    if (!nodes || nodes.length === 0) return '';
+    return nodes.map(node => {
+      let dotClass = 'direct';
+      if (node.isExited || node.status === 'Unmanaged') dotClass = 'hollow';
+      else if (node.effectiveAction === 'Proxy') dotClass = 'proxy';
+      else if (node.effectiveAction === 'Block') dotClass = 'block';
+
+      let badgeHtml = '';
+      if (node.status === 'RootMatch') {
+        badgeHtml = `<span class="pt-badge">${escapeHtml(t('nodeRoot'))}</span>`;
+      } else if (node.status === 'Inherited') {
+        badgeHtml = `<span class="pt-badge inherited">${escapeHtml(t('nodeInherited'))} · L${node.depth}</span>`;
+      } else if (node.status === 'Overridden') {
+        const by = node.overriddenByRuleName
+          ? `${t('nodeExempted')} · ${node.effectiveAction} (${node.overriddenByRuleName})`
+          : `${t('nodeExempted')} · ${node.effectiveAction}`;
+        badgeHtml = `<span class="pt-badge overridden">${escapeHtml(by)}</span>`;
+      } else if (node.status === 'Unmanaged') {
+        badgeHtml = `<span class="pt-badge unmanaged">${escapeHtml(t('nodeUnmanaged'))}</span>`;
+      }
+
+      const ghostBadge = node.isExited
+        ? `<span class="pt-badge ghost">${escapeHtml(t('nodeExited'))} · ${node.exitedAgoSeconds}s ${escapeHtml(t('nodeAgo'))}</span>`
+        : '';
+
+      const hostHtml = node.lastHost
+        ? `<span class="pt-host-hint mono" title="${escapeHtml(node.lastHost)}">${escapeHtml(node.lastHost)}</span>`
+        : '';
+
+      const totalBytes = (node.bytesSent || 0) + (node.bytesReceived || 0);
+      const statsHtml = node.connectionCount > 0
+        ? `<span class="mono" style="color:var(--text-secondary);">${node.connectionCount} ${escapeHtml(t('nodeConns'))}${totalBytes > 0 ? ' · ' + formatBytes(totalBytes) : ''}</span>`
+        : `<span style="color:var(--text-faint);">${escapeHtml(t('nodeIdle'))}</span>`;
+
+      const exemptBtn = canOfferChildDirectExempt(rule, node)
+        ? `<button class="pt-exempt-btn" data-proc="${escapeHtml(node.processName || '')}" data-exe="${escapeHtml(node.executablePath || '')}" onclick="exemptChildFromButton(event, '${escapeHtml(rule.id)}', this)">${escapeHtml(t('exemptDirectBtn'))}</button>`
+        : '';
+
+      const childrenHtml = (node.children && node.children.length > 0)
+        ? `<div class="pt-children">${renderTreeNodesRecursive(rule, node.children, false)}</div>`
+        : '';
+
+      const rowHtml = `
+        <div class="pt-row ${node.isExited ? 'is-ghost' : ''} ${node.status === 'Unmanaged' ? 'is-unmanaged' : ''}">
+          <div class="pt-left" title="${escapeHtml(node.executablePath || node.processName)}">
+            <span class="pt-node-dot ${dotClass}"></span>
+            <span class="pt-proc-name mono">${escapeHtml(node.processName)}</span>
+            <span class="pt-pid mono">PID ${node.pid}</span>
+            ${badgeHtml}
+            ${ghostBadge}
+          </div>
+          <div class="pt-right">
+            ${hostHtml}
+            ${statsHtml}
+            ${exemptBtn}
+          </div>
+        </div>
+        ${childrenHtml}
+      `;
+
+      return isRootLevel ? `<div>${rowHtml}</div>` : `<div class="pt-branch">${rowHtml}</div>`;
+    }).join('');
+  }
+
+  function buildRuleTreeDrawerInnerHtml(rule) {
+    const tree = (appState.ruleTrees && appState.ruleTrees[rule.id]) || null;
+    const roots = (tree && tree.roots) || [];
+    const summaryBits = [];
+    if (tree && tree.totalConnections > 0) {
+      summaryBits.push(`${tree.totalConnections} ${t('nodeConns')}`);
+    }
+    if (tree && tree.totalBytes > 0) {
+      summaryBits.push(formatBytes(tree.totalBytes));
+    }
+    const summaryRight = summaryBits.length > 0
+      ? `<span class="mono" style="color:var(--text-muted);margin-right:8px;">${escapeHtml(summaryBits.join(' · '))}</span>`
+      : '';
+
+    const bodyHtml = roots.length === 0
+      ? `<div class="pt-empty">${escapeHtml(t('treeEmpty'))}</div>`
+      : `<div class="pt-root-list">${renderTreeNodesRecursive(rule, roots, true)}</div>`;
+
+    return `
+      <div class="pt-header">
+        <div class="pt-header-meta">
+          <span>${escapeHtml(t('treeHeader'))}</span>
+        </div>
+        <div style="display:flex;align-items:center;">
+          ${summaryRight}
+          <button class="ghost-chip" style="padding:1px 7px;font-size:10.5px;" onclick="refreshRuleTreesNow(event)">${escapeHtml(t('treeRefresh'))}</button>
+        </div>
+      </div>
+      ${bodyHtml}
+    `;
+  }
+
+  async function toggleRuleTree(ruleId, forceOpen = null) {
+    const shouldOpen = forceOpen !== null ? !!forceOpen : !expandedRuleIds.has(ruleId);
+    if (shouldOpen) expandedRuleIds.add(ruleId);
+    else expandedRuleIds.delete(ruleId);
+
+    const block = document.getElementById('rule-block-' + ruleId);
+    const chev = document.getElementById('rule-exp-' + ruleId);
+    const drawer = document.getElementById('rule-drawer-' + ruleId);
+    const prof = getActiveProfile();
+    const rule = (prof.rules || []).find(x => x.id === ruleId);
+
+    if (block && chev && drawer && rule) {
+      block.classList.toggle('expanded', shouldOpen);
+      chev.classList.toggle('open', shouldOpen);
+      if (shouldOpen) {
+        const html = buildRuleTreeDrawerInnerHtml(rule);
+        drawer.innerHTML = html;
+        drawerRenderSig.set(ruleId, JSON.stringify((appState.ruleTrees && appState.ruleTrees[ruleId]) || null));
+        const fresh = await rpc('refreshRuleTrees');
+        if (fresh && fresh.ruleTrees) {
+          appState.ruleTrees = fresh.ruleTrees;
+          patchLiveRuleTrees(true);
+        }
+      }
+    } else {
+      renderRules();
+    }
+  }
+
+  async function refreshRuleTreesNow(ev) {
+    if (ev) ev.stopPropagation();
+    const fresh = await rpc('refreshRuleTrees');
+    if (fresh && fresh.ruleTrees) {
+      appState.ruleTrees = fresh.ruleTrees;
+      patchLiveRuleTrees(true);
+    }
+  }
+
+  async function exemptChildFromButton(ev, parentRuleId, btnEl) {
+    ev.stopPropagation();
+    const processName = btnEl.getAttribute('data-proc') || '';
+    const executablePath = btnEl.getAttribute('data-exe') || '';
+    const res = await rpc('exemptSubprocess', { parentRuleId, processName, executablePath });
+    if (res && res.ok === false && res.error) {
+      showToast(res.error, 'error', 4500);
+      return;
+    }
+    if (res && res.state) applyFullState(res.state);
+    const isEn = appState.settings && appState.settings.language === 'en';
+    showToast(
+      isEn
+        ? `Exempted "${processName}" to Direct with top priority`
+        : `已为子进程「${processName}」创建高优先级直连豁免规则`,
+      'success',
+      4000);
+  }
+
+  function jumpToRuleTree(ruleId) {
+    if (!ruleId) return;
+    expandedRuleIds.add(ruleId);
+    switchTab('rules');
+    renderRules();
+    const el = document.getElementById('rule-block-' + ruleId);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function patchLiveRuleTrees(forceDrawerUpdate = false) {
+    const prof = getActiveProfile();
+    for (const r of (prof.rules || [])) {
+      const tree = (appState.ruleTrees && appState.ruleTrees[r.id]) || null;
+      const pillEl = document.getElementById('rule-pill-' + r.id);
+      if (pillEl) {
+        const pillState = formatRuleLivePillState(tree);
+        pillEl.style.display = pillState.visible ? 'inline-flex' : 'none';
+        pillEl.classList.toggle('ghost-only', pillState.ghostOnly);
+        const textSpan = pillEl.querySelector('.rule-pill-text');
+        if (textSpan && textSpan.textContent !== pillState.text) {
+          textSpan.textContent = pillState.text;
+        }
+      }
+
+      if (expandedRuleIds.has(r.id)) {
+        const drawerEl = document.getElementById('rule-drawer-' + r.id);
+        if (!drawerEl) continue;
+        if (!forceDrawerUpdate && drawerEl.querySelector('.pt-exempt-btn:hover')) continue;
+        const sig = JSON.stringify(tree);
+        if (forceDrawerUpdate || drawerRenderSig.get(r.id) !== sig) {
+          drawerRenderSig.set(r.id, sig);
+          drawerEl.innerHTML = buildRuleTreeDrawerInnerHtml(r);
+        }
+      }
+    }
+  }
+
   function renderRules() {
     const box = document.getElementById('rulesContainer');
     const prof = getActiveProfile();
@@ -2086,16 +2652,24 @@
 
     const indexed = allRules
       .map((r, idx) => ({ r, idx }))
-      .filter(({ r }) => !q ||
-        (r.displayName || '').toLowerCase().includes(q) ||
-        (r.processName || '').toLowerCase().includes(q) ||
-        (r.directoryPrefix || '').toLowerCase().includes(q));
+      .filter(({ r }) => {
+        if (!q) return true;
+        if ((r.displayName || '').toLowerCase().includes(q) ||
+            (r.processName || '').toLowerCase().includes(q) ||
+            (r.executablePath || '').toLowerCase().includes(q) ||
+            (r.directoryPrefix || '').toLowerCase().includes(q)) {
+          return true;
+        }
+        const tree = appState.ruleTrees && appState.ruleTrees[r.id];
+        return !!(tree && treeContainsQuery(tree.roots, q));
+      });
 
     if (indexed.length === 0) {
       box.innerHTML = `<div class="empty-state">${t('emptyRules')}</div>`;
       return;
     }
 
+    const treeChevRightSvg = `<svg viewBox="0 0 24 24"><polyline points="9 6 15 12 9 18"/></svg>`;
     const forkSvg = `<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2"/><line x1="12" y1="13.5" x2="12" y2="15.5"/></svg>`;
     const chevSvg = `<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
     const editSvg = `<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
@@ -2106,14 +2680,23 @@
         ? `<img src="${r.iconDataUrl}" alt="" />`
         : `<span>${escapeHtml((r.displayName || r.processName || 'A')[0].toUpperCase())}</span>`;
       const effScope = inferRuleScope(r);
-      let scopeBadge = '进程名';
+      const isEn = appState.settings && appState.settings.language === 'en';
+      let scopeBadge = isEn ? 'Process' : '进程名';
       let scopeText = r.processName || '';
       if (effScope === 'ExactPath') {
-        scopeBadge = '精准路径';
+        scopeBadge = isEn ? 'Exact Path' : '精准路径';
         scopeText = r.executablePath || r.processName || '';
       } else if (effScope === 'Directory') {
-        scopeBadge = '目录范围';
+        scopeBadge = isEn ? 'Directory' : '目录范围';
         scopeText = r.directoryPrefix || '';
+      }
+
+      const tree = (appState.ruleTrees && appState.ruleTrees[r.id]) || null;
+      const autoExpandSearch = !!(q && tree && treeContainsQuery(tree.roots, q));
+      const isExpanded = expandedRuleIds.has(r.id) || autoExpandSearch;
+      const pillState = formatRuleLivePillState(tree);
+      if (isExpanded) {
+        drawerRenderSig.set(r.id, JSON.stringify(tree));
       }
 
       const proxyChip = r.action === 'Proxy'
@@ -2124,43 +2707,55 @@
         : '';
 
       return `
-        <div class="list-row ${r.enabled ? '' : 'muted-row'}">
-          <div class="app-identity">
-            <div class="squircle-icon">${iconHtml}</div>
-            <div class="app-meta">
-              <div class="app-title-line">
-                <span class="app-title">${escapeHtml(r.displayName || r.processName)}</span>
+        <div id="rule-block-${escapeHtml(r.id)}" class="rule-block ${isExpanded ? 'expanded' : ''}">
+          <div class="list-row ${r.enabled ? '' : 'muted-row'}">
+            <div class="app-identity">
+              <button id="rule-exp-${escapeHtml(r.id)}" class="tree-chevron-btn ${isExpanded ? 'open' : ''}" onclick="toggleRuleTree('${escapeHtml(r.id)}')" title="Inspect Process Tree">
+                ${treeChevRightSvg}
+              </button>
+              <div class="squircle-icon" style="cursor:pointer;" onclick="toggleRuleTree('${escapeHtml(r.id)}')">${iconHtml}</div>
+              <div class="app-meta">
+                <div class="app-title-line">
+                  <span class="app-title" style="cursor:pointer;" onclick="toggleRuleTree('${escapeHtml(r.id)}')">${escapeHtml(r.displayName || r.processName)}</span>
+                  <button id="rule-pill-${escapeHtml(r.id)}" class="rule-live-pill ${pillState.ghostOnly ? 'ghost-only' : ''}" style="display:${pillState.visible ? 'inline-flex' : 'none'};" onclick="toggleRuleTree('${escapeHtml(r.id)}')">
+                    <span class="rule-live-dot"></span>
+                    <span class="rule-pill-text">${escapeHtml(pillState.text)}</span>
+                  </button>
+                </div>
+                <div class="app-subline mono" title="${escapeHtml(scopeBadge + ' · ' + scopeText)}">
+                  <span class="pill-tag" style="padding:1px 6px;font-size:10px;flex-shrink:0;">${escapeHtml(scopeBadge)}</span>
+                  <span style="color:var(--text-secondary);min-width:0;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(scopeText)}</span>
+                </div>
               </div>
-              <div class="app-subline mono" title="${escapeHtml(scopeBadge + ' · ' + scopeText)}">
-                <span class="pill-tag" style="padding:1px 6px;font-size:10px;">${escapeHtml(scopeBadge)}</span>
-                <span style="color:var(--text-secondary);">${escapeHtml(scopeText)}</span>
+            </div>
+
+            <div class="row-controls">
+              <div class="hover-actions">
+                <button class="quiet-icon-btn" onclick="openRuleModal(${idx})" title="Edit">${editSvg}</button>
+                <button class="quiet-icon-btn danger" onclick="deleteRule(${idx})" title="Remove">${delSvg}</button>
               </div>
+
+              <button class="tree-toggle ${r.includeSpawned ? 'active' : ''}" onclick="toggleSpawned(${idx})" title="Apply rule to all spawned child processes">
+                ${forkSvg}
+                <span>${r.includeSpawned ? t('spawnedOn') : t('spawnedOff')}</span>
+              </button>
+
+              ${proxyChip}
+
+              <div class="segmented">
+                ${['Proxy', 'Direct', 'Block'].map(act => `
+                  <div class="seg-opt ${r.action === act ? 'selected' : ''}" onclick="setRuleAction(${idx}, '${act}')">
+                    ${r.action === act ? `<span class="seg-dot ${act.toLowerCase()}"></span>` : ''}
+                    <span>${act}</span>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="switch ${r.enabled ? 'on' : ''}" onclick="toggleRuleEnabled(${idx})"></div>
             </div>
           </div>
-
-          <div class="row-controls">
-            <div class="hover-actions">
-              <button class="quiet-icon-btn" onclick="openRuleModal(${idx})" title="Edit">${editSvg}</button>
-              <button class="quiet-icon-btn danger" onclick="deleteRule(${idx})" title="Remove">${delSvg}</button>
-            </div>
-
-            <button class="tree-toggle ${r.includeSpawned ? 'active' : ''}" onclick="toggleSpawned(${idx})" title="Apply rule to all spawned child processes">
-              ${forkSvg}
-              <span>${r.includeSpawned ? t('spawnedOn') : t('spawnedOff')}</span>
-            </button>
-
-            ${proxyChip}
-
-            <div class="segmented">
-              ${['Proxy', 'Direct', 'Block'].map(act => `
-                <div class="seg-opt ${r.action === act ? 'selected' : ''}" onclick="setRuleAction(${idx}, '${act}')">
-                  ${r.action === act ? `<span class="seg-dot ${act.toLowerCase()}"></span>` : ''}
-                  <span>${act}</span>
-                </div>
-              `).join('')}
-            </div>
-
-            <div class="switch ${r.enabled ? 'on' : ''}" onclick="toggleRuleEnabled(${idx})"></div>
+          <div id="rule-drawer-${escapeHtml(r.id)}" class="proc-tree-drawer">
+            ${isExpanded ? buildRuleTreeDrawerInnerHtml(r) : ''}
           </div>
         </div>
       `;
@@ -2250,7 +2845,14 @@
     } else {
       empty.style.display = 'none';
       tbody.innerHTML = list.map(c => {
-        const ruleSub = c.matchedRule ? `<span style="color:var(--text-faint);font-size:11px;"> ← ${escapeHtml(c.matchedRule)}</span>` : '';
+        const ruleSub = c.matchedRule
+          ? (c.matchedRuleId
+              ? `<span class="rule-jump-link" onclick="jumpToRuleTree('${escapeHtml(c.matchedRuleId)}')" title="Inspect rule process tree"> ← ${escapeHtml(c.matchedRule)}</span>`
+              : `<span style="color:var(--text-faint);font-size:11px;"> ← ${escapeHtml(c.matchedRule)}</span>`)
+          : '';
+        const ancestrySub = c.ancestryPath
+          ? `<div class="ancestry-subline mono" title="${escapeHtml(c.ancestryPath)}">↳ ${escapeHtml(c.ancestryPath)}</div>`
+          : '';
         const v6Tag = c.ipVersion === 'IPv6' ? `<span class="pill-tag" style="margin-left:6px;">IPv6</span>` : '';
         const routeBadge = c.action === 'Proxy'
           ? `<span class="pill-tag emerald">${escapeHtml(c.proxyName || 'Proxy')}</span>`
@@ -2258,13 +2860,16 @@
         const lat = c.latencyMs > 0 ? `${c.latencyMs} ms` : '—';
         return `
           <tr>
-            <td class="mono" style="color:var(--text-faint);">${c.time}</td>
-            <td><span style="font-weight:550;color:var(--text-primary);">${escapeHtml(c.processName)}</span>${ruleSub}</td>
-            <td class="mono" style="color:var(--text-secondary);">${escapeHtml(c.host)}:${c.destinationPort}${v6Tag}</td>
-            <td>${routeBadge}</td>
-            <td class="mono" style="color:var(--accent-emerald);">${lat}</td>
-            <td class="mono" style="color:var(--text-muted);">↑ ${formatBytes(c.sent)} · ↓ ${formatBytes(c.received)}</td>
-            <td style="font-size:11.5px;color:${c.status === 'Error' ? 'var(--accent-rose)' : 'var(--text-muted)'};">${c.status}</td>
+            <td class="mono cell-nowrap" style="color:var(--text-faint);">${c.time}</td>
+            <td style="max-width:232px;">
+              <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="font-weight:550;color:var(--text-primary);">${escapeHtml(c.processName)}</span>${ruleSub}</div>
+              ${ancestrySub}
+            </td>
+            <td class="mono cell-host" style="max-width:190px;color:var(--text-secondary);" title="${escapeHtml(c.host + ':' + c.destinationPort)}">${escapeHtml(c.host)}:${c.destinationPort}${v6Tag}</td>
+            <td class="cell-nowrap">${routeBadge}</td>
+            <td class="mono cell-nowrap" style="color:var(--accent-emerald);">${lat}</td>
+            <td class="mono cell-nowrap" style="color:var(--text-muted);">↑ ${formatBytes(c.sent)} · ↓ ${formatBytes(c.received)}</td>
+            <td class="cell-nowrap" style="font-size:11.5px;color:${c.status === 'Error' ? 'var(--accent-rose)' : 'var(--text-muted)'};">${c.status}</td>
           </tr>
         `;
       }).join('');
@@ -2937,10 +3542,12 @@
       if (!live) return;
       appState.isRunning = live.isRunning;
       appState.isAdmin = live.isAdmin;
+      if (live.ruleTrees) appState.ruleTrees = live.ruleTrees;
       appState.connections = live.connections || [];
       appState.logs = live.logs || [];
       renderHeaderAndSidebar();
-      if (currentTab === 'live') renderConnections();
+      if (currentTab === 'rules') patchLiveRuleTrees();
+      else if (currentTab === 'live') renderConnections();
     }, 900);
   })();
 </script>

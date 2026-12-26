@@ -14,6 +14,7 @@ namespace Subflow.Core.Driver;
 public sealed class ProcessTreeTracker
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint TH32CS_SNAPPROCESS = 0x00000002;
     private const int AF_INET = 2;
     private const int AF_INET6 = 23;
     private const int TCP_TABLE_OWNER_PID_ALL = 5;
@@ -39,6 +40,33 @@ public sealed class ProcessTreeTracker
         public IntPtr UniqueProcessId;
         public IntPtr InheritedFromUniqueProcessId;
     }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct PROCESSENTRY32W
+    {
+        public uint dwSize;
+        public uint cntUsage;
+        public uint th32ProcessID;
+        public IntPtr th32DefaultHeapID;
+        public uint th32ModuleID;
+        public uint cntThreads;
+        public uint th32ParentProcessID;
+        public int pcPriClassBase;
+        public uint dwFlags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+        public string szExeFile;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr CreateToolhelp32Snapshot(uint dwFlags, uint th32ProcessID);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32FirstW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
+
+    [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool Process32NextW(IntPtr hSnapshot, ref PROCESSENTRY32W lppe);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern IntPtr OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
@@ -133,6 +161,68 @@ public sealed class ProcessTreeTracker
 
     public RuleEvaluationResult EvaluatePid(uint pid, IReadOnlyList<AppRule> rules)
         => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid);
+
+    /// <summary>
+    /// Captures a fast Win32 Toolhelp32 snapshot of all running user processes, populating
+    /// creation timestamps and full image paths via the internal process metadata cache
+    /// while pruning exited PIDs from the cache.
+    /// </summary>
+    public List<ProcessMetadata> SnapshotLiveProcesses()
+    {
+        var list = new List<ProcessMetadata>(256);
+        var alivePids = new HashSet<uint>();
+
+        IntPtr hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (hSnap == IntPtr.Zero || hSnap == new IntPtr(-1))
+            return list;
+
+        try
+        {
+            var entry = new PROCESSENTRY32W { dwSize = (uint)Marshal.SizeOf<PROCESSENTRY32W>() };
+            if (!Process32FirstW(hSnap, ref entry))
+                return list;
+
+            do
+            {
+                uint pid = entry.th32ProcessID;
+                if (pid <= 4 || pid == CurrentPid)
+                    continue;
+
+                alivePids.Add(pid);
+                var meta = GetProcessInfo(pid);
+                if (meta is not null)
+                {
+                    list.Add(meta);
+                }
+                else if (!string.IsNullOrEmpty(entry.szExeFile))
+                {
+                    // Protected system/antivirus process where OpenProcess is denied: still preserve parent-child link
+                    list.Add(new ProcessMetadata
+                    {
+                        Pid = pid,
+                        ParentPid = entry.th32ParentProcessID,
+                        CreationFileTime = 0,
+                        FullPath = "",
+                        ProcessName = entry.szExeFile
+                    });
+                }
+            }
+            while (Process32NextW(hSnap, ref entry));
+        }
+        finally
+        {
+            CloseHandle(hSnap);
+        }
+
+        // Prune dead PIDs from _procCache so long-running tray sessions stay bounded
+        foreach (uint cachedPid in _procCache.Keys)
+        {
+            if (!alivePids.Contains(cachedPid))
+                _procCache.TryRemove(cachedPid, out _);
+        }
+
+        return list;
+    }
 
     /// <summary>
     /// Resolves socket owning PID from the Windows kernel TCP table by address family, local port,

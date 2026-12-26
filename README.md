@@ -24,7 +24,7 @@
 <br/>
 
 <div align="center">
-  <img src="./docs/images/rules.png" alt="Subflow Application Rules Interface" width="100%" />
+  <img src="./docs/images/process_tree.png" alt="Subflow Visual Process Tree &amp; Application Rules" width="100%" />
 </div>
 
 <table>
@@ -78,9 +78,10 @@ Subflow focuses on a low-friction Windows TCP routing workflow with explicit rul
 
 ## Key Highlights
 
-### 1. Subprocess Tree Inheritance (*Spawned Processes*)
-Modern desktop apps rarely make network calls from the main GUI process alone—an IDE spawns a `language_server.exe`, which spawns a shell, which spawns a `gh` or `gdrive` CLI plugin.
+### 1. Visual Subprocess Tree &amp; 60-Second Ephemeral Retention (*Spawned Processes*)
+Modern desktop apps rarely make network calls from the main GUI process alone—an IDE spawns a `language_server.exe`, which spawns a shell, which spawns a `git-remote-https.exe` or CLI plugin.
 - Subflow queries `NtQueryInformationProcess` (`InheritedFromUniqueProcessId`) and checks **process creation timestamps** to reduce stale PID-recycling mismatches up to **6 ancestor levels**.
+- **Inline Expandable Process Tree**: Expand any rule row in real time to inspect its multi-level descendant hierarchy (`Main → Inherited L1 → Inherited L2`), active connection counts, traffic bytes, and sniffed target domains—including **60-second ephemeral ("ghost") retention** for short-lived CLI processes like `git` or `curl`, plus **1-click Direct exemption** for individual child processes.
 - Route a parent application with **ExactPath** and **Subprocesses** enabled to cover its spawned child processes without accidentally capturing unrelated binaries in the same folder or identically named executables elsewhere.
 
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding

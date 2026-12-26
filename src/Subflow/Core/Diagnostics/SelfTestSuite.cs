@@ -77,6 +77,9 @@ public static class SelfTestSuite
         // 11. UpdateService SemVer comparison & SHA-256 package integrity verification
         TestUpdateServiceSemVerAndSha256(Check);
 
+        // 12. Visual Process Tree: ancestry breadcrumbs, 60s ghost retention, overrides & unmanaged preview
+        TestVisualProcessTreeAndGhostRetention(Check);
+
         // Live local port scanner (+ real proxy probe outside headless CI)
         var detected = await ProxyLatencyProber.DetectLocalProxiesAsync().ConfigureAwait(false);
         Check(detected is not null, $"Local proxy port scanner completed ({detected?.Count ?? 0} active port(s))");
@@ -131,6 +134,124 @@ public static class SelfTestSuite
         {
             try { if (File.Exists(tmpPkg)) File.Delete(tmpPkg); } catch { }
         }
+    }
+
+    private static void TestVisualProcessTreeAndGhostRetention(Action<bool, string> check)
+    {
+        var matcher = new ProcessRuleMatcher();
+        var treeSvc = new RuleProcessTreeService(matcher, ghostRetentionMs: 60_000);
+
+        var exemptOllamaRule = new AppRule
+        {
+            Id = "r-exempt-ollama",
+            DisplayName = "Ollama Direct",
+            MatchScope = RuleMatchScope.ExactPath,
+            ProcessName = "ollama.exe",
+            ExecutablePath = @"C:\Apps\Ollama\ollama.exe",
+            Action = RuleAction.Direct,
+            IncludeSpawned = true,
+            Enabled = true
+        };
+
+        var ideRule = new AppRule
+        {
+            Id = "r-ide",
+            DisplayName = "AI IDE",
+            MatchScope = RuleMatchScope.ExactPath,
+            ProcessName = "Code.exe",
+            ExecutablePath = @"C:\Apps\IDE\Code.exe",
+            Action = RuleAction.Proxy,
+            IncludeSpawned = true,
+            Enabled = true
+        };
+
+        var mainOnlyRule = new AppRule
+        {
+            Id = "r-db",
+            DisplayName = "DB Client",
+            MatchScope = RuleMatchScope.ExactPath,
+            ProcessName = "db.exe",
+            ExecutablePath = @"C:\Apps\DB\db.exe",
+            Action = RuleAction.Direct,
+            IncludeSpawned = false,
+            Enabled = true
+        };
+
+        var rules = new List<AppRule> { exemptOllamaRule, ideRule, mainOnlyRule };
+
+        var codeRoot = new ProcessMetadata { Pid = 1000, ParentPid = 400, CreationFileTime = 100, ProcessName = "Code.exe", FullPath = @"C:\Apps\IDE\Code.exe" };
+        var codeHelper = new ProcessMetadata { Pid = 1010, ParentPid = 1000, CreationFileTime = 110, ProcessName = "Code.exe", FullPath = @"C:\Apps\IDE\Code.exe" };
+        var pwsh = new ProcessMetadata { Pid = 1100, ParentPid = 1000, CreationFileTime = 120, ProcessName = "pwsh.exe", FullPath = @"C:\Program Files\PowerShell\7\pwsh.exe" };
+        var python = new ProcessMetadata { Pid = 1200, ParentPid = 1100, CreationFileTime = 130, ProcessName = "python.exe", FullPath = @"C:\Python\python.exe" };
+        var gitGhost = new ProcessMetadata { Pid = 1300, ParentPid = 1100, CreationFileTime = 140, ProcessName = "git-remote-https.exe", FullPath = @"C:\Git\git-remote-https.exe" };
+        var ollama = new ProcessMetadata { Pid = 1400, ParentPid = 1000, CreationFileTime = 150, ProcessName = "ollama.exe", FullPath = @"C:\Apps\Ollama\ollama.exe" };
+        var dbRoot = new ProcessMetadata { Pid = 2000, ParentPid = 400, CreationFileTime = 200, ProcessName = "db.exe", FullPath = @"C:\Apps\DB\db.exe" };
+        var dbSshChild = new ProcessMetadata { Pid = 2100, ParentPid = 2000, CreationFileTime = 210, ProcessName = "ssh.exe", FullPath = @"C:\Windows\System32\OpenSSH\ssh.exe" };
+
+        var allLookup = new Dictionary<uint, ProcessMetadata>
+        {
+            [1000] = codeRoot, [1010] = codeHelper, [1100] = pwsh, [1200] = python,
+            [1300] = gitGhost, [1400] = ollama, [2000] = dbRoot, [2100] = dbSshChild
+        };
+
+        var pyEval = matcher.Evaluate(1200, rules, pid => allLookup.GetValueOrDefault(pid));
+        var rootEval = matcher.Evaluate(1000, rules, pid => allLookup.GetValueOrDefault(pid));
+        check(pyEval.FormatAncestryBreadcrumb() == "Code.exe ▸ pwsh.exe ▸ python.exe" &&
+              rootEval.FormatAncestryBreadcrumb() is null,
+            "ProcessRuleMatcher formats multi-hop subprocess ancestry breadcrumbs accurately");
+
+        var gitEval = matcher.Evaluate(1300, rules, pid => allLookup.GetValueOrDefault(pid));
+        treeSvc.RecordInterceptedActivity(gitEval.MatchedRule, gitEval.AncestryChain, gitEval.LeafProcess, nowTickMs: 10_000);
+
+        var conns = new[]
+        {
+            new ConnectionRecord
+            {
+                Id = 1,
+                Pid = 1300,
+                ProcessCreationFileTime = 140,
+                ProcessName = "git-remote-https.exe",
+                MatchedRuleId = ideRule.Id,
+                Host = "github.com (140.82.113.4)",
+                DestinationPort = 443,
+                BytesSent = 1200,
+                BytesReceived = 8800
+            }
+        };
+
+        // Simulate git-remote-https.exe exited 12 seconds ago while other processes remain live
+        var liveAt22s = new List<ProcessMetadata> { codeRoot, codeHelper, pwsh, python, ollama, dbRoot, dbSshChild };
+        var treesAt22s = treeSvc.BuildRuleTrees(rules, liveAt22s, conns, nowTickMs: 22_000);
+
+        var ideTree = treesAt22s[ideRule.Id];
+        bool singleTopRoot = ideTree.Roots.Count == 1 && ideTree.Roots[0].Pid == 1000;
+        var pwshView = ideTree.Roots[0].Children.FirstOrDefault(c => c.Pid == 1100);
+        var ghostView = pwshView?.Children.FirstOrDefault(c => c.Pid == 1300);
+        var ollamaView = ideTree.Roots[0].Children.FirstOrDefault(c => c.Pid == 1400);
+        var dbTree = treesAt22s[mainOnlyRule.Id];
+        var unmanagedSshView = dbTree.Roots.FirstOrDefault()?.Children.FirstOrDefault(c => c.Pid == 2100);
+
+        check(singleTopRoot &&
+              ideTree.ActiveProcessCount == 4 && // CodeRoot, CodeHelper, pwsh, python
+              ideTree.GhostProcessCount == 1 &&
+              ideTree.OverriddenChildCount == 1 &&
+              ghostView is { IsExited: true, ExitedAgoSeconds: 12, ConnectionCount: 1, LastHost: "github.com:443" } &&
+              ollamaView is { Status: ProcessTreeNodeStatus.Overridden, EffectiveAction: "Direct", OverriddenByRuleName: "Ollama Direct" } &&
+              unmanagedSshView is { Status: ProcessTreeNodeStatus.Unmanaged, EffectiveAction: "Direct" },
+            "RuleProcessTreeService groups self-spawned roots, retains 60s exited ghosts, and marks overridden/unmanaged children");
+
+        // Advance past 60s retention window -> exited ghost must be evicted automatically
+        var treesAt75s = treeSvc.BuildRuleTrees(rules, liveAt22s, conns, nowTickMs: 75_000);
+        var ideTreeAfterExpiry = treesAt75s[ideRule.Id];
+        var pwshAfterExpiry = ideTreeAfterExpiry.Roots[0].Children.FirstOrDefault(c => c.Pid == 1100);
+        check(ideTreeAfterExpiry.GhostProcessCount == 0 &&
+              (pwshAfterExpiry?.Children.All(c => c.Pid != 1300) ?? false),
+            "RuleProcessTreeService evicts exited ghost subprocesses once 60-second retention window expires");
+
+        var tracker = new ProcessTreeTracker(matcher);
+        var osLive = tracker.SnapshotLiveProcesses();
+        check(osLive.Count > 0 && osLive.All(p => p.Pid > 4 && p.Pid != tracker.CurrentPid),
+            $"ProcessTreeTracker Toolhelp32 live process snapshot succeeded ({osLive.Count} user processes)");
     }
 
     private static void TestRuleMatchBoundaries(Action<bool, string> check)

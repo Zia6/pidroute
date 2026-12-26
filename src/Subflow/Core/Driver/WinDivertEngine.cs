@@ -35,15 +35,21 @@ public sealed class WinDivertEngine : IDisposable
         long RecordedTickMs);
 
     private readonly ProcessTreeTracker _processTracker;
+    private readonly RuleProcessTreeService _processTreeService = new();
     private readonly DnsSnooper _dnsSnooper = new();
     private readonly LocalRelayServer _relay;
     private readonly ConcurrentQueue<string> _logs = new();
     private readonly ConcurrentQueue<ConnectionRecord> _recentConnections = new();
+    private readonly object _treeSnapshotLock = new();
+    private Dictionary<string, RuleProcessTreeSummary> _cachedRuleTrees = new();
+    private long _lastTreeSnapshotTickMs;
+    private const long TreeSnapshotCacheTtlMs = 1_500;
 
     private volatile AppSettings _settings;
     private volatile (uint IpNetOrder, ushort Port)[] _proxyEndpointsV4 = [];
     private volatile (byte[] IpBytes, ushort Port)[] _proxyEndpointsV6 = [];
     private volatile bool _running;
+    private volatile bool _everStarted;
     private long _nextConnId;
     private long _unknownPidFlowCount;
 
@@ -86,6 +92,7 @@ public sealed class WinDivertEngine : IDisposable
     public void UpdateSettings(AppSettings updated)
     {
         _settings = updated;
+        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
         RefreshProxyEndpointsCache(updated);
         Array.Clear(_decisionV4);
         Array.Clear(_decisionV6);
@@ -184,6 +191,7 @@ public sealed class WinDivertEngine : IDisposable
             _relayPortHostOrder = (ushort)_settings.LocalRelayPort;
 
             EnsureFirewallInboundRule(_relayPortHostOrder);
+            _everStarted = true;
             _relay.Start(_relayPortHostOrder);
 
             _sockHandle = WinDivertNative.WinDivertOpen(
@@ -582,7 +590,9 @@ public sealed class WinDivertEngine : IDisposable
 
         if (eval.Action == RuleAction.Block)
         {
-            var blockRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
+            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+            var blockRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
             blockRec.Status = "Blocked";
             Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
             return;
@@ -592,17 +602,22 @@ public sealed class WinDivertEngine : IDisposable
         if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
         {
             // Fail closed if a rule explicitly points to a missing proxy rather than silently leaking
-            var failRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
+            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+            var failRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
             failRec.Status = "Blocked (Missing Proxy)";
             AddLog($"[Policy] Blocked {procLabel} -> {dstIpObj}:{dp}: {proxyRes.DiagnosticMessage}");
             Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
             return;
         }
 
+        _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+
         var rec = RecordConnection(
             pid,
             procLabel,
-            eval.MatchedRule?.DisplayName,
+            eval,
             proxyRes.Proxy.Name,
             dnsHint?.Domain,
             dstIpObj,
@@ -781,7 +796,9 @@ public sealed class WinDivertEngine : IDisposable
 
         if (eval.Action == RuleAction.Block)
         {
-            var blockRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
+            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+            var blockRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
             blockRec.Status = "Blocked";
             Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
             return;
@@ -790,17 +807,22 @@ public sealed class WinDivertEngine : IDisposable
         var proxyRes = RoutingPolicyService.ResolveProxy(curSettings, eval.MatchedRule);
         if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
         {
-            var failRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
+            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+            var failRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
             failRec.Status = "Blocked (Missing Proxy)";
             AddLog($"[Policy] Blocked {procLabel} -> [{dstIpObj}]:{dp}: {proxyRes.DiagnosticMessage}");
             Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
             return;
         }
 
+        _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
+        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
+
         var rec = RecordConnection(
             pid,
             procLabel,
-            eval.MatchedRule?.DisplayName,
+            eval,
             proxyRes.Proxy.Name,
             dnsHint?.Domain,
             dstIpObj,
@@ -883,7 +905,7 @@ public sealed class WinDivertEngine : IDisposable
     private ConnectionRecord RecordConnection(
         uint pid,
         string procName,
-        string? ruleName,
+        RuleEvaluationResult eval,
         string? proxyName,
         string? dnsDom,
         IPAddress dstIp,
@@ -896,8 +918,11 @@ public sealed class WinDivertEngine : IDisposable
             Id = Interlocked.Increment(ref _nextConnId),
             Time = DateTime.Now.ToString("HH:mm:ss"),
             Pid = pid,
+            ProcessCreationFileTime = eval.LeafProcess?.CreationFileTime ?? 0,
             ProcessName = procName,
-            MatchedRule = ruleName,
+            MatchedRuleId = eval.MatchedRule?.Id,
+            MatchedRule = eval.MatchedRule?.DisplayName,
+            AncestryPath = eval.FormatAncestryBreadcrumb(),
             ProxyName = proxyName,
             Host = !string.IsNullOrEmpty(dnsDom) ? $"{dnsDom} ({dstIp})" : dstIp.ToString(),
             DestinationIp = dstIp.ToString(),
@@ -914,6 +939,32 @@ public sealed class WinDivertEngine : IDisposable
         return rec;
     }
 
+    public Dictionary<string, RuleProcessTreeSummary> GetRuleTreesSnapshot(bool forceRefresh = false)
+    {
+        long now = Environment.TickCount64;
+        long last = Volatile.Read(ref _lastTreeSnapshotTickMs);
+        if (!forceRefresh && last > 0 && (now - last) < TreeSnapshotCacheTtlMs)
+        {
+            lock (_treeSnapshotLock)
+            {
+                if (_cachedRuleTrees.Count > 0)
+                    return _cachedRuleTrees;
+            }
+        }
+
+        var rules = _settings.ActiveRules.ToList();
+        var liveProcs = _processTracker.SnapshotLiveProcesses();
+        var conns = _recentConnections.ToArray();
+        var built = _processTreeService.BuildRuleTrees(rules, liveProcs, conns, now, _processTracker.CurrentPid);
+
+        lock (_treeSnapshotLock)
+        {
+            _cachedRuleTrees = built;
+            Volatile.Write(ref _lastTreeSnapshotTickMs, now);
+            return _cachedRuleTrees;
+        }
+    }
+
     public List<object> GetRecentConnectionsSnapshot()
     {
         return _recentConnections
@@ -925,7 +976,9 @@ public sealed class WinDivertEngine : IDisposable
                 c.Time,
                 c.Pid,
                 c.ProcessName,
+                c.MatchedRuleId,
                 c.MatchedRule,
+                c.AncestryPath,
                 c.ProxyName,
                 c.Host,
                 c.DestinationIp,
@@ -944,6 +997,8 @@ public sealed class WinDivertEngine : IDisposable
     public void ClearConnections()
     {
         while (_recentConnections.TryDequeue(out _)) { }
+        _processTreeService.Clear();
+        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
     }
 
     public List<string> GetRecentLogs() => _logs.Reverse().Take(80).ToList();
@@ -1019,7 +1074,7 @@ public sealed class WinDivertEngine : IDisposable
     public void Dispose()
     {
         Stop();
-        if (IsAdministrator())
+        if (_everStarted && IsAdministrator())
         {
             RemoveFirewallInboundRule();
             TryStopWinDivertService();

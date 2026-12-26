@@ -13,7 +13,21 @@ public sealed record RuleEvaluationResult(
     RuleAction Action,
     AppRule? MatchedRule,
     ProcessMetadata? LeafProcess,
-    bool IsUnknownProcess = false);
+    bool IsUnknownProcess = false,
+    IReadOnlyList<ProcessMetadata>? AncestryChain = null)
+{
+    /// <summary>
+    /// Formats a root-to-leaf process penetration breadcrumb (e.g. "Code.exe ▸ cmd.exe ▸ python.exe")
+    /// when a connection matched via subprocess inheritance. Returns null for direct depth-0 matches.
+    /// </summary>
+    public string? FormatAncestryBreadcrumb()
+    {
+        if (AncestryChain is null || AncestryChain.Count <= 1)
+            return null;
+
+        return string.Join(" ▸ ", AncestryChain.Select(static p => p.ProcessName));
+    }
+}
 
 public interface IRuleMatcher
 {
@@ -51,10 +65,11 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         {
             if (!rule.Enabled) continue;
             if (MatchesSingleProcess(leaf, rule))
-                return new RuleEvaluationResult(rule.Action, rule, leaf);
+                return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: [leaf]);
         }
 
         // 2. Ancestor chain evaluation for rules that opt into IncludeSpawned
+        var chainFromLeaf = new List<ProcessMetadata>(MaxAncestorDepth + 1) { leaf };
         uint curParent = leaf.ParentPid;
         long childCreation = leaf.CreationFileTime;
         for (int depth = 0; depth < MaxAncestorDepth && curParent > 4 && curParent != pid; depth++)
@@ -67,11 +82,16 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
             if (childCreation > 0 && parentMeta.CreationFileTime > 0 && parentMeta.CreationFileTime > childCreation)
                 break;
 
+            chainFromLeaf.Add(parentMeta);
+
             foreach (var rule in rules)
             {
                 if (!rule.Enabled || !rule.IncludeSpawned) continue;
                 if (MatchesSingleProcess(parentMeta, rule))
-                    return new RuleEvaluationResult(rule.Action, rule, leaf);
+                {
+                    chainFromLeaf.Reverse();
+                    return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: chainFromLeaf);
+                }
             }
 
             if (parentMeta.ParentPid == curParent)

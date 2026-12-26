@@ -24,7 +24,7 @@
 <br/>
 
 <div align="center">
-  <img src="./docs/images/rules_cn.png" alt="Subflow 应用分流规则界面" width="100%" />
+  <img src="./docs/images/process_tree_cn.png" alt="Subflow 可视化进程树与应用分流规则" width="100%" />
 </div>
 
 <table>
@@ -78,9 +78,10 @@ Subflow 专注于低心智负担的 Windows 按应用 **TCP** 透明分流体验
 
 ## 核心特性详解
 
-### 1. 派生子进程树自动继承（`含子进程 / Subprocesses`）
-现代桌面应用极少只靠主界面进程联网——例如 IDE 启动后台 `language_server.exe`，后者又在终端或沙盒中拉起 `git`、`node` 或各类插件 CLI。
+### 1. 可视化派生子进程树 &amp; 60 秒瞬时进程留痕（`含子进程 / Subprocesses`）
+现代桌面应用极少只靠主界面进程联网——例如 IDE 启动后台 `language_server.exe`，后者又在终端或沙盒中拉起 `git`、`python` 或各类插件 CLI。
 - Subflow 通过 `NtQueryInformationProcess` 追踪父子进程链（最深 6 层），并校验 <strong>进程创建时间戳（<code>CreationTime</code>）</strong> 以降低 Windows PID 复用导致的误匹配风险；
+- **行内实时可视化进程树**：任意规则点击即可展开多级父子拓扑树（`主进程 → 继承 L1 → 继承 L2`）、连接流量与最新嗅探域名；针对 `git-remote-https.exe`、`curl.exe` 等只存活零点几秒的命令提供 **60 秒瞬时留痕**，并支持对任意子进程一键点击 **「单独直连」** 创建高优先级豁免规则；
 - 选择单个主程序时默认采用 <strong><code>ExactPath</code>（精准完整路径）</strong>，配合开启 <strong>「含子进程」</strong>，即可在不误伤同目录无关程序或异目录同名程序的前提下覆盖该调用链下的派生子进程。
 
 ### 2. 多代理节点池 &amp; 单应用独立出口

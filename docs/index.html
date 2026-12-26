@@ -418,7 +418,7 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.3.4 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.4.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
       <h1 data-i18n="heroTitle">Windows 按应用透明分流，零虚拟网卡。</h1>
@@ -427,12 +427,12 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/subflow/releases/download/v0.3.4/Subflow-Setup-v0.3.4-x64.exe">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/subflow/releases/download/v0.4.0/Subflow-Setup-v0.4.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/subflow/releases/download/v0.3.4/Subflow-Portable-v0.3.4-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/subflow/releases/download/v0.4.0/Subflow-Portable-v0.4.0-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
@@ -443,17 +443,18 @@
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.3.4-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/subflow/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.4.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/subflow/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
         <div class="preview-tabs">
-          <button class="preview-tab active" data-view="rules" onclick="switchShot('rules', this)" data-i18n="tabRules">应用分流规则</button>
+          <button class="preview-tab active" data-view="process_tree" onclick="switchShot('process_tree', this)" data-i18n="tabTree">可视化进程树</button>
+          <button class="preview-tab" data-view="rules" onclick="switchShot('rules', this)" data-i18n="tabRules">应用分流规则</button>
           <button class="preview-tab" data-view="proxies" onclick="switchShot('proxies', this)" data-i18n="tabProxies">多代理服务器池</button>
           <button class="preview-tab" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时 SNI 域名流</button>
         </div>
         <div class="window-frame">
-          <img id="showcaseImg" src="./images/rules_cn.png" alt="Subflow Screenshot" />
+          <img id="showcaseImg" src="./images/process_tree_cn.png" alt="Subflow Screenshot" />
         </div>
       </div>
     </section>
@@ -620,7 +621,7 @@
 
 <script>
   let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
-  let activeView = 'rules';
+  let activeView = 'process_tree';
 
   const COPY = {
     zh: {
@@ -628,7 +629,7 @@
       heroTitle: 'Windows 按应用透明分流，零虚拟网卡。',
       heroDesc: '无需开启全局 TUN 模式。基于微软签名 WinDivert 内核包过滤驱动，将忽略系统代理与环境变量的桌面软件、IDE 后台守护进程及派生 CLI 子进程精准路由至指定 HTTP / SOCKS5 节点。',
       downloadCta: '下载 Windows 安装版 (.exe)', portableCta: '便携绿色版 (.zip)', githubCta: 'GitHub 源码',
-      tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时 SNI 域名流',
+      tabTree: '可视化进程树', tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时 SNI 域名流',
       featHeading: '专为现代开发工具链与桌面环境设计',
       featSub: '不污染全局路由表、不安装根证书、不漏掉任何一个后台派生子进程。',
       f1Title: '6 层派生子进程树继承', f1Desc: '自动回溯父进程树并校验进程创建时间戳防 PID 复用。勾选 IDE 主程序即可自动接管其拉起的 language_server、终端与插件进程。',
@@ -652,7 +653,7 @@
       heroTitle: 'Per-App Transparent Proxy for Windows. Zero TUN.',
       heroDesc: 'Route stubborn desktop apps, IDE language servers, and spawned CLI processes through HTTP CONNECT or SOCKS5 via Microsoft-signed WinDivert—without a virtual network adapter.',
       downloadCta: 'Download Windows Installer (.exe)', portableCta: 'Portable ZIP', githubCta: 'GitHub',
-      tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Live TLS SNI Stream',
+      tabTree: 'Visual Process Tree', tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Live TLS SNI Stream',
       featHeading: 'Engineered for Modern Dev Toolchains',
       featSub: 'No global routing table pollution, no root CA certificates, and zero missed child processes.',
       f1Title: '6-Level Subprocess Inheritance', f1Desc: 'Walks parent process chains with creation-time PID verification. Route an IDE once and automatically cover every daemon, shell, and plugin binary it spawns.',

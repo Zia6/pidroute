@@ -171,8 +171,11 @@ public sealed class ConnectionRecord
     public long Id { get; init; }
     public string Time { get; init; } = "";
     public uint Pid { get; init; }
+    public long ProcessCreationFileTime { get; init; }
     public string ProcessName { get; init; } = "";
+    public string? MatchedRuleId { get; init; }
     public string? MatchedRule { get; init; }
+    public string? AncestryPath { get; init; }
     public string? ProxyName { get; set; }
     public string Host { get; set; } = "";
     public string DestinationIp { get; init; } = "";

@@ -247,7 +247,14 @@ public sealed class MainForm : Form
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
 
-                    await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openUpdateModal();");
+                    await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); toggleRuleTree('r1', true);");
+                    await Task.Delay(240);
+                    await using (var treeFs = File.Create(Path.Combine(_screenshotDir, $"process_tree{suffix}.png")))
+                    {
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, treeFs);
+                    }
+
+                    await _webView.CoreWebView2.ExecuteScriptAsync("openUpdateModal();");
                     await Task.Delay(260);
                     await using (var updFs = File.Create(Path.Combine(_screenshotDir, $"update_modal{suffix}.png")))
                     {
@@ -350,15 +357,120 @@ public sealed class MainForm : Form
                     SendReply(reqId, BuildDemoLivePayload());
                     break;
                 }
-                SendReply(reqId, new
                 {
-                    isRunning = _engine.IsRunning,
-                    isAdmin = WinDivertEngine.IsAdministrator(),
-                    unknownPidFlows = _engine.UnknownPidFlowCount,
-                    connections = _engine.GetRecentConnectionsSnapshot(),
-                    logs = _engine.GetRecentLogs()
+                    var ruleTrees = await Task.Run(() => _engine.GetRuleTreesSnapshot());
+                    SendReply(reqId, new
+                    {
+                        isRunning = _engine.IsRunning,
+                        isAdmin = WinDivertEngine.IsAdministrator(),
+                        unknownPidFlows = _engine.UnknownPidFlowCount,
+                        ruleTrees,
+                        connections = _engine.GetRecentConnectionsSnapshot(),
+                        logs = _engine.GetRecentLogs()
+                    });
+                    break;
+                }
+
+            case "refreshRuleTrees":
+                if (_demoMode)
+                {
+                    SendReply(reqId, new { ruleTrees = BuildDemoRuleTrees() });
+                    break;
+                }
+                {
+                    var ruleTrees = await Task.Run(() => _engine.GetRuleTreesSnapshot(forceRefresh: true));
+                    SendReply(reqId, new { ruleTrees });
+                    break;
+                }
+
+            case "exemptSubprocess":
+            {
+                string procName = msg.TryGetProperty("processName", out var pn) ? (pn.GetString()?.Trim() ?? "") : "";
+                string exePath = msg.TryGetProperty("executablePath", out var ep) ? (ep.GetString()?.Trim() ?? "") : "";
+                if (string.IsNullOrEmpty(procName) && string.IsNullOrEmpty(exePath))
+                {
+                    SendReply(reqId, new { ok = false, error = "Missing process metadata for exemption." });
+                    break;
+                }
+
+                if (string.IsNullOrEmpty(procName) && !string.IsNullOrEmpty(exePath))
+                    procName = Path.GetFileName(exePath);
+
+                string friendly = Path.GetFileNameWithoutExtension(procName);
+                if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
+                {
+                    try
+                    {
+                        var vi = FileVersionInfo.GetVersionInfo(exePath);
+                        if (!string.IsNullOrWhiteSpace(vi.FileDescription))
+                            friendly = vi.FileDescription.Trim();
+                    }
+                    catch { }
+                }
+
+                string? iconUrl = !string.IsNullOrEmpty(exePath)
+                    ? _engine.ProcessTracker.GetIconDataUrl(exePath)
+                    : null;
+
+                string resolvedRuleName = friendly;
+                var (ok, err, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                {
+                    var prof = candidate.GetActiveProfile();
+                    bool hasExactPath = !string.IsNullOrWhiteSpace(exePath);
+                    AppRule? existing = hasExactPath
+                        ? prof.Rules.FirstOrDefault(r =>
+                            r.GetEffectiveScope() == RuleMatchScope.ExactPath &&
+                            string.Equals(r.ExecutablePath?.Trim().Replace('/', '\\'), exePath.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase))
+                        : prof.Rules.FirstOrDefault(r =>
+                            r.GetEffectiveScope() == RuleMatchScope.ProcessName &&
+                            string.Equals(r.ProcessName?.Trim(), procName, StringComparison.OrdinalIgnoreCase));
+
+                    if (existing is not null)
+                    {
+                        existing.Action = RuleAction.Direct;
+                        existing.Enabled = true;
+                        resolvedRuleName = string.IsNullOrWhiteSpace(existing.DisplayName) ? procName : existing.DisplayName;
+                        prof.Rules.Remove(existing);
+                        prof.Rules.Insert(0, existing);
+                    }
+                    else
+                    {
+                        var exemptRule = new AppRule
+                        {
+                            Id = "rule-" + Guid.NewGuid().ToString("N")[..8],
+                            DisplayName = friendly,
+                            MatchScope = hasExactPath ? RuleMatchScope.ExactPath : RuleMatchScope.ProcessName,
+                            ProcessName = procName,
+                            ExecutablePath = hasExactPath ? exePath : null,
+                            DirectoryPrefix = null,
+                            Action = RuleAction.Direct,
+                            ProxyId = "default",
+                            IncludeSpawned = true,
+                            Enabled = true,
+                            IconDataUrl = iconUrl
+                        };
+                        prof.Rules.Insert(0, exemptRule);
+                    }
+
+                    return (true, null);
                 });
+
+                if (!ok)
+                {
+                    SendReply(reqId, new { ok = false, error = err, state = BuildFullState() });
+                    break;
+                }
+
+                _storageWarning = warning;
+                if (!string.IsNullOrEmpty(warning))
+                    _engine.AddLog($"[Storage Warning] {warning}");
+                _settings = committed;
+                HydrateAllProfileRuleIcons();
+                _engine.UpdateSettings(_settings);
+                UpdateTrayState();
+                SendReply(reqId, new { ok = true, ruleName = resolvedRuleName, warning, state = BuildFullState() });
                 break;
+            }
 
             case "toggleEngine":
             {
@@ -771,6 +883,7 @@ public sealed class MainForm : Form
             }).ToList(),
             profiles = _settings.Profiles
         },
+        ruleTrees = _engine.GetRuleTreesSnapshot(),
         connections = _engine.GetRecentConnectionsSnapshot(),
         logs = _engine.GetRecentLogs()
     };
@@ -839,6 +952,7 @@ public sealed class MainForm : Form
             }).ToList(),
             profiles = _settings.Profiles
         },
+        ruleTrees = BuildDemoRuleTrees(),
         connections = BuildDemoConnections(),
         logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
     };
@@ -848,16 +962,176 @@ public sealed class MainForm : Form
         isRunning = true,
         isAdmin = true,
         unknownPidFlows = 0L,
+        ruleTrees = BuildDemoRuleTrees(),
         connections = BuildDemoConnections(),
         logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
     };
 
+    private static Dictionary<string, RuleProcessTreeSummary> BuildDemoRuleTrees() => new()
+    {
+        ["r1"] = new RuleProcessTreeSummary
+        {
+            RuleId = "r1",
+            ActiveProcessCount = 4,
+            GhostProcessCount = 1,
+            OverriddenChildCount = 1,
+            TotalConnections = 9,
+            TotalBytes = 3_482_100,
+            Roots =
+            [
+                new ProcessTreeNodeView
+                {
+                    Pid = 14200,
+                    ParentPid = 4812,
+                    ProcessName = "Code.exe",
+                    ExecutablePath = @"C:\Program Files\IDE\Code.exe",
+                    Depth = 0,
+                    Status = ProcessTreeNodeStatus.RootMatch,
+                    EffectiveAction = "Proxy",
+                    ConnectionCount = 2,
+                    BytesSent = 18_400,
+                    BytesReceived = 264_000,
+                    LastHost = "marketplace.visualstudio.com:443",
+                    Children =
+                    [
+                        new ProcessTreeNodeView
+                        {
+                            Pid = 18420,
+                            ParentPid = 14200,
+                            ProcessName = "language_server_windows_x64.exe",
+                            ExecutablePath = @"C:\Program Files\IDE\resources\app\extensions\ai\language_server_windows_x64.exe",
+                            Depth = 1,
+                            Status = ProcessTreeNodeStatus.Inherited,
+                            EffectiveAction = "Proxy",
+                            ConnectionCount = 5,
+                            BytesSent = 94_200,
+                            BytesReceived = 2_410_000,
+                            LastHost = "www.googleapis.com:443"
+                        },
+                        new ProcessTreeNodeView
+                        {
+                            Pid = 21044,
+                            ParentPid = 14200,
+                            ProcessName = "pwsh.exe",
+                            ExecutablePath = @"C:\Program Files\PowerShell\7\pwsh.exe",
+                            Depth = 1,
+                            Status = ProcessTreeNodeStatus.Inherited,
+                            EffectiveAction = "Proxy",
+                            ConnectionCount = 0,
+                            Children =
+                            [
+                                new ProcessTreeNodeView
+                                {
+                                    Pid = 24912,
+                                    ParentPid = 21044,
+                                    ProcessName = "python.exe",
+                                    ExecutablePath = @"C:\Users\dev\.venv\Scripts\python.exe",
+                                    Depth = 2,
+                                    Status = ProcessTreeNodeStatus.Inherited,
+                                    EffectiveAction = "Proxy",
+                                    ConnectionCount = 1,
+                                    BytesSent = 12_500,
+                                    BytesReceived = 664_600,
+                                    LastHost = "huggingface.co:443"
+                                },
+                                new ProcessTreeNodeView
+                                {
+                                    Pid = 26108,
+                                    ParentPid = 21044,
+                                    ProcessName = "git-remote-https.exe",
+                                    ExecutablePath = @"C:\Program Files\Git\mingw64\libexec\git-core\git-remote-https.exe",
+                                    Depth = 2,
+                                    Status = ProcessTreeNodeStatus.Inherited,
+                                    EffectiveAction = "Proxy",
+                                    IsExited = true,
+                                    ExitedAgoSeconds = 7,
+                                    ConnectionCount = 1,
+                                    BytesSent = 1_520,
+                                    BytesReceived = 18_400,
+                                    LastHost = "github.com:443"
+                                }
+                            ]
+                        },
+                        new ProcessTreeNodeView
+                        {
+                            Pid = 22890,
+                            ParentPid = 14200,
+                            ProcessName = "ollama.exe",
+                            ExecutablePath = @"C:\Users\dev\AppData\Local\Programs\Ollama\ollama.exe",
+                            Depth = 1,
+                            Status = ProcessTreeNodeStatus.Overridden,
+                            EffectiveAction = "Direct",
+                            OverriddenByRuleName = "Ollama Local Runtime",
+                            ConnectionCount = 0
+                        }
+                    ]
+                }
+            ]
+        },
+        ["r2"] = new RuleProcessTreeSummary
+        {
+            RuleId = "r2",
+            ActiveProcessCount = 1,
+            TotalConnections = 1,
+            TotalBytes = 196_640,
+            Roots =
+            [
+                new ProcessTreeNodeView
+                {
+                    Pid = 9210,
+                    ParentPid = 5100,
+                    ProcessName = "node.exe",
+                    ExecutablePath = @"C:\Program Files\nodejs\node.exe",
+                    Depth = 0,
+                    Status = ProcessTreeNodeStatus.RootMatch,
+                    EffectiveAction = "Proxy",
+                    ConnectionCount = 1,
+                    BytesSent = 2_140,
+                    BytesReceived = 194_500,
+                    LastHost = "registry.npmjs.org:443"
+                }
+            ]
+        },
+        ["r3"] = new RuleProcessTreeSummary
+        {
+            RuleId = "r3",
+            ActiveProcessCount = 1,
+            UnmanagedChildCount = 1,
+            Roots =
+            [
+                new ProcessTreeNodeView
+                {
+                    Pid = 11040,
+                    ParentPid = 4812,
+                    ProcessName = "datagrip64.exe",
+                    ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe",
+                    Depth = 0,
+                    Status = ProcessTreeNodeStatus.RootMatch,
+                    EffectiveAction = "Direct",
+                    Children =
+                    [
+                        new ProcessTreeNodeView
+                        {
+                            Pid = 12904,
+                            ParentPid = 11040,
+                            ProcessName = "ssh.exe",
+                            ExecutablePath = @"C:\Windows\System32\OpenSSH\ssh.exe",
+                            Depth = 1,
+                            Status = ProcessTreeNodeStatus.Unmanaged,
+                            EffectiveAction = "Direct"
+                        }
+                    ]
+                }
+            ]
+        }
+    };
+
     private static object[] BuildDemoConnections() =>
     [
-        new { Id = 4, Time = "11:40:18", Pid = 18420, ProcessName = "language_server.exe", MatchedRule = "AI Coding IDE", ProxyName = "Clash Mixed", Host = "www.googleapis.com", DestinationIp = "2001:4860:4842:400::", DestinationPort = 443, IpVersion = "IPv6", Action = "Proxy", Sent = 6840L, Received = 48210L, LatencyMs = 47, Status = "Connected" },
-        new { Id = 3, Time = "11:40:15", Pid = 9210, ProcessName = "node.exe", MatchedRule = "Git & Node Toolchain", ProxyName = "US Dev SOCKS5", Host = "registry.npmjs.org", DestinationIp = "104.16.29.34", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 2140L, Received = 194500L, LatencyMs = 135, Status = "Connected" },
-        new { Id = 2, Time = "11:40:09", Pid = 14308, ProcessName = "git-remote-https.exe", MatchedRule = "Git & Node Toolchain", ProxyName = "US Dev SOCKS5", Host = "github.com", DestinationIp = "140.82.113.4", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 1520L, Received = 18400L, LatencyMs = 132, Status = "Closed" },
-        new { Id = 1, Time = "11:40:05", Pid = 6012, ProcessName = "updater.exe", MatchedRule = "Telemetry Updater", ProxyName = (string?)null, Host = "telemetry.example.com", DestinationIp = "203.0.113.50", DestinationPort = 443, IpVersion = "IPv4", Action = "Block", Sent = 0L, Received = 0L, LatencyMs = 0, Status = "Blocked" }
+        new { Id = 4, Time = "11:40:18", Pid = 18420, ProcessName = "language_server_windows_x64.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ language_server_windows_x64.exe", ProxyName = "Clash Mixed", Host = "www.googleapis.com", DestinationIp = "2001:4860:4842:400::", DestinationPort = 443, IpVersion = "IPv6", Action = "Proxy", Sent = 6840L, Received = 48210L, LatencyMs = 47, Status = "Connected" },
+        new { Id = 3, Time = "11:40:15", Pid = 24912, ProcessName = "python.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ python.exe", ProxyName = "Clash Mixed", Host = "huggingface.co", DestinationIp = "18.165.122.41", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 12500L, Received = 664600L, LatencyMs = 52, Status = "Connected" },
+        new { Id = 2, Time = "11:40:09", Pid = 26108, ProcessName = "git-remote-https.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ git-remote-https.exe", ProxyName = "Clash Mixed", Host = "github.com", DestinationIp = "140.82.113.4", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 1520L, Received = 18400L, LatencyMs = 49, Status = "Closed" },
+        new { Id = 1, Time = "11:40:05", Pid = 6012, ProcessName = "updater.exe", MatchedRuleId = "r4", MatchedRule = "Telemetry Updater", AncestryPath = (string?)null, ProxyName = (string?)null, Host = "telemetry.example.com", DestinationIp = "203.0.113.50", DestinationPort = 443, IpVersion = "IPv4", Action = "Block", Sent = 0L, Received = 0L, LatencyMs = 0, Status = "Blocked" }
     ];
 
     private void SendReply(string reqId, object payload)
