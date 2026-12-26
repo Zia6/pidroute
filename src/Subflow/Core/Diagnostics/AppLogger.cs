@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -19,6 +20,7 @@ public sealed partial class AppLogger
 {
     public const long DefaultMaxFileBytes = 2 * 1024 * 1024; // 2 MB per file
     public const int DefaultMaxArchiveCount = 2;             // subflow.log + subflow.1.log + subflow.2.log (6 MB max)
+    public const int MaxSingleEntryChars = 4096;
     private const int MaxMemoryLines = 200;
 
     private static readonly Lazy<AppLogger> SharedInstance = new(() => new AppLogger(GetDefaultLogDirectory()));
@@ -39,6 +41,22 @@ public sealed partial class AppLogger
 
     [GeneratedRegex(@"(?i)dpapi:[A-Za-z0-9+/=]+", RegexOptions.CultureInvariant)]
     private static partial Regex DpapiTokenRegex();
+
+    // Matches quoted Windows drive paths ("C:\foo bar\baz.exe") OR unquoted Windows drive paths
+    // (including standard "Program Files" / "Program Files (x86)" prefixes) while stopping cleanly
+    // before trailing spaces, colons+space (": "), closing brackets/parens, or punctuation so error
+    // details following a path on the same log line are never swallowed.
+    [GeneratedRegex(@"(?i)""[a-z]:[\\/][^""\r\n]*""|'[a-z]:[\\/][^'\r\n]*'|\b[a-z]:[\\/](?:Program Files(?: \(x86\))?[\\/])?(?:[^\s""'()\[\]{}<>,;，；。！）：:\r\n]+[\\/])*[^\s""'()\[\]{}<>,;，；。！）：:\r\n]*", RegexOptions.CultureInvariant)]
+    private static partial Regex WindowsPathExportRegex();
+
+    [GeneratedRegex(@"(?i)\[Relay:[^\]]*\]", RegexOptions.CultureInvariant)]
+    private static partial Regex RelayLabelExportRegex();
+
+    [GeneratedRegex(@"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", RegexOptions.CultureInvariant)]
+    private static partial Regex Ipv4CandidateRegex();
+
+    [GeneratedRegex(@"(?i)(?:[a-f0-9]{0,4}:){2,}[a-f0-9:]+(?:%\d+)?", RegexOptions.CultureInvariant)]
+    private static partial Regex Ipv6CandidateRegex();
 
     public string LogDirectory => _logDir;
     public string ActiveLogFilePath => _activeLogPath;
@@ -77,7 +95,13 @@ public sealed partial class AppLogger
         if (string.IsNullOrWhiteSpace(rawMessage))
             return;
 
-        string sanitized = RedactSecrets(rawMessage.Trim());
+        string trimmed = rawMessage.Trim();
+        if (trimmed.Length > MaxSingleEntryChars)
+        {
+            trimmed = string.Concat(trimmed.AsSpan(0, MaxSingleEntryChars), " ...[truncated]");
+        }
+
+        string sanitized = RedactSecrets(trimmed);
         string levelTag = level switch
         {
             AppLogLevel.Error => "ERROR",
@@ -93,7 +117,7 @@ public sealed partial class AppLogger
         while (_memoryRing.Count > MaxMemoryLines)
             _memoryRing.TryDequeue(out _);
 
-        PersistLineToDisk(diskLine);
+        PersistLineToDisk(diskLine, now);
     }
 
     public List<string> GetRecentMemoryLines(int maxCount = 120)
@@ -105,7 +129,8 @@ public sealed partial class AppLogger
     }
 
     /// <summary>
-    /// Builds a sanitized diagnostic bundle (environment header + recent disk/memory logs) for 1-click clipboard export.
+    /// Builds a sanitized diagnostic bundle (environment header + recent disk/memory logs across rollovers)
+    /// for 1-click clipboard export.
     /// </summary>
     public string ExportDiagnosticBundle(string appVersion, bool isAdmin, bool isEngineRunning)
     {
@@ -130,15 +155,54 @@ public sealed partial class AppLogger
         return sb.ToString();
     }
 
-    private static string RedactForExport(string line)
+    public static string RedactForExport(string line)
     {
+        if (string.IsNullOrEmpty(line))
+            return line;
+
         // Re-filter archives produced by older versions, including previously retained usernames.
         string clean = RedactSecrets(line);
-        clean = Regex.Replace(clean, @"(?i)\b[a-z]:[\\/][^\r\n]*", "[path]");
-        clean = Regex.Replace(clean, @"(?i)\[Relay:[^\]]*\]", "[Relay]");
-        clean = Regex.Replace(clean, @"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", "[ip]");
-        clean = Regex.Replace(clean, @"(?i)(?:[a-f0-9]{0,4}:){2,}[a-f0-9:]+(?:%\d+)?", m =>
-            m.Value.Contains("::") || m.Value.Count(c => c == ':') > 2 ? "[ip]" : m.Value);
+        clean = WindowsPathExportRegex().Replace(clean, "[path]");
+        clean = RelayLabelExportRegex().Replace(clean, "[Relay]");
+
+        clean = Ipv4CandidateRegex().Replace(clean, m =>
+        {
+            string val = m.Value;
+            // Preserve local loopback / unspecified diagnostic addresses (zero PII, vital for local proxy debugging)
+            if (val is "127.0.0.1" or "0.0.0.0")
+                return val;
+
+            // Preserve 4-part assembly/file version tokens (e.g., "Version 0.4.5.0" or "Version=0.4.5.0")
+            int idx = m.Index;
+            if (idx > 0)
+            {
+                ReadOnlySpan<char> prefix = clean.AsSpan(0, idx).TrimEnd();
+                if (prefix.EndsWith("Version", StringComparison.OrdinalIgnoreCase) ||
+                    prefix.EndsWith("Version=", StringComparison.OrdinalIgnoreCase) ||
+                    prefix.EndsWith("ver=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return val;
+                }
+            }
+
+            return IPAddress.TryParse(val, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
+                ? "[ip]"
+                : val;
+        });
+
+        clean = Ipv6CandidateRegex().Replace(clean, m =>
+        {
+            string val = m.Value;
+            if (!val.Contains("::", StringComparison.Ordinal) && val.Count(static c => c == ':') <= 2)
+                return val;
+
+            string withoutZone = val.Contains('%') ? val[..val.IndexOf('%')] : val;
+            if (IPAddress.TryParse(withoutZone, out var ip6) && IPAddress.IsLoopback(ip6))
+                return val;
+
+            return "[ip]";
+        });
+
         return clean;
     }
 
@@ -172,10 +236,14 @@ public sealed partial class AppLogger
         return AppLogLevel.Info;
     }
 
-    private void PersistLineToDisk(string diskLine)
+    private void PersistLineToDisk(string diskLine, DateTime timestamp)
     {
-        if (Encoding.UTF8.GetByteCount(diskLine) > _maxFileBytes)
-            diskLine = "[WARN] Oversized log entry omitted." + Environment.NewLine;
+        int byteLen = Encoding.UTF8.GetByteCount(diskLine);
+        if (byteLen > _maxFileBytes)
+        {
+            diskLine = $"{timestamp:yyyy-MM-dd HH:mm:ss.fff} [WARN ] [T{Environment.CurrentManagedThreadId}] Oversized log entry omitted ({byteLen} bytes > limit {_maxFileBytes}).{Environment.NewLine}";
+        }
+
         byte[] utf8 = Encoding.UTF8.GetBytes(diskLine);
         lock (_fileLock)
         {
@@ -223,24 +291,41 @@ public sealed partial class AppLogger
         {
             try
             {
-                if (!File.Exists(_activeLogPath))
-                    return [];
+                var activeTail = ReadFileTail_NoLock(_activeLogPath, maxLines);
+                if (activeTail.Count >= maxLines)
+                    return activeTail;
 
-                using var fs = new FileStream(_activeLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                using var sr = new StreamReader(fs, Encoding.UTF8);
-                var all = new Queue<string>(maxLines + 1);
-                while (sr.ReadLine() is { } line)
-                {
-                    all.Enqueue(line);
-                    if (all.Count > maxLines)
-                        all.Dequeue();
-                }
-                return all.ToList();
+                // If subflow.log just rotated, stitch trailing lines from subflow.1.log so exported context isn't empty
+                string prevArchive = Path.Combine(_logDir, "subflow.1.log");
+                if (!File.Exists(prevArchive))
+                    return activeTail;
+
+                int needed = maxLines - activeTail.Count;
+                var prevTail = ReadFileTail_NoLock(prevArchive, needed);
+                prevTail.AddRange(activeTail);
+                return prevTail;
             }
             catch
             {
                 return [];
             }
         }
+    }
+
+    private static List<string> ReadFileTail_NoLock(string path, int maxLines)
+    {
+        if (maxLines <= 0 || !File.Exists(path))
+            return [];
+
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        using var sr = new StreamReader(fs, Encoding.UTF8);
+        var queue = new Queue<string>(Math.Min(maxLines + 1, 256));
+        while (sr.ReadLine() is { } line)
+        {
+            queue.Enqueue(line);
+            if (queue.Count > maxLines)
+                queue.Dequeue();
+        }
+        return queue.ToList();
     }
 }

@@ -193,28 +193,39 @@ public static class SelfTestSuite
             logger.Warn("Auth test http://alice:superSecret123@10.0.0.5:8080 and Proxy-Authorization: Basic dXNlcjpwYXNz and dpapi:AQAAANCMnd8BFdER");
 
             logger.Info(@"[Relay:DemoOffice] demo.exe -> [2001:db8::1]:443 C:\Users\DemoPerson");
-            string bundle = logger.ExportDiagnosticBundle("0.4.4", isAdmin: false, isEngineRunning: false);
+            logger.Error(@"Verify failed on C:\Users\DemoPerson\Temp\pkg.exe: CryptographicException SHA-256 mismatch (via 127.0.0.1:7897 FileVersion 0.4.5.0)");
+            string bundle = logger.ExportDiagnosticBundle("0.4.5", isAdmin: false, isEngineRunning: false);
             bool redactedOk = !bundle.Contains("superSecret123", StringComparison.Ordinal) &&
                               !bundle.Contains("dXNlcjpwYXNz", StringComparison.Ordinal) &&
                               !bundle.Contains("AQAAANCMnd8BFdER", StringComparison.Ordinal) &&
                               bundle.Contains("http://***@", StringComparison.Ordinal) &&
                               !new[] { "alice", "10.0.0.5", "DemoOffice", "DemoPerson", "2001:db8" }.Any(x => bundle.Contains(x)) &&
+                              bundle.Contains("CryptographicException SHA-256 mismatch", StringComparison.Ordinal) &&
+                              bundle.Contains("127.0.0.1:7897", StringComparison.Ordinal) &&
+                              bundle.Contains("FileVersion 0.4.5.0", StringComparison.Ordinal) &&
                               bundle.Contains("dpapi:***", StringComparison.Ordinal);
 
             // Write > 12 KB to trigger rotation across subflow.log, subflow.1.log, subflow.2.log (and cap subflow.3.log)
             logger.Info(new string('x', 5500));
-            check(new FileInfo(logger.ActiveLogFilePath).Length <= 4096, "Single oversized log entry stays within limit");
+            bool memBounded = logger.GetRecentMemoryLines(5).All(l => l.Length <= AppLogger.MaxSingleEntryChars + 64);
+            check(new FileInfo(logger.ActiveLogFilePath).Length <= 4096 && memBounded,
+                "Single oversized log entry stays within both disk and memory IPC bounds");
             string payloadLine = new string('x', 420);
             for (int i = 0; i < 35; i++)
                 logger.Info($"Rolling entry #{i} {payloadLine}");
+
+            // Force one exact rollover so subflow.log has 1 line while subflow.1.log holds preceding entries
+            string postRollBundle = logger.ExportDiagnosticBundle("0.4.5", isAdmin: false, isEngineRunning: false);
+            bool crossArchiveExportOk = postRollBundle.Contains("Rolling entry #34", StringComparison.Ordinal) &&
+                                        postRollBundle.Contains("Rolling entry #28", StringComparison.Ordinal);
 
             bool activeExists = File.Exists(Path.Combine(logDir, "subflow.log"));
             bool arch1Exists = File.Exists(Path.Combine(logDir, "subflow.1.log"));
             bool arch2Exists = File.Exists(Path.Combine(logDir, "subflow.2.log"));
             bool arch3Absent = !File.Exists(Path.Combine(logDir, "subflow.3.log"));
 
-            check(redactedOk && activeExists && arch1Exists && arch2Exists && arch3Absent,
-                "AppLogger redacts proxy credentials/DPAPI tokens and rotates bounded rolling log files");
+            check(redactedOk && crossArchiveExportOk && activeExists && arch1Exists && arch2Exists && arch3Absent,
+                "AppLogger redacts PII without swallowing trailing errors and stitches rolled log archives on export");
         }
         finally
         {

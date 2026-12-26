@@ -110,9 +110,10 @@ public sealed class JsonSettingsStore : ISettingsStore
             if (migratedLegacyPlaintext || backupHasPlaintext || parsed.SchemaVersion < 3)
             {
                 // Persist encrypted primary file AND synchronize an encrypted .bak so legacy plaintext never lingers in backups
+                bool hadPlaintextOnDisk = migratedLegacyPlaintext || backupHasPlaintext;
                 try
                 {
-                    if (migratedLegacyPlaintext || backupHasPlaintext)
+                    if (hadPlaintextOnDisk)
                         WriteSanitizedPrimaryAndBackup(parsed);
                     else
                     {
@@ -124,7 +125,10 @@ public sealed class JsonSettingsStore : ISettingsStore
                 catch (Exception ex)
                 {
                     // A valid configuration must never be discarded because migration failed.
-                    return new(parsed, false, $"已加载原配置，但迁移写入未完成，旧文件可能仍含明文凭据：{ex.Message}");
+                    string migWarn = hadPlaintextOnDisk
+                        ? $"已加载原配置，但凭据加密迁移写入未完成，旧文件可能仍含明文凭据：{ex.Message}"
+                        : $"已加载原配置，但配置结构升级写入未完成：{ex.Message}";
+                    return new(parsed, false, migWarn);
                 }
             }
 
@@ -233,7 +237,9 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
         catch (Exception ex)
         {
-            return $"已加载备份，但修复写入未完成，旧文件可能仍含明文凭据：{ex.Message}";
+            return refreshBackupIfPlaintext
+                ? $"已加载备份，但修复写入未完成，旧文件可能仍含明文凭据：{ex.Message}"
+                : $"已加载有效备份，但重建主配置文件未完成（当前以内存配置运行）：{ex.Message}";
         }
     }
 

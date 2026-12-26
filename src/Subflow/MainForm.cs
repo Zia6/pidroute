@@ -26,6 +26,7 @@ public sealed class MainForm : Form
     private string? _storageWarning;
     private UpdateCheckResult? _latestUpdate;
     private readonly bool _forceAutoStart;
+    private readonly bool _keepStopped;
     private readonly bool _startMinimized;
     private readonly string? _screenshotDir;
     private readonly bool _demoMode;
@@ -72,9 +73,11 @@ public sealed class MainForm : Form
         string? screenshotDir = null,
         bool demoMode = false,
         string demoLang = "en",
-        bool enableUpdateCheck = false)
+        bool enableUpdateCheck = false,
+        bool keepStopped = false)
     {
         _forceAutoStart = forceAutoStart;
+        _keepStopped = keepStopped;
         _startMinimized = startMinimized;
         _screenshotDir = screenshotDir;
         _demoMode = demoMode;
@@ -292,7 +295,8 @@ public sealed class MainForm : Form
         }
         _webView.CoreWebView2.Navigate("https://subflow.local/index.html");
 
-        if (_screenshotDir is null && !Environment.GetCommandLineArgs().Contains("--keep-stopped") &&
+        if (_screenshotDir is null && !_keepStopped &&
+            !Environment.GetCommandLineArgs().Contains("--keep-stopped", StringComparer.OrdinalIgnoreCase) &&
             WinDivertEngine.IsAdministrator() && (_forceAutoStart || _settings.AutoStartEngine))
         {
             var (ok, err) = _engine.Start();

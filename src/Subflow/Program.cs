@@ -98,10 +98,11 @@ internal static class Program
         };
 
         bool forceAutoStart = args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
+        bool keepStopped = args.Contains("--keep-stopped", StringComparer.OrdinalIgnoreCase);
         bool startMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         bool enableUpdateCheck = args.Contains("--enable-update-check", StringComparer.OrdinalIgnoreCase);
-        AppLogger.Shared.Info($"Subflow starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={startMinimized})");
-        Application.Run(new MainForm(forceAutoStart, startMinimized, enableUpdateCheck: enableUpdateCheck));
+        AppLogger.Shared.Info($"Subflow starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={startMinimized}, KeepStopped={keepStopped})");
+        Application.Run(new MainForm(forceAutoStart, startMinimized, enableUpdateCheck: enableUpdateCheck, keepStopped: keepStopped));
         return 0;
     }
 }
