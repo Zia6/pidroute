@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.3"
+  #define MyAppVersion "0.4.4"
 #endif
 
 #ifndef PublishDir
@@ -160,6 +160,9 @@ begin
   // Relaunch Subflow automatically after silent 1-click in-app self-upgrade
   if (CurStep = ssPostInstall) and WizardSilent() and HasCmdLineSwitch('/AUTOLAUNCH') then
   begin
-    Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--relaunch --autostart', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
+    if HasCmdLineSwitch('/KEEPSTOPPED') then
+      Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--relaunch --keep-stopped', '', SW_SHOWNORMAL, ewNoWait, ResultCode)
+    else
+      Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--relaunch --autostart', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
 end;

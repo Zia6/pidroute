@@ -85,7 +85,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                 {
                     string bakRaw = File.ReadAllText(BackupFilePath, Encoding.UTF8);
                     var (recovered, bakHadPlaintext) = ParseAndHydrate(bakRaw);
-                    RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
+                    string result = RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
 
                     string warn = "主配置文件 settings.json 缺失，已自动从有效备份 settings.json.bak 恢复并重建主配置。";
                     return new SettingsLoadResult(recovered, WasCorruptOrRecovered: true, WarningMessage: warn);
@@ -110,7 +110,22 @@ public sealed class JsonSettingsStore : ISettingsStore
             if (migratedLegacyPlaintext || backupHasPlaintext || parsed.SchemaVersion < 3)
             {
                 // Persist encrypted primary file AND synchronize an encrypted .bak so legacy plaintext never lingers in backups
-                WriteSanitizedPrimaryAndBackup(parsed, overwriteBackupWithEncrypted: migratedLegacyPlaintext || backupHasPlaintext);
+                try
+                {
+                    if (migratedLegacyPlaintext || backupHasPlaintext)
+                        WriteSanitizedPrimaryAndBackup(parsed);
+                    else
+                    {
+                        var saved = Save(parsed);
+                        if (!saved.Ok || saved.BackupWarning != null)
+                            return new(parsed, false, saved.ErrorMessage ?? saved.BackupWarning);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // A valid configuration must never be discarded because migration failed.
+                    return new(parsed, false, $"已加载原配置，但迁移写入未完成，旧文件可能仍含明文凭据：{ex.Message}");
+                }
             }
 
             return new SettingsLoadResult(parsed, WasCorruptOrRecovered: false, WarningMessage: null);
@@ -128,9 +143,9 @@ public sealed class JsonSettingsStore : ISettingsStore
                     var (recovered, bakHadPlaintext) = ParseAndHydrate(bakRaw);
 
                     // 2. Dedicated repair write: heal settings.json directly WITHOUT rotating the corrupt primary file into .bak!
-                    RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
+                    string result = RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
 
-                    string warn = $"settings.json 损坏（原件已完整保留至 {Path.GetFileName(preservedName)}），已自动从有效备份修复主配置并保留有效备份。({primaryEx.Message})";
+                    string warn = $"settings.json 损坏（原件已完整保留至 {Path.GetFileName(preservedName)}），{result}({primaryEx.Message})";
                     return new SettingsLoadResult(recovered, WasCorruptOrRecovered: true, WarningMessage: warn);
                 }
                 catch
@@ -199,32 +214,26 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
     }
 
-    private void WriteSanitizedPrimaryAndBackup(AppSettings settings, bool overwriteBackupWithEncrypted)
+    private void WriteSanitizedPrimaryAndBackup(AppSettings settings)
     {
         string json = PrepareValidatedEncryptedJson(settings);
-        string? dir = Path.GetDirectoryName(_settingsPath);
-        if (!string.IsNullOrEmpty(dir))
-            Directory.CreateDirectory(dir);
-
-        if (overwriteBackupWithEncrypted)
-        {
-            // Write primary directly (do NOT rotate old plaintext file into .bak) and write clean encrypted .bak
-            WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
-            WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
-        }
-        else
-        {
-            Save(settings);
-        }
+        WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
+        WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
     }
 
-    private void RepairPrimaryWithoutRotatingCorruptToBackup(AppSettings recovered, bool refreshBackupIfPlaintext)
+    private string RepairPrimaryWithoutRotatingCorruptToBackup(AppSettings recovered, bool refreshBackupIfPlaintext)
     {
-        string json = PrepareValidatedEncryptedJson(recovered);
-        WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
-        if (refreshBackupIfPlaintext)
+        try
         {
-            WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+            string json = PrepareValidatedEncryptedJson(recovered);
+            WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
+            if (refreshBackupIfPlaintext)
+                WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+            return "已从有效备份重建主配置。";
+        }
+        catch (Exception ex)
+        {
+            return $"已加载备份，但修复写入未完成，旧文件可能仍含明文凭据：{ex.Message}";
         }
     }
 

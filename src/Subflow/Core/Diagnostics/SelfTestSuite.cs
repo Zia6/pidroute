@@ -192,14 +192,18 @@ public static class SelfTestSuite
             var logger = new AppLogger(logDir, maxFileBytes: 4096, maxArchiveCount: 2);
             logger.Warn("Auth test http://alice:superSecret123@10.0.0.5:8080 and Proxy-Authorization: Basic dXNlcjpwYXNz and dpapi:AQAAANCMnd8BFdER");
 
-            string bundle = logger.ExportDiagnosticBundle("0.4.3", isAdmin: false, isEngineRunning: false);
+            logger.Info(@"[Relay:DemoOffice] demo.exe -> [2001:db8::1]:443 C:\Users\DemoPerson");
+            string bundle = logger.ExportDiagnosticBundle("0.4.4", isAdmin: false, isEngineRunning: false);
             bool redactedOk = !bundle.Contains("superSecret123", StringComparison.Ordinal) &&
                               !bundle.Contains("dXNlcjpwYXNz", StringComparison.Ordinal) &&
                               !bundle.Contains("AQAAANCMnd8BFdER", StringComparison.Ordinal) &&
-                              bundle.Contains("http://alice:***@", StringComparison.Ordinal) &&
+                              bundle.Contains("http://***@", StringComparison.Ordinal) &&
+                              !new[] { "alice", "10.0.0.5", "DemoOffice", "DemoPerson", "2001:db8" }.Any(x => bundle.Contains(x)) &&
                               bundle.Contains("dpapi:***", StringComparison.Ordinal);
 
             // Write > 12 KB to trigger rotation across subflow.log, subflow.1.log, subflow.2.log (and cap subflow.3.log)
+            logger.Info(new string('x', 5500));
+            check(new FileInfo(logger.ActiveLogFilePath).Length <= 4096, "Single oversized log entry stays within limit");
             string payloadLine = new string('x', 420);
             for (int i = 0; i < 35; i++)
                 logger.Info($"Rolling entry #{i} {payloadLine}");
@@ -583,6 +587,12 @@ public static class SelfTestSuite
             File.WriteAllText(migPath + ".bak", legacyPlainJson, Encoding.UTF8);
             var migStore = new JsonSettingsStore(migPath, new DpapiCredentialProtector());
             var migLoad = migStore.Load();
+            string blockedMigration = Path.Combine(tempDir, "blockedMigration.json");
+            File.WriteAllText(blockedMigration, legacyPlainJson);
+            Directory.CreateDirectory(blockedMigration + ".bak");
+            var migrated = new JsonSettingsStore(blockedMigration).Load();
+            check(migrated.Settings.Proxies[0].Id == "px-old" && migrated.WarningMessage != null &&
+                  !migrated.WasCorruptOrRecovered, "Backup failure preserves valid migrated settings");
             string migPrimaryRaw = File.ReadAllText(migPath, Encoding.UTF8);
             string migBakRaw = File.ReadAllText(migPath + ".bak", Encoding.UTF8);
             bool zeroPlaintextInPrimaryAndBak =

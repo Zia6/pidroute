@@ -2938,7 +2938,7 @@
     const res = await rpc('exportDiagnostics');
     const isEn = appState.settings && appState.settings.language === 'en';
     if (res && res.ok) {
-      showToast(isEn ? 'Sanitized diagnostic logs copied to clipboard' : '脱敏诊断日志已复制到剪贴板', 'success');
+      showToast(isEn ? 'Logs copied. Check app names, domains and personal data before sharing.' : '日志已复制，公开分享前请检查应用名、域名和个人信息。', 'success');
     } else {
       showToast((res && res.error) || 'Copy failed', 'error');
     }

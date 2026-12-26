@@ -34,3 +34,40 @@ jobs:
         with:
           name: Subflow-Release-x64
           path: artifacts/release/*
+
+  publish-044:
+    if: github.ref == 'refs/tags/v0.4.4' && github.repository == 'Zia6/subflow'
+    needs: build-windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Subflow-Release-x64
+          path: packages
+      - name: Publish verified v0.4.4 packages
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          setup=Subflow-Setup-v0.4.4-x64.exe
+          portable=Subflow-Portable-v0.4.4-x64.zip
+          test -s "$setup" && test -s "$portable"
+          unzip -tq "$portable"
+          cat > notes.md <<'NOTES'
+          ## Subflow v0.4.4 · 诊断隐私与更新可靠性
+          - 导出日志时重新过滤旧记录，隐藏常见代理凭据、目标 IP、节点标签及本地磁盘路径。公开前仍请检查应用名、域名和个人信息。
+          - 限制单条超长日志，保留当前日志及两份滚动归档。
+          - 配置迁移或恢复写入失败时保留已读取的有效设置，并显示警告。
+          - 从此版本发起应用内升级时保留引擎启停状态，便携版替换失败时停止重启。
+
+          Improved diagnostic redaction, bounded log entries and settings recovery. In-app upgrades initiated from this version preserve the engine state. Review logs before sharing.
+
+          ### SHA-256
+          NOTES
+          for file in "$setup" "$portable"; do
+            echo "- $file: $(sha256sum "$file" | cut -d' ' -f1)" >> notes.md
+          done
+          gh release create v0.4.4 "$setup" "$portable" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Subflow v0.4.4" --notes-file notes.md

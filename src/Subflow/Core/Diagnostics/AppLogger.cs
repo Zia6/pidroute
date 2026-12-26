@@ -31,10 +31,10 @@ public sealed partial class AppLogger
     private readonly object _fileLock = new();
     private readonly ConcurrentQueue<string> _memoryRing = new();
 
-    [GeneratedRegex(@"(?i)(https?|socks5)://([^:/\s@]+):([^@\s]+)@", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)(https?|socks5)://[^/\s?#]+@", RegexOptions.CultureInvariant)]
     private static partial Regex UrlCredentialRegex();
 
-    [GeneratedRegex(@"(?i)(Proxy-Authorization|Authorization)\s*:\s*Basic\s+[A-Za-z0-9+/=]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?i)(Proxy-Authorization|Authorization)\s*:\s*(?:Basic|Bearer)\s+[^\s,;]+", RegexOptions.CultureInvariant)]
     private static partial Regex BasicAuthHeaderRegex();
 
     [GeneratedRegex(@"(?i)dpapi:[A-Za-z0-9+/=]+", RegexOptions.CultureInvariant)]
@@ -115,7 +115,7 @@ public sealed partial class AppLogger
         sb.AppendLine($"Version   : v{appVersion} (x64)");
         sb.AppendLine($"OS        : {Environment.OSVersion}");
         sb.AppendLine($"Elevated  : {isAdmin} | EngineRunning: {isEngineRunning}");
-        sb.AppendLine($"LogPath   : {_activeLogPath}");
+        sb.AppendLine(@"LogPath   : %LOCALAPPDATA%\Subflow\logs");
         sb.AppendLine("=================================");
 
         List<string> lines = ReadRecentDiskLines(160);
@@ -125,9 +125,21 @@ public sealed partial class AppLogger
         }
 
         foreach (string line in lines)
-            sb.AppendLine(line);
+            sb.AppendLine(RedactForExport(line));
 
         return sb.ToString();
+    }
+
+    private static string RedactForExport(string line)
+    {
+        // Re-filter archives produced by older versions, including previously retained usernames.
+        string clean = RedactSecrets(line);
+        clean = Regex.Replace(clean, @"(?i)\b[a-z]:[\\/][^\r\n]*", "[path]");
+        clean = Regex.Replace(clean, @"(?i)\[Relay:[^\]]*\]", "[Relay]");
+        clean = Regex.Replace(clean, @"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])", "[ip]");
+        clean = Regex.Replace(clean, @"(?i)(?:[a-f0-9]{0,4}:){2,}[a-f0-9:]+(?:%\d+)?", m =>
+            m.Value.Contains("::") || m.Value.Count(c => c == ':') > 2 ? "[ip]" : m.Value);
+        return clean;
     }
 
     public static string RedactSecrets(string input)
@@ -135,8 +147,8 @@ public sealed partial class AppLogger
         if (string.IsNullOrEmpty(input))
             return input;
 
-        string res = UrlCredentialRegex().Replace(input, "$1://$2:***@");
-        res = BasicAuthHeaderRegex().Replace(res, "$1: Basic ***");
+        string res = UrlCredentialRegex().Replace(input, "$1://***@");
+        res = BasicAuthHeaderRegex().Replace(res, "$1: ***");
         res = DpapiTokenRegex().Replace(res, "dpapi:***");
         return res;
     }
@@ -162,6 +174,8 @@ public sealed partial class AppLogger
 
     private void PersistLineToDisk(string diskLine)
     {
+        if (Encoding.UTF8.GetByteCount(diskLine) > _maxFileBytes)
+            diskLine = "[WARN] Oversized log entry omitted." + Environment.NewLine;
         byte[] utf8 = Encoding.UTF8.GetBytes(diskLine);
         lock (_fileLock)
         {

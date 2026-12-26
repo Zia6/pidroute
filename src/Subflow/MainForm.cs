@@ -292,7 +292,8 @@ public sealed class MainForm : Form
         }
         _webView.CoreWebView2.Navigate("https://subflow.local/index.html");
 
-        if (_screenshotDir is null && WinDivertEngine.IsAdministrator() && (_forceAutoStart || _settings.AutoStartEngine))
+        if (_screenshotDir is null && !Environment.GetCommandLineArgs().Contains("--keep-stopped") &&
+            WinDivertEngine.IsAdministrator() && (_forceAutoStart || _settings.AutoStartEngine))
         {
             var (ok, err) = _engine.Start();
             if (!ok) _engine.AddLog($"Auto-start failed: {err}");
@@ -856,7 +857,7 @@ public sealed class MainForm : Form
                         pct => SendReply("updateProgress", new { percent = pct, stage = pct >= 99 ? "verifying" : "downloading" }));
 
                     SendReply("updateProgress", new { percent = 100, stage = "launching" });
-                    UpdateService.LaunchVerifiedUpdate(verifiedPath, _latestUpdate.IsInstalledEdition);
+                    UpdateService.LaunchVerifiedUpdate(verifiedPath, _latestUpdate.IsInstalledEdition, _engine.IsRunning);
                     SendReply(reqId, new { ok = true });
                     await Task.Delay(250);
                     ExitApplication();

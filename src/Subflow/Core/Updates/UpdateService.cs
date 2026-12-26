@@ -193,14 +193,14 @@ public static class UpdateService
         return finalPath;
     }
 
-    public static void LaunchVerifiedUpdate(string verifiedPackagePath, bool isInstalledEdition)
+    public static void LaunchVerifiedUpdate(string verifiedPackagePath, bool isInstalledEdition, bool engineRunning)
     {
         if (isInstalledEdition && verifiedPackagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
             var psi = new ProcessStartInfo
             {
                 FileName = verifiedPackagePath,
-                Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AUTOLAUNCH",
+                Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AUTOLAUNCH" + (engineRunning ? "" : " /KEEPSTOPPED"),
                 UseShellExecute = true,
                 Verb = "runas"
             };
@@ -223,13 +223,14 @@ public static class UpdateService
 
             string scriptPath = Path.Combine(Path.GetTempPath(), "Subflow", "Updates", $"apply_portable_{currentPid}.ps1");
             string psScript = $@"
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
 for ($i = 0; $i -lt 40; $i++) {{
     if (-not (Get-Process -Id {currentPid} -ErrorAction SilentlyContinue)) {{ break }}
     Start-Sleep -Milliseconds 250
 }}
+if (Get-Process -Id {currentPid} -ErrorAction SilentlyContinue) {{ throw 'Subflow did not exit' }}
 Copy-Item -LiteralPath '{extractedExe.Replace("'", "''")}' -Destination '{targetExe.Replace("'", "''")}' -Force
-Start-Process -FilePath '{targetExe.Replace("'", "''")}' -ArgumentList '--relaunch','--autostart'
+Start-Process -FilePath '{targetExe.Replace("'", "''")}' -ArgumentList '--relaunch','{(engineRunning ? "--autostart" : "--keep-stopped")}'
 Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
 ";
             File.WriteAllText(scriptPath, psScript, Encoding.UTF8);
