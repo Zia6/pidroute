@@ -44,6 +44,34 @@ internal static class Program
             return 0;
         }
 
+        // Prompt UAC automatically on normal desktop launch so kernel packet diversion works out-of-the-box
+        if (!WinDivertEngine.IsAdministrator() &&
+            !args.Contains("--no-elevate", StringComparer.OrdinalIgnoreCase) &&
+            !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))
+        {
+            string? exe = Environment.ProcessPath;
+            if (!string.IsNullOrEmpty(exe))
+            {
+                try
+                {
+                    string forwarded = string.Join(" ", args.Select(a => $"\"{a}\""));
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = exe,
+                        Arguments = $"--relaunch {forwarded}".Trim(),
+                        UseShellExecute = true,
+                        Verb = "runas"
+                    };
+                    System.Diagnostics.Process.Start(psi);
+                    return 0;
+                }
+                catch
+                {
+                    // User declined UAC prompt: fall through to non-elevated UI preview mode with elevation banner
+                }
+            }
+        }
+
         bool createdNew;
         _singleInstanceMutex = new Mutex(true, @"Local\Subflow_SingleInstance_Mutex", out createdNew);
         if (!createdNew && !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))

@@ -418,7 +418,7 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.1.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.2.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
       <h1 data-i18n="heroTitle">Windows 按应用透明分流，零虚拟网卡。</h1>
@@ -427,18 +427,23 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/subflow/releases/download/v0.1.0/Subflow-v0.1.0-win-x64.zip">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/subflow/releases/download/v0.2.0/Subflow-Setup-v0.2.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span id="downloadBtnLabel" data-i18n="downloadCta">一键下载 Windows 独立运行版</span>
+          <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
+        </a>
+
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/subflow/releases/download/v0.2.0/Subflow-Portable-v0.2.0-x64.zip">
+          <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+          <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
 
         <a class="btn-secondary" href="https://github.com/Zia6/subflow" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-          <span data-i18n="githubCta">查看开源代码</span>
+          <span data-i18n="githubCta">GitHub 源码</span>
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">Subflow-v0.1.0-win-x64.zip · 免安装内置运行时 · WHQL Signed WinDivert 2.2</div>
+      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.2.0-x64.exe (42.2 MB) · 标准 Windows 安装向导（开始菜单 / 开机自启 / 一键卸载）</div>
 
       <div class="showcase">
         <div class="preview-tabs">
@@ -605,7 +610,7 @@
       navFeatures: '核心特性', navCompare: '方案对比', navStart: '快速上手', navBlog: '作者博客',
       heroTitle: 'Windows 按应用透明分流，零虚拟网卡。',
       heroDesc: '无需开启全局 TUN 模式。基于微软签名 WinDivert 内核包过滤驱动，将忽略系统代理与环境变量的桌面软件、IDE 后台守护进程及派生 CLI 子进程精准路由至指定 HTTP / SOCKS5 节点。',
-      downloadCta: '一键下载 Windows 独立运行版', githubCta: '查看开源代码',
+      downloadCta: '下载 Windows 安装版 (.exe)', portableCta: '便携绿色版 (.zip)', githubCta: 'GitHub 源码',
       tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时 SNI 域名流',
       featHeading: '专为现代开发工具链与桌面环境设计',
       featSub: '不污染全局路由表、不安装根证书、不漏掉任何一个后台派生子进程。',
@@ -621,7 +626,7 @@
       r3: '6 层父子进程树自动继承', r4: '后量子分片 TLS 1.3 SNI 无损域名还原',
       r5: '单应用独立绑定不同代理出口', r6: '免费开源与现代 Windows 11 原生界面',
       qsHeading: '30 秒快速上手',
-      s1Title: '下载解压即用', s1Desc: '点击上方按钮下载独立运行压缩包，解压后直接打开 Subflow.exe，无需安装任何运行时依赖。',
+      s1Title: '一键安装到系统', s1Desc: '运行 Subflow-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供仅 3 个文件的纯净便携版）。',
       s2Title: '一键扫描本机代理', s2Desc: '在「代理节点」页点击「扫描本机端口」，自动导入 Clash / Mihomo / Sing-box / v2rayN 监听端口并测速。',
       s3Title: '勾选应用开启分流', s3Desc: '从「运行中应用」一键添加目标软件（默认开启含子进程），打开左上角总开关即可透明接管。'
     },
@@ -629,7 +634,7 @@
       navFeatures: 'Features', navCompare: 'Comparison', navStart: 'Quick Start', navBlog: 'Blog',
       heroTitle: 'Per-App Transparent Proxy for Windows. Zero TUN.',
       heroDesc: 'Route stubborn desktop apps, IDE language servers, and spawned CLI processes through HTTP CONNECT or SOCKS5 via Microsoft-signed WinDivert—without a virtual network adapter.',
-      downloadCta: 'Download for Windows (x64)', githubCta: 'View on GitHub',
+      downloadCta: 'Download Windows Installer (.exe)', portableCta: 'Portable ZIP', githubCta: 'GitHub',
       tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Live TLS SNI Stream',
       featHeading: 'Engineered for Modern Dev Toolchains',
       featSub: 'No global routing table pollution, no root CA certificates, and zero missed child processes.',
@@ -645,7 +650,7 @@
       r3: '6-level subprocess tree inheritance', r4: 'Post-Quantum TLS 1.3 SNI recovery (no MITM)',
       r5: 'Per-app distinct upstream proxy binding', r6: 'Free open-source & modern Windows 11 UI',
       qsHeading: 'Up and Running in 30 Seconds',
-      s1Title: 'Download & Extract', s1Desc: 'Download the self-contained archive above, extract anywhere, and launch Subflow.exe—no .NET runtime install required.',
+      s1Title: '1-Click Windows Setup', s1Desc: 'Run Subflow-Setup.exe to register Start Menu, Desktop shortcut, Installed Apps & optional silent boot autostart (or use the 3-file Portable ZIP).',
       s2Title: 'Scan Local Proxy Ports', s2Desc: 'Click "Scan Local Ports" in Proxies to auto-detect Clash, Mihomo, Sing-box, or v2rayN and test end-to-end RTT.',
       s3Title: 'Select Apps & Activate', s3Desc: 'Pick target apps from Running Apps (Subprocesses enabled by default) and toggle the engine switch.'
     }
@@ -686,14 +691,20 @@
       const res = await fetch('https://api.github.com/repos/Zia6/subflow/releases/latest');
       if (!res.ok) return;
       const rel = await res.json();
-      const asset = (rel.assets || []).find(a => a.name && a.name.endsWith('.zip'));
+      const assets = rel.assets || [];
+      const setupAsset = assets.find(a => a.name && a.name.endsWith('.exe'));
+      const zipAsset = assets.find(a => a.name && a.name.endsWith('.zip'));
       if (rel.tag_name) {
         document.getElementById('versionBadgeText').textContent = `${rel.tag_name} · MIT Open Source · Windows 10 / 11 (x64)`;
       }
-      if (asset && asset.browser_download_url) {
-        document.getElementById('downloadBtn').href = asset.browser_download_url;
-        const mb = (asset.size / 1048576).toFixed(1);
-        document.getElementById('downloadMeta').textContent = `${asset.name} (${mb} MB) · Self-Contained x64 · WHQL Signed WinDivert 2.2`;
+      if (setupAsset && setupAsset.browser_download_url) {
+        document.getElementById('downloadBtn').href = setupAsset.browser_download_url;
+        const mb = (setupAsset.size / 1048576).toFixed(1);
+        document.getElementById('downloadMeta').textContent = `${setupAsset.name} (${mb} MB) · Windows Setup Installer · WHQL Signed WinDivert 2.2`;
+      }
+      if (zipAsset && zipAsset.browser_download_url) {
+        const pBtn = document.getElementById('portableBtn');
+        if (pBtn) pBtn.href = zipAsset.browser_download_url;
       }
     } catch { }
   })();

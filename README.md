@@ -130,16 +130,17 @@ flowchart TD
 
 ## Getting Started
 
-### Option A — 1-Click Standalone Download (Recommended)
+### Option A — Standard Windows Installer (Recommended)
 
-1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) to download **`Subflow-v0.1.0-win-x64.zip`** (self-contained; no `.NET` installation required).
-2. Extract to any folder and launch **`Subflow.exe`**.
-3. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
-4. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch (prompts UAC once to load the Microsoft-signed `WinDivert64.sys` driver).
+1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest):
+   - **Installer (`Subflow-Setup-v0.2.0-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
+   - **Portable (`Subflow-Portable-v0.2.0-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
+2. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
+3. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch.
 
 ### Option B — Build from Source
 
-Prerequisites: **Windows 10 / 11 (x64)** and **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**.
+Prerequisites: **Windows 10 / 11 (x64)**, **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional if passing `-SkipInstaller`).
 
 ```powershell
 git clone https://github.com/Zia6/subflow.git
@@ -147,7 +148,27 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The build script automatically downloads the official Microsoft-signed `WinDivert 2.2.2` distribution, publishes a standalone `win-x64` package under `release\Subflow-win-x64`, and runs the 12-point `--selftest` suite.
+The build pipeline automatically verifies `WinDivert 2.2.2` signed binaries, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 12-point `--selftest` suite, and emits both `Subflow-Setup-v0.2.0-x64.exe` and `Subflow-Portable-v0.2.0-x64.zip` into `artifacts\release\`.
+
+---
+
+## Repository Structure
+
+```text
+subflow/
+├── assets/branding/          # Vector brand mark (logo.svg) & multi-size Windows icon (subflow.ico)
+├── docs/                     # Official product & 1-click download website (GitHub Pages)
+├── installer/                # Inno Setup 6 Windows installer script & localization (.iss / .isl)
+├── scripts/                  # Automated single-file publish, self-test & installer packaging
+├── src/Subflow/
+│   ├── Core/                 # WinDivert packet engine, process-tree tracker, TLS SNI sniffer & relay
+│   ├── UI/                   # Embedded dark-mode desktop frontend (compiled into Subflow.exe)
+│   ├── MainForm.cs           # Win11 DWM Mica frameless window & WebView2 RPC bridge
+│   ├── Program.cs            # Entrypoint, auto-elevation & CLI self-test harness
+│   └── Subflow.csproj        # Single-file WinExe target
+├── Directory.Build.props     # Centralized version & deterministic build metadata
+└── Subflow.sln               # Visual Studio / .NET solution
+```
 
 ---
 

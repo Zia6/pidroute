@@ -164,10 +164,24 @@ public sealed class MainForm : Form
         _webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
         _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
 
-        string wwwroot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
+        string uiFolder = Path.Combine(AppContext.BaseDirectory, "UI");
+        if (!File.Exists(Path.Combine(uiFolder, "index.html")))
+        {
+            uiFolder = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Subflow", "RuntimeUI");
+            Directory.CreateDirectory(uiFolder);
+            using var resStream = typeof(MainForm).Assembly.GetManifestResourceStream("Subflow.UI.index.html");
+            if (resStream is not null)
+            {
+                using var outFs = File.Create(Path.Combine(uiFolder, "index.html"));
+                resStream.CopyTo(outFs);
+            }
+        }
+
         _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
             "subflow.local",
-            wwwroot,
+            uiFolder,
             CoreWebView2HostResourceAccessKind.Allow);
 
         _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;

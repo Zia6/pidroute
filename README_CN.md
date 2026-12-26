@@ -130,16 +130,17 @@ flowchart TD
 
 ## 快速开始
 
-### 方式一：一键下载独立运行版（推荐）
+### 方式一：标准 Windows 安装程序（推荐）
 
-1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载 **`Subflow-v0.1.0-win-x64.zip`**（内置运行时，无需额外安装 `.NET`）。
-2. 解压至任意目录，双击运行 **`Subflow.exe`**。
-3. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
-4. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关（首次开启会请求一次管理员 UAC 权限以加载微软签名的 `WinDivert64.sys` 驱动）。
+1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载：
+   - **标准安装版（`Subflow-Setup-v0.2.0-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
+   - **纯净便携版（`Subflow-Portable-v0.2.0-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
+2. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
+3. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关即可透明接管。
 
 ### 方式二：从源码构建
 
-环境要求：**Windows 10 / 11 (x64)** 与 **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**。
+环境要求：**Windows 10 / 11 (x64)**、**[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)** 以及 **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**（可通过 `winget install JRSoftware.InnoSetup` 安装；若仅构建便携版可加 `-SkipInstaller`）。
 
 ```powershell
 git clone https://github.com/Zia6/subflow.git
@@ -147,7 +148,27 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-构建脚本会自动拉取官方微软签名的 `WinDivert 2.2.2` 驱动包，在 `release\Subflow-win-x64` 生成独立可执行发行版，并自动执行 12 项内置 `--selftest` 自检。
+构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 驱动、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 12 项 `--selftest` 自检，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.2.0-x64.exe` 安装包与 `Subflow-Portable-v0.2.0-x64.zip` 便携包。
+
+---
+
+## 项目目录架构
+
+```text
+subflow/
+├── assets/branding/          # 品牌矢量图标 (logo.svg) 与多尺寸高清 Windows 应用图标 (subflow.ico)
+├── docs/                     # 官方产品落地页与一键下载站点 (GitHub Pages)
+├── installer/                # Inno Setup 6 标准 Windows 安装向导脚本与简体中文语言包 (.iss / .isl)
+├── scripts/                  # 单文件编译、自动化自检与安装包一体化构建脚本
+├── src/Subflow/
+│   ├── Core/                 # WinDivert 内核包拦截引擎、6 层进程树追踪、TLS SNI 嗅探与透明中继
+│   ├── UI/                   # 内嵌黑曜石桌面前端资源（编译期内嵌至 Subflow.exe 单文件内部）
+│   ├── MainForm.cs           # Win11 DWM Mica 无边框原生宿主窗口与 WebView2 RPC 桥接
+│   ├── Program.cs            # 应用入口、自动提权引导与 CLI 自检套件
+│   └── Subflow.csproj        # 单文件 WinExe 工程配置
+├── Directory.Build.props     # 全局统一版本号与确定性构建元数据
+└── Subflow.sln               # 标准 Visual Studio / .NET 解决方案
+```
 
 ---
 
