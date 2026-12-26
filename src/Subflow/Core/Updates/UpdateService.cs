@@ -164,7 +164,7 @@ public static class UpdateService
         // Reuse already downloaded package if its SHA-256 already matches
         if (File.Exists(finalPath) && VerifyFileSha256(finalPath, update.ExpectedSha256))
         {
-            onProgressPercent?.Invoke(100);
+            ReportProgressSafe(onProgressPercent, 100);
             return finalPath;
         }
 
@@ -183,7 +183,7 @@ public static class UpdateService
         }
 
         File.Move(partPath, finalPath, overwrite: true);
-        onProgressPercent?.Invoke(100);
+        ReportProgressSafe(onProgressPercent, 100);
         return finalPath;
     }
 
@@ -517,7 +517,7 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
             existingLen = new FileInfo(destinationPartFile).Length;
             if (expectedBytes > 0 && existingLen == expectedBytes)
             {
-                onProgressPercent?.Invoke(99);
+                ReportProgressSafe(onProgressPercent, 99);
                 return;
             }
             if (expectedBytes > 0 && existingLen > expectedBytes)
@@ -591,7 +591,7 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
                 if (pct != lastPercent)
                 {
                     lastPercent = pct;
-                    onProgressPercent?.Invoke(pct);
+                    ReportProgressSafe(onProgressPercent, pct);
                 }
             }
         }
@@ -602,5 +602,11 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         {
             throw new IOException($"Download stream ended prematurely ({downloaded}/{totalLen} bytes).");
         }
+    }
+
+    private static void ReportProgressSafe(Action<int>? callback, int percent)
+    {
+        if (callback is null) return;
+        try { callback(percent); } catch { }
     }
 }

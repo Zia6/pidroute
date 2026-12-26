@@ -1154,13 +1154,32 @@ public sealed class MainForm : Form
         new { Id = 1, Time = "11:40:05", Pid = 6012, ProcessName = "updater.exe", MatchedRuleId = "r4", MatchedRule = "Telemetry Updater", AncestryPath = (string?)null, ProxyName = (string?)null, Host = "telemetry.example.com", DestinationIp = "203.0.113.50", DestinationPort = 443, IpVersion = "IPv4", Action = "Block", Sent = 0L, Received = 0L, LatencyMs = 0, Status = "Blocked" }
     ];
 
-    private void SendReply(string reqId, object payload)
+    /// <summary>
+    /// Marshals IPC messages to WebView2 safely from both the STA UI thread and MTA background threads.
+    /// IMPORTANT: Never touch <c>_webView.CoreWebView2</c> before checking <c>InvokeRequired</c>, because
+    /// <see cref="WebView2.CoreWebView2"/> throws <see cref="InvalidOperationException"/> if read off the UI thread.
+    /// </summary>
+    internal void SendReply(string reqId, object payload)
     {
-        if (IsDisposed || _webView.CoreWebView2 is null) return;
+        if (IsDisposed || !IsHandleCreated) return;
         string json = JsonSerializer.Serialize(new { reqId, data = payload }, JsonOpts);
+
         if (InvokeRequired)
-            BeginInvoke(() => _webView.CoreWebView2?.PostWebMessageAsJson(json));
-        else
+        {
+            try
+            {
+                BeginInvoke(() =>
+                {
+                    if (!IsDisposed && _webView.CoreWebView2 is not null)
+                        _webView.CoreWebView2.PostWebMessageAsJson(json);
+                });
+            }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+            return;
+        }
+
+        if (_webView.CoreWebView2 is not null)
             _webView.CoreWebView2.PostWebMessageAsJson(json);
     }
 

@@ -165,8 +165,20 @@ public static class SelfTestSuite
         SendMessage(hwnd, WM_SYSCOMMAND, new IntPtr(SC_MINIMIZE), IntPtr.Zero);
         bool minimizedViaSysCommand = form.WindowState == FormWindowState.Minimized;
 
-        check(hasMinAndSysMenu && pureClientArea && minimizedViaSysCommand,
-            "Frameless MainForm preserves pure client area while supporting Win32 taskbar SC_MINIMIZE");
+        // Verify cross-thread SendReply from an MTA background thread never throws WebView2 STA InvalidOperationException
+        bool backgroundSendReplySafe = true;
+        try
+        {
+            Task.Run(() => form.SendReply("updateProgress", new { percent = 42, stage = "downloading" }))
+                .GetAwaiter().GetResult();
+        }
+        catch
+        {
+            backgroundSendReplySafe = false;
+        }
+
+        check(hasMinAndSysMenu && pureClientArea && minimizedViaSysCommand && backgroundSendReplySafe,
+            "Frameless MainForm supports Win32 taskbar SC_MINIMIZE and thread-safe background SendReply");
     }
 
     private static async Task TestUpdateResumableRangeDownloadAsync(Action<bool, string> check)
