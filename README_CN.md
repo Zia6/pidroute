@@ -189,6 +189,21 @@ subflow/
 
 ---
 
+## 代码签名与隐私策略（Code Signing Policy）
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)（正在申请计划审批；获批后的官方发行包将通过 GitHub Actions 可复现构建并签名）。
+
+- **Committers and reviewers（代码提交与审查）**：[@Zia6](https://github.com/Zia6)
+- **Approvers（签名审批）**：[@Zia6](https://github.com/Zia6)
+
+### 隐私声明（Privacy Policy）
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+（本程序不会向任何其他网络系统传输任何信息，除非由用户或安装、操作本程序的人员明确请求。）
+
+---
+
 ## 已知限制（Known Limitations）
 
 - **仅接管 TCP 流量**：当前仅透明重定向命中规则进程的 **IPv4 与 IPv6 出站 TCP** 连接。出站 UDP / QUIC 数据报保持直连（入站 UDP 53 DNS 响应仅做被动观测用于域名展示，不接管为系统 DNS 代理）。

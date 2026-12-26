@@ -189,6 +189,19 @@ subflow/
 
 ---
 
+## Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(pending program approval; official signed binaries will be built reproducibly via GitHub Actions)*.
+
+- **Committers and reviewers**: [@Zia6](https://github.com/Zia6)
+- **Approvers**: [@Zia6](https://github.com/Zia6)
+
+### Privacy Policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+---
+
 ## Known Limitations
 
 - **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams are redirected. Outbound UDP/QUIC datagrams pass through directly (inbound UDP port 53 DNS responses are passively observed for display telemetry only, not intercepted as a DNS proxy).
