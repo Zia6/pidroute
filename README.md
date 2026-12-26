@@ -133,8 +133,8 @@ flowchart TD
 ### Option A — Standard Windows Installer (Recommended)
 
 1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest):
-   - **Installer (`Subflow-Setup-v0.3.0-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
-   - **Portable (`Subflow-Portable-v0.3.0-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
+   - **Installer (`Subflow-Setup-v0.3.1-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
+   - **Portable (`Subflow-Portable-v0.3.1-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
 2. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
 3. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch.
 
@@ -148,7 +148,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 15-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.0-x64.exe` and `Subflow-Portable-v0.3.0-x64.zip` into `artifacts\release\`.
+The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 20-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.1-x64.exe` and `Subflow-Portable-v0.3.1-x64.zip` into `artifacts\release\`.
 
 ---
 

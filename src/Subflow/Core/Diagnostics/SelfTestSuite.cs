@@ -208,18 +208,76 @@ public static class SelfTestSuite
             var save2 = store.Save(reload1.Settings);
             bool bakCreated = File.Exists(cfgPath + ".bak");
 
-            // Corrupt primary settings.json and verify original corrupt bytes are preserved (never clobbered!)
+            // Corrupt primary settings.json and verify:
+            // 1) Original corrupt bytes are preserved in settings.json.corrupt.*
+            // 2) Primary settings.json is immediately repaired on recovery
+            // 3) Next Save() does NOT rotate the old corrupt bytes into settings.json.bak!
             string corruptPayload = "{ \"schemaVersion\": 3, \"broken_json\": ";
             File.WriteAllText(cfgPath, corruptPayload, Encoding.UTF8);
 
             var recoveredLoad = store.Load();
             string[] corruptBackups = Directory.GetFiles(tempDir, "settings.json.corrupt.*");
             bool corruptPreserved = corruptBackups.Length == 1 &&
-                                    File.ReadAllText(corruptBackups[0], Encoding.UTF8) == corruptPayload &&
-                                    File.ReadAllText(cfgPath, Encoding.UTF8) == corruptPayload;
+                                    File.ReadAllText(corruptBackups[0], Encoding.UTF8) == corruptPayload;
 
-            check(save2.Ok && bakCreated && recoveredLoad.WasCorruptOrRecovered && corruptPreserved,
-                "Corrupt settings.json is preserved intact without destructive overwrite and recovers from .bak");
+            recoveredLoad.Settings.Language = "zh";
+            var saveAfterRecovery = store.Save(recoveredLoad.Settings);
+            string bakAfterNextSave = File.ReadAllText(cfgPath + ".bak", Encoding.UTF8);
+            bool bakStayedValidAfterRecovery = !bakAfterNextSave.Contains("broken_json", StringComparison.Ordinal) &&
+                                               bakAfterNextSave.Contains("\"schemaVersion\": 3", StringComparison.Ordinal);
+
+            check(save2.Ok && bakCreated && recoveredLoad.WasCorruptOrRecovered && corruptPreserved && saveAfterRecovery.Ok && bakStayedValidAfterRecovery,
+                "Corrupt settings.json is preserved to .corrupt, repaired on recovery, and never poisons .bak on next save");
+
+            // Legacy v2 plaintext migration must NOT leave plaintext password in settings.json.bak
+            string legacyPlainJson = """
+            {
+              "schemaVersion": 2,
+              "proxies": [
+                { "id": "px-old", "name": "Old", "protocol": "Http", "host": "127.0.0.1", "port": 8080, "username": "u", "password": "LegacyPlainPassword#42" }
+              ],
+              "defaultProxyId": "px-old",
+              "activeProfileId": "prof-default",
+              "profiles": [{ "id": "prof-default", "name": "Default", "rules": [] }]
+            }
+            """;
+            string migPath = Path.Combine(tempDir, "migrated.json");
+            File.WriteAllText(migPath, legacyPlainJson, Encoding.UTF8);
+            File.WriteAllText(migPath + ".bak", legacyPlainJson, Encoding.UTF8);
+            var migStore = new JsonSettingsStore(migPath, new DpapiCredentialProtector());
+            var migLoad = migStore.Load();
+            string migPrimaryRaw = File.ReadAllText(migPath, Encoding.UTF8);
+            string migBakRaw = File.ReadAllText(migPath + ".bak", Encoding.UTF8);
+            bool zeroPlaintextInPrimaryAndBak =
+                migLoad.Settings.Proxies[0].Password == "LegacyPlainPassword#42" &&
+                !migPrimaryRaw.Contains("LegacyPlainPassword#42", StringComparison.Ordinal) &&
+                !migBakRaw.Contains("LegacyPlainPassword#42", StringComparison.Ordinal) &&
+                migBakRaw.Contains("\"dpapi:", StringComparison.Ordinal);
+
+            check(zeroPlaintextInPrimaryAndBak,
+                "Legacy plaintext password migration sanitizes both settings.json and settings.json.bak");
+
+            // Copy-on-write SettingsTransaction must leave live in-memory settings untouched when Save fails
+            var liveSettings = JsonSettingsStore.CreateCleanDefaults();
+            string originalProxyName = liveSettings.Proxies[0].Name;
+            // Lock file exclusively to force Save() failure
+            string lockedPath = Path.Combine(tempDir, "locked.json");
+            using (var lockFs = new FileStream(lockedPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                var lockedStore = new JsonSettingsStore(lockedPath, new DpapiCredentialProtector());
+                var (txOk, _, activeAfterFail) = SettingsTransaction.TryCommit(liveSettings, lockedStore, candidate =>
+                {
+                    candidate.Proxies[0].Name = "MutatedBeforeFailure";
+                    candidate.Proxies.Add(new ProxyServerConfig { Id = "px-extra", Name = "Extra" });
+                    return (true, null);
+                });
+
+                check(!txOk &&
+                      ReferenceEquals(activeAfterFail, liveSettings) &&
+                      liveSettings.Proxies.Count == 1 &&
+                      liveSettings.Proxies[0].Name == originalProxyName,
+                    "SettingsTransaction copy-on-write keeps in-memory state unchanged when persistence fails");
+            }
         }
         finally
         {

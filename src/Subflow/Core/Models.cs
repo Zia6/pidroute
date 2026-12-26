@@ -55,6 +55,19 @@ public sealed class ProxyServerConfig
 
     public int? LastLatencyMs { get; set; }
 
+    public ProxyServerConfig DeepClone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Protocol = Protocol,
+        Host = Host,
+        Port = Port,
+        Username = Username,
+        EncryptedPassword = EncryptedPassword,
+        Password = Password,
+        LastLatencyMs = LastLatencyMs
+    };
+
     public ProxyServerConfig CloneWithoutSecrets() => new()
     {
         Id = Id,
@@ -86,6 +99,21 @@ public sealed class AppRule
     public bool Enabled { get; set; } = true;
     public string? IconDataUrl { get; set; }
 
+    public AppRule DeepClone() => new()
+    {
+        Id = Id,
+        DisplayName = DisplayName,
+        MatchScope = MatchScope,
+        ProcessName = ProcessName,
+        ExecutablePath = ExecutablePath,
+        DirectoryPrefix = DirectoryPrefix,
+        Action = Action,
+        ProxyId = ProxyId,
+        IncludeSpawned = IncludeSpawned,
+        Enabled = Enabled,
+        IconDataUrl = IconDataUrl
+    };
+
     /// <summary>
     /// Resolves the effective scope, seamlessly upgrading v1/v2 rules that predate explicit <see cref="MatchScope"/>.
     /// </summary>
@@ -110,6 +138,14 @@ public sealed class RoutingProfile
     public string Name { get; set; } = "Default";
     public string? DefaultProxyId { get; set; }
     public List<AppRule> Rules { get; set; } = [];
+
+    public RoutingProfile DeepClone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        DefaultProxyId = DefaultProxyId,
+        Rules = Rules.Select(r => r.DeepClone()).ToList()
+    };
 }
 
 public sealed class DiscoveredApp
@@ -172,6 +208,23 @@ public sealed class AppSettings
     public string? DefaultProxyId { get; set; }
     public string ActiveProfileId { get; set; } = "prof-default";
     public List<RoutingProfile> Profiles { get; set; } = [];
+
+    /// <summary>
+    /// Creates an isolated copy (including runtime-decrypted proxy credentials) for copy-on-write transactions.
+    /// </summary>
+    public AppSettings DeepClone() => new()
+    {
+        SchemaVersion = SchemaVersion,
+        Language = Language,
+        LocalRelayPort = LocalRelayPort,
+        SniffTlsSni = SniffTlsSni,
+        UseDnsFallbackForTarget = UseDnsFallbackForTarget,
+        AutoStartEngine = AutoStartEngine,
+        DefaultProxyId = DefaultProxyId,
+        ActiveProfileId = ActiveProfileId,
+        Proxies = Proxies.Select(p => p.DeepClone()).ToList(),
+        Profiles = Profiles.Select(p => p.DeepClone()).ToList()
+    };
 
     [JsonIgnore]
     public List<AppRule> ActiveRules

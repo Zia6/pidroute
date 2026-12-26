@@ -22,8 +22,34 @@ public interface ISettingsStore
 }
 
 /// <summary>
+/// Copy-on-write transaction coordinator that mutates an isolated clone of <see cref="AppSettings"/>
+/// and swaps the live in-memory reference only after disk persistence succeeds.
+/// </summary>
+public static class SettingsTransaction
+{
+    public static (bool Ok, string? Error, AppSettings ActiveSettings) TryCommit(
+        AppSettings current,
+        ISettingsStore store,
+        Func<AppSettings, (bool Ok, string? Error)> mutateCandidate)
+    {
+        var candidate = current.DeepClone();
+        var (mutOk, mutErr) = mutateCandidate(candidate);
+        if (!mutOk)
+            return (false, mutErr, current);
+
+        candidate.EnsureValidStructure();
+        var saveRes = store.Save(candidate);
+        if (!saveRes.Ok)
+            return (false, saveRes.ErrorMessage, current);
+
+        return (true, null, candidate);
+    }
+}
+
+/// <summary>
 /// Crash-safe, atomic JSON persistence store with DPAPI credential encryption,
-/// non-destructive corrupt-file preservation, and automatic v1/v2 schema migration.
+/// plaintext-free backup rotation, immediate repair writes upon backup recovery,
+/// and non-destructive corrupt-file preservation.
 /// </summary>
 public sealed class JsonSettingsStore : ISettingsStore
 {
@@ -37,6 +63,7 @@ public sealed class JsonSettingsStore : ISettingsStore
     };
 
     public string SettingsFilePath => _settingsPath;
+    public string BackupFilePath => _settingsPath + ".bak";
 
     public JsonSettingsStore(string? customSettingsPath = null, ICredentialProtector? protector = null)
     {
@@ -60,25 +87,32 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             string raw = File.ReadAllText(_settingsPath, Encoding.UTF8);
             var (parsed, migratedLegacyPlaintext) = ParseAndHydrate(raw);
-            if (migrationsNeeded(parsed, migratedLegacyPlaintext))
+            bool backupHasPlaintext = BackupContainsLegacyPlaintext(BackupFilePath);
+
+            if (migratedLegacyPlaintext || backupHasPlaintext || parsed.SchemaVersion < 3)
             {
-                Save(parsed);
+                // Persist encrypted primary file AND synchronize an encrypted .bak so legacy plaintext never lingers in backups
+                WriteSanitizedPrimaryAndBackup(parsed, overwriteBackupWithEncrypted: migratedLegacyPlaintext || backupHasPlaintext);
             }
+
             return new SettingsLoadResult(parsed, WasCorruptOrRecovered: false, WarningMessage: null);
         }
         catch (Exception primaryEx)
         {
-            // Never overwrite a damaged settings.json in place: preserve the original file as a timestamped backup
+            // 1. Always preserve the damaged primary file intact as a timestamped .corrupt copy
             string preservedName = PreserveCorruptFile(_settingsPath);
-            string bakPath = _settingsPath + ".bak";
 
-            if (File.Exists(bakPath))
+            if (File.Exists(BackupFilePath))
             {
                 try
                 {
-                    string bakRaw = File.ReadAllText(bakPath, Encoding.UTF8);
-                    var (recovered, _) = ParseAndHydrate(bakRaw);
-                    string warn = $"settings.json 损坏（原件已完整保留至 {Path.GetFileName(preservedName)}），已自动从上一版备份 settings.json.bak 恢复。({primaryEx.Message})";
+                    string bakRaw = File.ReadAllText(BackupFilePath, Encoding.UTF8);
+                    var (recovered, bakHadPlaintext) = ParseAndHydrate(bakRaw);
+
+                    // 2. Dedicated repair write: heal settings.json directly WITHOUT rotating the corrupt primary file into .bak!
+                    RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
+
+                    string warn = $"settings.json 损坏（原件已完整保留至 {Path.GetFileName(preservedName)}），已自动从有效备份修复主配置并保留有效备份。({primaryEx.Message})";
                     return new SettingsLoadResult(recovered, WasCorruptOrRecovered: true, WarningMessage: warn);
                 }
                 catch
@@ -91,62 +125,28 @@ public sealed class JsonSettingsStore : ISettingsStore
             string fallbackWarn = $"settings.json 解析失败（原文件已完整保留为 {Path.GetFileName(preservedName)}，未被覆盖）。当前以临时默认配置启动。({primaryEx.Message})";
             return new SettingsLoadResult(safeFallback, WasCorruptOrRecovered: true, WarningMessage: fallbackWarn);
         }
-
-        static bool migrationsNeeded(AppSettings s, bool hadPlaintextSecret) =>
-            hadPlaintextSecret || s.SchemaVersion < 3;
     }
 
     public SettingsSaveResult Save(AppSettings settings)
     {
         try
         {
-            settings.EnsureValidStructure();
-            settings.SchemaVersion = Math.Max(settings.SchemaVersion, 3);
-
-            foreach (var px in settings.Proxies)
-            {
-                px.EncryptedPassword = !string.IsNullOrEmpty(px.Password)
-                    ? _protector.Protect(px.Password)
-                    : null;
-            }
-
+            string json = PrepareValidatedEncryptedJson(settings);
             string? dir = Path.GetDirectoryName(_settingsPath);
             if (string.IsNullOrEmpty(dir))
                 return new SettingsSaveResult(false, "Invalid settings directory path.");
 
             Directory.CreateDirectory(dir);
 
-            string json = JsonSerializer.Serialize(settings, JsonOpts);
-            // Validate serialized output parses cleanly before touching disk files
-            using (JsonDocument.Parse(json)) { }
+            // Guard against poisoning .bak: only rotate existing primary into .bak if existing primary is valid, plaintext-free JSON
+            bool canRotateExistingToBackup = File.Exists(_settingsPath) && IsValidAndEncryptedSettingsFile(_settingsPath);
 
-            string tmpPath = _settingsPath + $".{Guid.NewGuid():N}.tmp";
-            string bakPath = _settingsPath + ".bak";
+            WriteAtomicFile(_settingsPath, json, rotateToBackupPath: canRotateExistingToBackup ? BackupFilePath : null);
 
-            try
+            // If no valid backup exists yet (or existing backup still had legacy plaintext), seed a clean encrypted backup
+            if (!File.Exists(BackupFilePath) || BackupContainsLegacyPlaintext(BackupFilePath))
             {
-                byte[] utf8Bytes = Encoding.UTF8.GetBytes(json);
-                using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
-                {
-                    fs.Write(utf8Bytes, 0, utf8Bytes.Length);
-                    fs.Flush(flushToDisk: true);
-                }
-
-                if (File.Exists(_settingsPath))
-                {
-                    File.Replace(tmpPath, _settingsPath, bakPath, ignoreMetadataErrors: true);
-                }
-                else
-                {
-                    File.Move(tmpPath, _settingsPath, overwrite: true);
-                }
-            }
-            finally
-            {
-                if (File.Exists(tmpPath))
-                {
-                    try { File.Delete(tmpPath); } catch { }
-                }
+                WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
             }
 
             return new SettingsSaveResult(true, null);
@@ -154,6 +154,113 @@ public sealed class JsonSettingsStore : ISettingsStore
         catch (Exception ex)
         {
             return new SettingsSaveResult(false, ex.Message);
+        }
+    }
+
+    private void WriteSanitizedPrimaryAndBackup(AppSettings settings, bool overwriteBackupWithEncrypted)
+    {
+        string json = PrepareValidatedEncryptedJson(settings);
+        string? dir = Path.GetDirectoryName(_settingsPath);
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
+
+        if (overwriteBackupWithEncrypted)
+        {
+            // Write primary directly (do NOT rotate old plaintext file into .bak) and write clean encrypted .bak
+            WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
+            WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+        }
+        else
+        {
+            Save(settings);
+        }
+    }
+
+    private void RepairPrimaryWithoutRotatingCorruptToBackup(AppSettings recovered, bool refreshBackupIfPlaintext)
+    {
+        string json = PrepareValidatedEncryptedJson(recovered);
+        WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
+        if (refreshBackupIfPlaintext)
+        {
+            WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+        }
+    }
+
+    private string PrepareValidatedEncryptedJson(AppSettings settings)
+    {
+        settings.EnsureValidStructure();
+        settings.SchemaVersion = Math.Max(settings.SchemaVersion, 3);
+
+        foreach (var px in settings.Proxies)
+        {
+            px.EncryptedPassword = !string.IsNullOrEmpty(px.Password)
+                ? _protector.Protect(px.Password)
+                : null;
+        }
+
+        string json = JsonSerializer.Serialize(settings, JsonOpts);
+        using (JsonDocument.Parse(json)) { }
+        return json;
+    }
+
+    private static void WriteAtomicFile(string targetPath, string content, string? rotateToBackupPath)
+    {
+        string tmpPath = targetPath + $".{Guid.NewGuid():N}.tmp";
+        try
+        {
+            byte[] utf8Bytes = Encoding.UTF8.GetBytes(content);
+            using (var fs = new FileStream(tmpPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                fs.Write(utf8Bytes, 0, utf8Bytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
+            if (rotateToBackupPath is not null && File.Exists(targetPath))
+            {
+                File.Replace(tmpPath, targetPath, rotateToBackupPath, ignoreMetadataErrors: true);
+            }
+            else
+            {
+                File.Move(tmpPath, targetPath, overwrite: true);
+            }
+        }
+        finally
+        {
+            if (File.Exists(tmpPath))
+            {
+                try { File.Delete(tmpPath); } catch { }
+            }
+        }
+    }
+
+    private bool IsValidAndEncryptedSettingsFile(string path)
+    {
+        try
+        {
+            string raw = File.ReadAllText(path, Encoding.UTF8);
+            var (_, hadPlaintext) = ParseAndHydrate(raw);
+            return !hadPlaintext;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool BackupContainsLegacyPlaintext(string bakPath)
+    {
+        if (!File.Exists(bakPath))
+            return false;
+
+        try
+        {
+            string raw = File.ReadAllText(bakPath, Encoding.UTF8);
+            var (_, hadPlaintext) = ParseAndHydrate(raw);
+            return hadPlaintext;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -167,7 +274,6 @@ public sealed class JsonSettingsStore : ISettingsStore
 
         bool hadPlaintextPassword = false;
 
-        // Migrate v1 single-proxy schema
         if (node["proxies"] is null && node["proxy"] is JsonObject legacyProxyObj)
         {
             var migrated = MigrateFromV1(node, legacyProxyObj, out hadPlaintextPassword);
@@ -190,7 +296,6 @@ public sealed class JsonSettingsStore : ISettingsStore
         {
             var px = settings.Proxies[i];
 
-            // Check if legacy v2 JSON had plaintext "password" property
             string? legacyPlain = null;
             if (rawProxies is not null && i < rawProxies.Count && rawProxies[i] is JsonObject rawPxObj)
             {
@@ -260,7 +365,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     private static string PreserveCorruptFile(string path)
     {
-        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss-fff");
         string corruptCopy = $"{path}.corrupt.{stamp}";
         try
         {

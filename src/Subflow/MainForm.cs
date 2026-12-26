@@ -367,44 +367,51 @@ public sealed class MainForm : Form
                 string? newPass = msg.TryGetProperty("newPassword", out var np) ? np.GetString() : null;
                 bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
 
-                var existing = _settings.Proxies.FirstOrDefault(p => p.Id == incoming.Id);
-                if (clearPass || string.IsNullOrEmpty(incoming.Username))
+                var (ok, err, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                 {
-                    incoming.Password = null;
-                    incoming.EncryptedPassword = null;
-                }
-                else if (!string.IsNullOrEmpty(newPass))
-                {
-                    incoming.Password = newPass;
-                }
-                else if (existing is not null)
-                {
-                    incoming.Password = existing.Password;
-                    incoming.EncryptedPassword = existing.EncryptedPassword;
-                }
+                    var existing = candidate.Proxies.FirstOrDefault(p => p.Id == incoming.Id);
+                    var nextPx = incoming.DeepClone();
 
-                if (existing is not null)
-                {
-                    incoming.LastLatencyMs = existing.LastLatencyMs;
-                    int idx = _settings.Proxies.IndexOf(existing);
-                    _settings.Proxies[idx] = incoming;
-                }
-                else
-                {
-                    _settings.Proxies.Add(incoming);
-                }
+                    if (clearPass || string.IsNullOrEmpty(nextPx.Username))
+                    {
+                        nextPx.Password = null;
+                        nextPx.EncryptedPassword = null;
+                    }
+                    else if (!string.IsNullOrEmpty(newPass))
+                    {
+                        nextPx.Password = newPass;
+                    }
+                    else if (existing is not null)
+                    {
+                        nextPx.Password = existing.Password;
+                        nextPx.EncryptedPassword = existing.EncryptedPassword;
+                    }
 
-                if (string.IsNullOrWhiteSpace(_settings.DefaultProxyId))
-                    _settings.DefaultProxyId = incoming.Id;
+                    if (existing is not null)
+                    {
+                        nextPx.LastLatencyMs = existing.LastLatencyMs;
+                        int idx = candidate.Proxies.IndexOf(existing);
+                        candidate.Proxies[idx] = nextPx;
+                    }
+                    else
+                    {
+                        candidate.Proxies.Add(nextPx);
+                    }
 
-                var saveRes = _settingsStore.Save(_settings);
-                if (!saveRes.Ok)
+                    if (string.IsNullOrWhiteSpace(candidate.DefaultProxyId))
+                        candidate.DefaultProxyId = nextPx.Id;
+
+                    return (true, null);
+                });
+
+                if (!ok)
                 {
-                    SendReply(reqId, new { ok = false, error = saveRes.ErrorMessage, state = BuildFullState() });
+                    SendReply(reqId, new { ok = false, error = err, state = BuildFullState() });
                     break;
                 }
 
                 _storageWarning = null;
+                _settings = committed;
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
                 SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
@@ -429,20 +436,17 @@ public sealed class MainForm : Form
                     ? parsedStrat
                     : ProxyRemovalStrategy.RebindToReplacement;
 
-                var (removedOk, err) = RoutingPolicyService.RemoveProxy(_settings, pxId, strategy, replacementId);
-                if (!removedOk)
+                var (ok, err, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                    RoutingPolicyService.RemoveProxy(candidate, pxId, strategy, replacementId));
+
+                if (!ok)
                 {
                     SendReply(reqId, new { ok = false, error = err, state = BuildFullState() });
                     break;
                 }
 
-                var saveRes = _settingsStore.Save(_settings);
-                if (!saveRes.Ok)
-                {
-                    SendReply(reqId, new { ok = false, error = saveRes.ErrorMessage, state = BuildFullState() });
-                    break;
-                }
-
+                _storageWarning = null;
+                _settings = committed;
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
                 SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
@@ -473,8 +477,14 @@ public sealed class MainForm : Form
                 var (ok, ms, message) = await ProxyLatencyProber.ProbeAsync(proxyCfg);
                 if (existing is not null)
                 {
-                    existing.LastLatencyMs = ok ? Math.Max(1, ms) : -1;
-                    _settingsStore.Save(_settings);
+                    int newLatency = ok ? Math.Max(1, ms) : -1;
+                    var (savedOk, _, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                    {
+                        var target = candidate.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
+                        if (target is not null) target.LastLatencyMs = newLatency;
+                        return (true, null);
+                    });
+                    if (savedOk) _settings = committed;
                 }
                 SendReply(reqId, new { ok, latencyMs = ok ? Math.Max(1, ms) : -1, message, state = BuildFullState() });
                 break;
@@ -482,13 +492,26 @@ public sealed class MainForm : Form
 
             case "testAllProxies":
             {
-                var tasks = _settings.Proxies.Select(async px =>
+                var probeSnapshots = _settings.Proxies.Select(p => p.DeepClone()).ToList();
+                var results = new Dictionary<string, int>();
+                var tasks = probeSnapshots.Select(async px =>
                 {
                     var (ok, ms, _) = await ProxyLatencyProber.ProbeAsync(px);
-                    px.LastLatencyMs = ok ? ms : -1;
+                    lock (results) { results[px.Id] = ok ? Math.Max(1, ms) : -1; }
                 });
                 await Task.WhenAll(tasks);
-                _settingsStore.Save(_settings);
+
+                var (savedOk, _, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                {
+                    foreach (var px in candidate.Proxies)
+                    {
+                        if (results.TryGetValue(px.Id, out int lat))
+                            px.LastLatencyMs = lat;
+                    }
+                    return (true, null);
+                });
+                if (savedOk) _settings = committed;
+
                 SendReply(reqId, new { ok = true, state = BuildFullState() });
                 break;
             }
