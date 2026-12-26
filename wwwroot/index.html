@@ -1,0 +1,2226 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Subflow</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg-sidebar: #0a0a0c;
+    --bg-canvas: #101013;
+    --bg-surface: #16161a;
+    --bg-surface-hover: #1c1c21;
+    --bg-elevated: #222228;
+    --bg-popover: #18181d;
+
+    --border-hairline: rgba(255, 255, 255, 0.065);
+    --border-strong: rgba(255, 255, 255, 0.12);
+    --specular-top: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+    --text-primary: #f4f4f5;
+    --text-secondary: #a1a1aa;
+    --text-muted: #71717a;
+    --text-faint: #52525b;
+
+    --accent-white: #f4f4f5;
+    --accent-emerald: #10b981;
+    --accent-amber: #f59e0b;
+    --accent-rose: #ef4444;
+
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 11px;
+    --radius-xl: 14px;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    font-family: "Segoe UI Variable Text", "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    height: 100vh;
+    overflow: hidden;
+    display: flex;
+    font-size: 13px;
+    letter-spacing: -0.006em;
+  }
+
+  /* Invisible frameless window resize handles */
+  .rz { position: fixed; z-index: 9999; }
+  .rz-n { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+  .rz-s { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+  .rz-w { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+  .rz-e { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+  .rz-nw { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+  .rz-ne { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+  .rz-sw { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+  .rz-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+
+  svg {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    stroke-width: 1.65;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex-shrink: 0;
+  }
+
+  .mono {
+    font-family: "Cascadia Mono", "JetBrains Mono", "SFMono-Regular", Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ================= SIDEBAR ================= */
+  .sidebar {
+    width: 232px;
+    background: var(--bg-sidebar);
+    border-right: 1px solid var(--border-hairline);
+    display: flex;
+    flex-direction: column;
+    flex-shrink: 0;
+    padding: 0 12px 12px;
+  }
+
+  .sidebar-header {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 6px;
+    flex-shrink: 0;
+  }
+
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: linear-gradient(180deg, #2a2a32 0%, #18181d 100%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: var(--specular-top), 0 2px 6px rgba(0, 0, 0, 0.4);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+  }
+  .brand-mark svg { width: 14px; height: 14px; stroke-width: 2; }
+
+  .brand-text {
+    font-size: 14px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+  .brand-tag {
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  /* Engine Control Module */
+  .engine-module {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--specular-top);
+    border-radius: var(--radius-lg);
+    padding: 12px;
+    margin-bottom: 14px;
+    transition: border-color 0.2s ease;
+  }
+  .engine-module.running {
+    border-color: rgba(16, 185, 129, 0.26);
+  }
+
+  .engine-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .engine-label-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    flex-shrink: 0;
+    transition: all 0.25s ease;
+  }
+  .engine-module.running .status-dot {
+    background: var(--accent-emerald);
+    box-shadow: 0 0 10px rgba(16, 185, 129, 0.75);
+  }
+
+  .engine-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .engine-upstream {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(255, 255, 255, 0.045);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+  .upstream-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--text-secondary);
+  }
+  .upstream-rtt {
+    color: var(--text-muted);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .upstream-rtt.good { color: var(--accent-emerald); }
+
+  /* Tactile Minimal Switch */
+  .switch {
+    position: relative;
+    width: 34px;
+    height: 19px;
+    background: #27272d;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.18s ease;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    flex-shrink: 0;
+  }
+  .switch.on {
+    background: var(--text-primary);
+    border-color: var(--text-primary);
+  }
+  .switch.switch-emerald.on {
+    background: var(--accent-emerald);
+    border-color: var(--accent-emerald);
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    background: #a1a1aa;
+    border-radius: 50%;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+  }
+  .switch.on::after {
+    transform: translateX(15px);
+    background: #09090b;
+  }
+  .switch.switch-emerald.on::after {
+    background: #ffffff;
+  }
+
+  /* Sidebar Section Label */
+  .nav-group-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-faint);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 4px 8px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+  }
+  .nav-item-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .nav-item svg {
+    color: var(--text-muted);
+    transition: color 0.14s ease;
+  }
+  .nav-item:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-primary);
+  }
+  .nav-item:hover svg { color: var(--text-secondary); }
+  .nav-item.selected {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--specular-top);
+  }
+  .nav-item.selected svg { color: var(--text-primary); }
+
+  .count-pill {
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-muted);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.045);
+  }
+  .nav-item.selected .count-pill {
+    color: var(--text-secondary);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Profile Selector Button (Custom Popover Trigger) */
+  .profile-section {
+    margin-top: 16px;
+  }
+  .dropdown-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 10px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+  }
+  .dropdown-trigger:hover {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .dropdown-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dropdown-trigger svg { width: 13px; height: 13px; color: var(--text-muted); }
+
+  .text-link-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-size: 11px;
+    cursor: pointer;
+    padding: 0 2px;
+    transition: color 0.15s;
+  }
+  .text-link-btn:hover { color: var(--text-primary); }
+  .text-link-btn.danger:hover { color: var(--accent-rose); }
+
+  .sidebar-footer {
+    margin-top: auto;
+    padding: 10px 6px 0;
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--text-faint);
+  }
+
+  .ghost-chip {
+    padding: 2px 7px;
+    border-radius: 5px;
+    border: 1px solid var(--border-hairline);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .ghost-chip:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  /* ================= MAIN WORKSPACE ================= */
+  .workspace {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--bg-canvas);
+  }
+
+  /* Integrated Frameless Top Bar */
+  .topbar {
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px 0 24px;
+    border-bottom: 1px solid var(--border-hairline);
+    flex-shrink: 0;
+  }
+
+  .topbar-breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .topbar-breadcrumb strong {
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .uac-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.1);
+    border: 1px solid rgba(245, 158, 11, 0.26);
+    color: #fbbf24;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .uac-pill:hover {
+    background: rgba(245, 158, 11, 0.18);
+  }
+  .uac-pill svg { width: 13px; height: 13px; }
+
+  .win-controls {
+    display: flex;
+    align-items: center;
+  }
+  .win-btn {
+    width: 36px;
+    height: 30px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .win-btn svg { width: 13px; height: 13px; stroke-width: 1.5; }
+  .win-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+  }
+  .win-btn.close:hover {
+    background: #dc2626;
+    color: #fff;
+  }
+
+  /* Page Header */
+  .page-header {
+    padding: 22px 28px 16px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .page-title {
+    font-size: 18px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+  }
+  .page-subtitle {
+    font-size: 12.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Refined Buttons (Linear / Raycast style) */
+  .actions-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .btn {
+    height: 31px;
+    padding: 0 12px;
+    border-radius: var(--radius-md);
+    font-size: 12px;
+    font-weight: 550;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    box-shadow: var(--specular-top);
+    color: var(--text-secondary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .btn svg { width: 13.5px; height: 13.5px; }
+  .btn:hover:not(:disabled) {
+    background: var(--bg-surface-hover);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
+  /* High-contrast Pearl White Primary CTA */
+  .btn-primary {
+    background: var(--accent-white);
+    border-color: var(--accent-white);
+    color: #09090b;
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #ffffff;
+    border-color: #ffffff;
+    color: #000000;
+  }
+
+  .btn-sm {
+    height: 27px;
+    padding: 0 10px;
+    font-size: 11.5px;
+    border-radius: 7px;
+  }
+
+  /* Toolbar / Filter Bar */
+  .sub-toolbar {
+    padding: 0 28px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .search-box {
+    position: relative;
+    width: 260px;
+  }
+  .search-box svg {
+    position: absolute;
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 13.5px;
+    height: 13.5px;
+    color: var(--text-faint);
+    pointer-events: none;
+  }
+  .search-box input {
+    width: 100%;
+    height: 30px;
+    padding: 0 10px 0 30px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 12px;
+    outline: none;
+    user-select: text;
+    transition: border-color 0.15s ease;
+  }
+  .search-box input::placeholder { color: var(--text-faint); }
+  .search-box input:focus { border-color: rgba(255, 255, 255, 0.22); }
+
+  .summary-meta {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 28px 28px;
+  }
+  .scroll-area::-webkit-scrollbar { width: 6px; height: 6px; }
+  .scroll-area::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.1); border-radius: 999px; }
+
+  /* ================= UNIFIED INSET LIST SURFACE (macOS / Linear) ================= */
+  .inset-surface {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--specular-top);
+    border-radius: var(--radius-xl);
+    overflow: hidden;
+  }
+
+  .list-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 12px 16px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+    transition: background 0.14s ease;
+  }
+  .list-row:last-child { border-bottom: none; }
+  .list-row:hover { background: rgba(255, 255, 255, 0.018); }
+  .list-row.muted-row { opacity: 0.45; }
+
+  .app-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 180px;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .squircle-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: #1e1e24;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    box-shadow: var(--specular-top);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--text-secondary);
+  }
+  .squircle-icon img { width: 22px; height: 22px; object-fit: contain; }
+
+  .app-meta { min-width: 0; flex: 1; }
+  .app-title-line {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .app-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .app-subline {
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .row-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  /* Hover-revealed quiet icon buttons */
+  .hover-actions {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    opacity: 0;
+    transition: opacity 0.14s ease;
+  }
+  .list-row:hover .hover-actions,
+  .proxy-card:hover .hover-actions {
+    opacity: 1;
+  }
+
+  .quiet-icon-btn {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .quiet-icon-btn svg { width: 13.5px; height: 13.5px; }
+  .quiet-icon-btn:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text-primary);
+  }
+  .quiet-icon-btn.danger:hover {
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+  }
+
+  /* Subtle Subprocess Tree Toggle Chip */
+  .tree-toggle {
+    height: 27px;
+    padding: 0 8px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-faint);
+    font-size: 11px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .tree-toggle svg { width: 12.5px; height: 12.5px; }
+  .tree-toggle:hover {
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+  }
+  .tree-toggle.active {
+    background: rgba(255, 255, 255, 0.045);
+    border-color: var(--border-hairline);
+    color: var(--text-secondary);
+  }
+
+  /* Inline Proxy Picker Trigger */
+  .proxy-chip-trigger {
+    height: 27px;
+    max-width: 158px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: 1px solid var(--border-hairline);
+    background: rgba(255, 255, 255, 0.03);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+  .proxy-chip-trigger:hover {
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.055);
+  }
+  .proxy-chip-trigger span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .proxy-chip-trigger svg { width: 11.5px; height: 11.5px; color: var(--text-muted); }
+
+  /* Tactile Monochrome + Micro-Dot Segmented Control */
+  .segmented {
+    display: inline-flex;
+    padding: 2px;
+    border-radius: 8px;
+    background: #0d0d10;
+    border: 1px solid var(--border-hairline);
+  }
+  .seg-opt {
+    height: 23px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    font-weight: 550;
+    color: var(--text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.14s ease;
+  }
+  .seg-opt:hover { color: var(--text-secondary); }
+  .seg-opt.selected {
+    background: var(--bg-elevated);
+    color: var(--text-primary);
+    box-shadow: var(--specular-top), 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+  .seg-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+  }
+  .seg-dot.proxy { background: var(--accent-emerald); }
+  .seg-dot.direct { background: #a1a1aa; }
+  .seg-dot.block { background: var(--accent-rose); }
+
+  /* ================= PROXY CARDS GRID ================= */
+  .proxy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 12px;
+  }
+  .proxy-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-hairline);
+    box-shadow: var(--specular-top);
+    border-radius: var(--radius-xl);
+    padding: 15px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+  .proxy-card:hover {
+    background: var(--bg-surface-hover);
+    border-color: rgba(255, 255, 255, 0.11);
+  }
+  .proxy-card.is-default {
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+
+  .pill-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 7px;
+    border-radius: 5px;
+    font-size: 10.5px;
+    font-weight: 550;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+  .pill-tag.emerald {
+    background: rgba(16, 185, 129, 0.12);
+    color: #34d399;
+  }
+  .pill-tag.rose {
+    background: rgba(239, 68, 68, 0.12);
+    color: #f87171;
+  }
+
+  /* ================= LIVE CONNECTIONS TABLE ================= */
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  th {
+    text-align: left;
+    padding: 10px 14px;
+    font-size: 11px;
+    font-weight: 550;
+    color: var(--text-faint);
+    border-bottom: 1px solid var(--border-hairline);
+    white-space: nowrap;
+  }
+  td {
+    padding: 10px 14px;
+    font-size: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.035);
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255, 255, 255, 0.018); }
+
+  .empty-state {
+    padding: 48px 24px;
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  /* ================= CUSTOM FLOATING POPOVER MENU ================= */
+  .popover-menu {
+    position: fixed;
+    z-index: 200;
+    min-width: 190px;
+    max-width: 260px;
+    background: var(--bg-popover);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--specular-top), 0 16px 38px rgba(0, 0, 0, 0.65);
+    border-radius: 10px;
+    padding: 4px;
+    display: none;
+  }
+  .popover-menu.open { display: block; }
+  .popover-item {
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  .popover-item:hover {
+    background: rgba(255, 255, 255, 0.065);
+    color: var(--text-primary);
+  }
+  .popover-item.active {
+    color: var(--text-primary);
+    font-weight: 550;
+  }
+  .popover-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .popover-item svg { width: 13px; height: 13px; color: var(--text-primary); }
+
+  /* ================= MODALS ================= */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.65);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 120;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-dialog {
+    width: 500px;
+    max-height: 84vh;
+    background: #141418;
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--specular-top), 0 24px 64px rgba(0, 0, 0, 0.75);
+    border-radius: var(--radius-xl);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-head {
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--border-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .modal-content {
+    padding: 16px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 13px;
+  }
+  .modal-foot {
+    padding: 12px 20px;
+    border-top: 1px solid var(--border-hairline);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .field label {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    font-weight: 500;
+  }
+  .field input, .field select {
+    width: 100%;
+    height: 33px;
+    padding: 0 11px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-hairline);
+    background: #0b0b0e;
+    color: var(--text-primary);
+    font-size: 12.5px;
+    outline: none;
+    user-select: text;
+    transition: border-color 0.14s ease;
+  }
+  .field input:focus, .field select:focus {
+    border-color: rgba(255, 255, 255, 0.25);
+  }
+  .field select option { background: #141418; color: #f4f4f5; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 125px; gap: 12px; }
+
+  .log-console {
+    margin-top: 14px;
+    background: #0b0b0e;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-lg);
+    padding: 11px 14px;
+    font-size: 11px;
+    color: var(--text-muted);
+    max-height: 150px;
+    overflow-y: auto;
+    line-height: 1.6;
+  }
+</style>
+</head>
+<body>
+  <!-- Frameless resize edges -->
+  <div class="rz rz-n" onmousedown="startResize(12)"></div>
+  <div class="rz rz-s" onmousedown="startResize(15)"></div>
+  <div class="rz rz-w" onmousedown="startResize(10)"></div>
+  <div class="rz rz-e" onmousedown="startResize(11)"></div>
+  <div class="rz rz-nw" onmousedown="startResize(13)"></div>
+  <div class="rz rz-ne" onmousedown="startResize(14)"></div>
+  <div class="rz rz-sw" onmousedown="startResize(16)"></div>
+  <div class="rz rz-se" onmousedown="startResize(17)"></div>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-header" onmousedown="dragWindow(event)" ondblclick="toggleMaximize()">
+      <div class="brand-mark">
+        <svg viewBox="0 0 24 24"><path d="M17 6.5H9.5a3 3 0 0 0 0 5.5h5a3 3 0 0 1 0 5.5H7"/><circle cx="17" cy="6.5" r="1.4" fill="currentColor"/><circle cx="7" cy="17.5" r="1.4" fill="currentColor"/></svg>
+      </div>
+      <div class="brand-text">
+        <span>Subflow</span>
+        <span class="brand-tag">WINDOWS</span>
+      </div>
+    </div>
+
+    <div id="engineModule" class="engine-module">
+      <div class="engine-top">
+        <div class="engine-label-wrap">
+          <span class="status-dot"></span>
+          <span id="engineStatusText" class="engine-title">分流引擎已就绪</span>
+        </div>
+        <div id="engineSwitch" class="switch switch-emerald" onclick="onToggleEngine()"></div>
+      </div>
+      <div class="engine-upstream">
+        <span id="sidebarProxyLabel" class="upstream-name mono">127.0.0.1:7897</span>
+        <span id="sidebarPing" class="upstream-rtt mono">—</span>
+      </div>
+    </div>
+
+    <div class="nav-group-label" id="lblMenuSection">ROUTING</div>
+    <nav class="nav-list">
+      <div id="nav-rules" class="nav-item selected" onclick="switchTab('rules')">
+        <div class="nav-item-left">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span id="navTextRules">应用规则</span>
+        </div>
+        <span id="rulesCountBadge" class="count-pill">0</span>
+      </div>
+
+      <div id="nav-proxies" class="nav-item" onclick="switchTab('proxies')">
+        <div class="nav-item-left">
+          <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="6" rx="2"/><rect x="2" y="14" width="20" height="6" rx="2"/><circle cx="6" cy="7" r="0.8" fill="currentColor"/><circle cx="6" cy="17" r="0.8" fill="currentColor"/></svg>
+          <span id="navTextProxies">代理节点</span>
+        </div>
+        <span id="proxiesCountBadge" class="count-pill">0</span>
+      </div>
+
+      <div id="nav-live" class="nav-item" onclick="switchTab('live')">
+        <div class="nav-item-left">
+          <svg viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          <span id="navTextLive">实时活动</span>
+        </div>
+        <span id="connCountBadge" class="count-pill">0</span>
+      </div>
+
+      <div id="nav-settings" class="nav-item" onclick="switchTab('settings')">
+        <div class="nav-item-left">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span id="navTextSettings">内核偏好</span>
+        </div>
+      </div>
+    </nav>
+
+    <div class="profile-section">
+      <div class="nav-group-label">
+        <span id="lblProfile">PROFILE</span>
+        <div style="display:flex;gap:6px;">
+          <button class="text-link-btn" onclick="createNewProfile()" id="btnNewProf">+ 新建</button>
+          <button class="text-link-btn danger" id="btnDelProfile" style="display:none;" onclick="deleteCurrentProfile()">删除</button>
+        </div>
+      </div>
+      <button id="profileTrigger" class="dropdown-trigger" onclick="openProfilePopover(event)">
+        <span id="profileTriggerLabel">Default</span>
+        <svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+    </div>
+
+    <div class="sidebar-footer">
+      <span class="mono" style="font-size:10.5px;">WinDivert 2.2 · Zero-TUN</span>
+      <button id="langToggleBtn" class="ghost-chip" onclick="toggleLanguage()">EN</button>
+    </div>
+  </aside>
+
+  <!-- WORKSPACE -->
+  <main class="workspace">
+    <!-- Custom Frameless Titlebar -->
+    <header class="topbar" onmousedown="dragWindow(event)" ondblclick="toggleMaximize()">
+      <div class="topbar-breadcrumb">
+        <span>Subflow</span>
+        <span>/</span>
+        <strong id="breadcrumbCurrent">应用规则</strong>
+      </div>
+
+      <div class="topbar-right">
+        <button id="uacPill" class="uac-pill" style="display:none;" onclick="elevateAndStart()">
+          <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span id="uacPillText">以管理员权限激活驱动</span>
+        </button>
+
+        <div class="win-controls">
+          <button class="win-btn" onclick="rpc('minimizeWindow')" title="Minimize">
+            <svg viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+          <button class="win-btn" onclick="toggleMaximize()" title="Maximize">
+            <svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
+          </button>
+          <button class="win-btn close" onclick="rpc('closeWindow')" title="Minimize to Tray">
+            <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- TAB 1: RULES -->
+    <section id="tab-rules" style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="page-header">
+        <div>
+          <h1 id="titleRules" class="page-title">应用分流规则</h1>
+          <p id="descRules" class="page-subtitle">按进程树透明路由指定应用，未匹配的应用在内核层原包直连</p>
+        </div>
+        <div class="actions-bar">
+          <button class="btn" onclick="openDiscoverModal()">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+            <span id="btnDiscoverApp">运行中应用</span>
+          </button>
+          <button class="btn" onclick="openRuleModal(null)">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/></svg>
+            <span id="btnCustomRule">自定义规则</span>
+          </button>
+          <button class="btn btn-primary" onclick="pickExeAndCreateRule()">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span id="btnPickExe">添加应用</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="sub-toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="ruleSearchInput" type="text" placeholder="筛选应用或进程..." oninput="renderRules()" />
+        </div>
+        <div id="rulesSummaryMeta" class="summary-meta"></div>
+      </div>
+
+      <div class="scroll-area">
+        <div id="rulesContainer" class="inset-surface"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: PROXIES -->
+    <section id="tab-proxies" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="page-header">
+        <div>
+          <h1 id="titleProxies" class="page-title">代理节点</h1>
+          <p id="descProxies" class="page-subtitle">配置本地或远端 HTTP CONNECT / SOCKS5 出口，支持按应用绑定不同节点</p>
+        </div>
+        <div class="actions-bar">
+          <button class="btn" onclick="autoDetectProxies()">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span id="btnAutoDetect">扫描本机端口</span>
+          </button>
+          <button id="btnTestAll" class="btn" onclick="testAllProxies()">
+            <svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span id="btnTestAllLabel">全部测速</span>
+          </button>
+          <button class="btn btn-primary" onclick="openProxyModal(null)">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            <span id="btnAddProxy">新建节点</span>
+          </button>
+        </div>
+      </div>
+      <div class="scroll-area">
+        <div id="proxiesContainer" class="proxy-grid"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE ACTIVITY -->
+    <section id="tab-live" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="page-header">
+        <div>
+          <h1 id="titleLive" class="page-title">实时活动</h1>
+          <p id="descLive" class="page-subtitle">观测进程树命中、出口代理节点与 TLS SNI 无损嗅探域名</p>
+        </div>
+        <div class="actions-bar">
+          <div class="segmented" id="liveFilterSeg">
+            <div class="seg-opt selected" onclick="setLiveFilter('ALL', this)">All</div>
+            <div class="seg-opt" onclick="setLiveFilter('Proxy', this)">Proxy</div>
+            <div class="seg-opt" onclick="setLiveFilter('IPv6', this)">IPv6</div>
+            <div class="seg-opt" onclick="setLiveFilter('Block', this)">Block</div>
+          </div>
+          <button class="btn" onclick="clearConnections()">
+            <span id="btnClearConn">清空</span>
+          </button>
+        </div>
+      </div>
+      <div class="scroll-area">
+        <div class="inset-surface table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th id="thTime">时间</th>
+                <th id="thProc">进程 / 规则</th>
+                <th id="thHost">目标域名 (SNI)</th>
+                <th id="thRoute">出口节点</th>
+                <th id="thPing">延迟</th>
+                <th id="thTraffic">流量</th>
+                <th id="thStatus">状态</th>
+              </tr>
+            </thead>
+            <tbody id="connTableBody"></tbody>
+          </table>
+          <div id="connEmpty" class="empty-state">暂无活动连接记录</div>
+        </div>
+        <div id="logBox" class="log-console mono" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: SETTINGS -->
+    <section id="tab-settings" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="page-header">
+        <div>
+          <h1 id="titleSettings" class="page-title">内核偏好</h1>
+          <p id="descSettings" class="page-subtitle">透明域名嗅探、自启动策略与本地双栈中继端口</p>
+        </div>
+      </div>
+      <div class="scroll-area">
+        <div class="inset-surface" style="max-width:660px;">
+          <div class="list-row" style="padding:15px 18px;">
+            <div>
+              <div id="lblSniTitle" style="font-size:13px;font-weight:600;">TLS SNI &amp; HTTP Host 域名嗅探</div>
+              <div id="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">从握手首包提取真实域名交由代理远端解析，防止本地 DNS 污染与 IPv6 超时</div>
+            </div>
+            <div id="sniSwitch" class="switch" onclick="toggleGlobalSetting('sniffTlsSni')"></div>
+          </div>
+
+          <div class="list-row" style="padding:15px 18px;">
+            <div>
+              <div id="lblAutoTitle" style="font-size:13px;font-weight:600;">以管理员权限启动时自动开启分流</div>
+              <div id="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">打开应用后自动加载驱动规则并守护后台托盘</div>
+            </div>
+            <div id="autoStartSwitch" class="switch" onclick="toggleGlobalSetting('autoStartEngine')"></div>
+          </div>
+
+          <div class="list-row" style="padding:15px 18px;">
+            <div>
+              <div id="lblRelayPort" style="font-size:13px;font-weight:600;">本地透明中继监听端口</div>
+              <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">IPv4 / IPv6 双栈本地回环接管端口（重启引擎后生效）</div>
+            </div>
+            <input id="relayPortInput" class="mono" type="number" value="34010" onchange="updateRelayPort(this.value)"
+              style="width:96px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--border-hairline);background:#0b0b0e;color:var(--text-primary);text-align:right;outline:none;user-select:text;" />
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- CUSTOM FLOATING POPOVER MENU -->
+  <div id="popoverMenu" class="popover-menu"></div>
+
+  <!-- MODAL: PROXY -->
+  <div id="proxyModal" class="modal-overlay" onclick="if(event.target===this)closeModal('proxyModal')">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <span id="proxyModalTitle">配置代理节点</span>
+        <button class="quiet-icon-btn" onclick="closeModal('proxyModal')">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-content">
+        <div class="field">
+          <label>节点名称</label>
+          <input id="pxName" type="text" placeholder="例如: Clash Mixed / US SOCKS5 / Office Gateway" />
+        </div>
+        <div class="field">
+          <label>代理协议</label>
+          <div class="segmented" id="pxProtoSeg">
+            <div class="seg-opt selected" data-proto="Http" onclick="selectModalProto('Http')">HTTP CONNECT</div>
+            <div class="seg-opt" data-proto="Socks5" onclick="selectModalProto('Socks5')">SOCKS5</div>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field">
+            <label>主机地址</label>
+            <input id="pxHost" class="mono" type="text" value="127.0.0.1" />
+          </div>
+          <div class="field">
+            <label>端口</label>
+            <input id="pxPort" class="mono" type="number" value="7890" />
+          </div>
+        </div>
+        <div class="grid-2" style="grid-template-columns:1fr 1fr;">
+          <div class="field">
+            <label>用户名 (可选)</label>
+            <input id="pxUser" type="text" placeholder="免密留空" />
+          </div>
+          <div class="field">
+            <label>密码 (可选)</label>
+            <input id="pxPass" type="password" placeholder="免密留空" />
+          </div>
+        </div>
+        <div id="pxModalTestMsg" class="mono" style="font-size:11.5px;min-height:16px;"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="testModalProxy()">测试延迟</button>
+        <button class="btn btn-primary" onclick="saveProxyModal()">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM RULE -->
+  <div id="ruleModal" class="modal-overlay" onclick="if(event.target===this)closeModal('ruleModal')">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <span>规则详情</span>
+        <button class="quiet-icon-btn" onclick="closeModal('ruleModal')">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-content">
+        <div class="field">
+          <label>规则显示名称</label>
+          <input id="rmName" type="text" placeholder="例如: Google Antigravity / Cursor" />
+        </div>
+        <div class="field">
+          <label>匹配进程名 (支持分号分隔多个，如 Antigravity.exe; language_server.exe)</label>
+          <input id="rmProc" class="mono" type="text" placeholder="app.exe" />
+        </div>
+        <div class="field">
+          <label>可执行文件路径 (可选)</label>
+          <div style="display:flex;gap:8px;">
+            <input id="rmExe" class="mono" type="text" placeholder="C:\Program Files\App\app.exe" />
+            <button class="btn" onclick="browseExeIntoRuleModal()">浏览</button>
+          </div>
+        </div>
+        <div class="field">
+          <label>目录范围前缀 (可选，自动覆盖该目录下所有插件与子程序)</label>
+          <input id="rmDir" class="mono" type="text" placeholder="C:\Program Files\App" />
+        </div>
+        <div class="grid-2" style="grid-template-columns:1fr 1fr;">
+          <div class="field">
+            <label>动作</label>
+            <select id="rmAction">
+              <option value="Proxy">Proxy (代理)</option>
+              <option value="Direct">Direct (直连)</option>
+              <option value="Block">Block (阻止)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>出口代理节点</label>
+            <select id="rmProxyId"></select>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 2px 2px;">
+          <span style="font-size:12.5px;color:var(--text-secondary);">自动继承至所有派生子进程 (Spawned Processes)</span>
+          <div id="rmSpawnSwitch" class="switch on" onclick="this.classList.toggle('on')"></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="closeModal('ruleModal')">取消</button>
+        <button class="btn btn-primary" onclick="saveRuleModal()">保存规则</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: DISCOVER RUNNING APPS -->
+  <div id="discoverModal" class="modal-overlay" onclick="if(event.target===this)closeModal('discoverModal')">
+    <div class="modal-dialog" style="width:540px;">
+      <div class="modal-head">
+        <span>选择正在运行的应用</span>
+        <button class="quiet-icon-btn" onclick="closeModal('discoverModal')">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div style="padding:12px 20px 0;display:flex;gap:8px;">
+        <div class="search-box" style="flex:1;width:auto;">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="discoverSearch" type="text" placeholder="搜索应用或进程..." oninput="renderDiscoveredList()" style="height:32px;" />
+        </div>
+        <select id="discoverProxySelect" style="height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--border-hairline);background:#0b0b0e;color:var(--text-primary);font-size:12px;outline:none;"></select>
+      </div>
+      <div id="discoverList" class="modal-content" style="gap:6px;"></div>
+    </div>
+  </div>
+
+<script>
+  const I18N = {
+    zh: {
+      running: '透明分流运行中', paused: '分流引擎已暂停', uac: '以管理员权限激活驱动',
+      navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '内核偏好',
+      titleRules: '应用分流规则', descRules: '按进程树透明路由指定应用，未匹配的应用在内核层原包直连',
+      discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
+      titleProxies: '代理节点', descProxies: '配置本地或远端 HTTP CONNECT / SOCKS5 出口，支持按应用绑定不同节点',
+      autoDetectBtn: '扫描本机端口', testAllBtn: '全部测速', addProxyBtn: '新建节点',
+      titleLive: '实时活动', descLive: '观测进程树命中、出口代理节点与 TLS SNI 无损嗅探域名',
+      clearBtn: '清空', followDefault: '默认', spawnedOn: '含子进程', spawnedOff: '仅主进程',
+      defaultBadge: '默认', setDefault: '设为默认', test: '测速', testing: '测速中...',
+      emptyRules: '当前方案暂无规则 · 点击右上角「运行中应用」或「添加应用」开始配置',
+      searchPlaceholder: '筛选应用或进程...'
+    },
+    en: {
+      running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
+      navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
+      titleRules: 'Application Rules', descRules: 'Transparent per-app & subprocess routing. Unmatched traffic bypasses at kernel level.',
+      discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
+      titleProxies: 'Proxy Servers', descProxies: 'Manage HTTP CONNECT & SOCKS5 upstreams and assign distinct proxies per application.',
+      autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Ping All', addProxyBtn: 'New Proxy',
+      titleLive: 'Live Activity', descLive: 'Real-time subprocess tree matches, upstream proxy hops, and sniffed TLS SNI domains.',
+      clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Subprocesses', spawnedOff: 'Main PID',
+      defaultBadge: 'Default', setDefault: 'Set Default', test: 'Ping', testing: 'Pinging...',
+      emptyRules: 'No rules configured yet. Click "Running Apps" or "Add App" to route an application.',
+      searchPlaceholder: 'Filter rules or processes...'
+    }
+  };
+
+  let appState = {
+    isRunning: false,
+    isAdmin: false,
+    settings: {
+      language: 'zh', localRelayPort: 34010, sniffTlsSni: true, autoStartEngine: true,
+      proxies: [], defaultProxyId: null, activeProfileId: 'prof-default',
+      profiles: [{ id: 'prof-default', name: 'Default', rules: [] }]
+    },
+    connections: [],
+    logs: []
+  };
+
+  let currentTab = 'rules';
+  let discoveredApps = [];
+  let editingProxyId = null;
+  let modalProto = 'Http';
+  let editingRuleIdx = null;
+  let editingRuleIcon = null;
+  let liveFilter = 'ALL';
+  const testingProxyIds = new Set();
+  let isTestingAll = false;
+  const pendingRpc = new Map();
+
+  function t(key) {
+    const lang = (appState.settings && appState.settings.language === 'en') ? 'en' : 'zh';
+    return I18N[lang][key] || key;
+  }
+
+  function rpc(cmd, extra = {}) {
+    return new Promise((resolve) => {
+      const reqId = 'r_' + Math.random().toString(36).slice(2);
+      pendingRpc.set(reqId, resolve);
+      window.chrome.webview.postMessage({ cmd, reqId, ...extra });
+    });
+  }
+
+  window.chrome.webview.addEventListener('message', (ev) => {
+    const msg = ev.data;
+    if (!msg) return;
+    if (msg.reqId === 'push' && msg.data) { applyFullState(msg.data); return; }
+    const resolver = pendingRpc.get(msg.reqId);
+    if (resolver) { pendingRpc.delete(msg.reqId); resolver(msg.data); }
+  });
+
+  // Frameless window drag & resize
+  function dragWindow(e) {
+    if (e.button !== 0) return;
+    if (e.target.closest('button, input, select, .switch, .win-controls, .uac-pill')) return;
+    window.chrome.webview.postMessage({ cmd: 'dragWindow' });
+  }
+  function startResize(dir) {
+    window.chrome.webview.postMessage({ cmd: 'resizeWindow', dir });
+  }
+  function toggleMaximize() {
+    rpc('maxRestoreWindow');
+  }
+
+  // Close custom popover on outside click
+  document.addEventListener('click', (e) => {
+    const pop = document.getElementById('popoverMenu');
+    if (pop.classList.contains('open') && !e.target.closest('#popoverMenu, .dropdown-trigger, .proxy-chip-trigger')) {
+      pop.classList.remove('open');
+    }
+  });
+
+  function showPopover(anchorEl, items) {
+    const pop = document.getElementById('popoverMenu');
+    const checkSvg = `<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
+    pop.innerHTML = items.map((it, i) => `
+      <div class="popover-item ${it.active ? 'active' : ''}" data-idx="${i}">
+        <span>${escapeHtml(it.label)}</span>
+        ${it.active ? checkSvg : ''}
+      </div>
+    `).join('');
+    pop.querySelectorAll('.popover-item').forEach(el => {
+      el.onclick = () => {
+        pop.classList.remove('open');
+        items[parseInt(el.dataset.idx, 10)].onSelect();
+      };
+    });
+    pop.classList.add('open');
+    const rect = anchorEl.getBoundingClientRect();
+    let left = rect.left;
+    let top = rect.bottom + 5;
+    if (left + 210 > window.innerWidth) left = window.innerWidth - 220;
+    if (top + pop.offsetHeight > window.innerHeight) top = rect.top - pop.offsetHeight - 5;
+    pop.style.left = Math.max(8, left) + 'px';
+    pop.style.top = Math.max(8, top) + 'px';
+  }
+
+  function getActiveProfile() {
+    const s = appState.settings;
+    return (s.profiles || []).find(p => p.id === s.activeProfileId) || s.profiles[0];
+  }
+
+  function getDefaultProxy() {
+    const s = appState.settings;
+    const prof = getActiveProfile();
+    const id = (prof && prof.defaultProxyId) || s.defaultProxyId;
+    return (s.proxies || []).find(p => p.id === id) || (s.proxies || [])[0] || null;
+  }
+
+  function switchTab(tab) {
+    currentTab = tab;
+    for (const k of ['rules', 'proxies', 'live', 'settings']) {
+      document.getElementById('tab-' + k).style.display = (k === tab) ? 'flex' : 'none';
+      document.getElementById('nav-' + k).classList.toggle('selected', k === tab);
+    }
+    updateBreadcrumb();
+  }
+
+  function updateBreadcrumb() {
+    const map = { rules: t('navRules'), proxies: t('navProxies'), live: t('navLive'), settings: t('navSettings') };
+    document.getElementById('breadcrumbCurrent').textContent = map[currentTab] || '';
+  }
+
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  function applyFullState(st) {
+    appState = st;
+    applyTranslations();
+    renderHeaderAndSidebar();
+    renderRules();
+    renderProxies();
+    renderConnections();
+    syncSettingsTab();
+  }
+
+  async function persistSettings() {
+    const res = await rpc('saveSettings', { settings: appState.settings });
+    if (res && res.state) applyFullState(res.state);
+  }
+
+  function applyTranslations() {
+    const isEn = appState.settings.language === 'en';
+    document.getElementById('langToggleBtn').textContent = isEn ? '中文' : 'EN';
+    document.getElementById('uacPillText').textContent = t('uac');
+    document.getElementById('navTextRules').textContent = t('navRules');
+    document.getElementById('navTextProxies').textContent = t('navProxies');
+    document.getElementById('navTextLive').textContent = t('navLive');
+    document.getElementById('navTextSettings').textContent = t('navSettings');
+    document.getElementById('titleRules').textContent = t('titleRules');
+    document.getElementById('descRules').textContent = t('descRules');
+    document.getElementById('btnDiscoverApp').textContent = t('discoverBtn');
+    document.getElementById('btnCustomRule').textContent = t('customRuleBtn');
+    document.getElementById('btnPickExe').textContent = t('pickExeBtn');
+    document.getElementById('ruleSearchInput').placeholder = t('searchPlaceholder');
+    document.getElementById('titleProxies').textContent = t('titleProxies');
+    document.getElementById('descProxies').textContent = t('descProxies');
+    document.getElementById('btnAutoDetect').textContent = t('autoDetectBtn');
+    if (!isTestingAll) document.getElementById('btnTestAllLabel').textContent = t('testAllBtn');
+    document.getElementById('btnAddProxy').textContent = t('addProxyBtn');
+    document.getElementById('titleLive').textContent = t('titleLive');
+    document.getElementById('descLive').textContent = t('descLive');
+    document.getElementById('btnClearConn').textContent = t('clearBtn');
+    updateBreadcrumb();
+  }
+
+  function toggleLanguage() {
+    appState.settings.language = appState.settings.language === 'en' ? 'zh' : 'en';
+    persistSettings();
+  }
+
+  function renderHeaderAndSidebar() {
+    document.getElementById('uacPill').style.display = appState.isAdmin ? 'none' : 'inline-flex';
+    const mod = document.getElementById('engineModule');
+    mod.classList.toggle('running', appState.isRunning);
+    document.getElementById('engineSwitch').classList.toggle('on', appState.isRunning);
+    document.getElementById('engineStatusText').textContent = appState.isRunning ? t('running') : t('paused');
+
+    const defPx = getDefaultProxy();
+    document.getElementById('sidebarProxyLabel').textContent = defPx
+      ? `${defPx.name}`
+      : 'No Proxy';
+
+    const pingEl = document.getElementById('sidebarPing');
+    if (defPx && defPx.lastLatencyMs != null && defPx.lastLatencyMs >= 0) {
+      pingEl.textContent = `${defPx.lastLatencyMs} ms`;
+      pingEl.classList.add('good');
+    } else if (defPx && defPx.lastLatencyMs === -1) {
+      pingEl.textContent = 'Timeout';
+      pingEl.classList.remove('good');
+    } else {
+      pingEl.textContent = defPx ? `${defPx.host}:${defPx.port}` : '—';
+      pingEl.classList.remove('good');
+    }
+
+    const profs = appState.settings.profiles || [];
+    const curProf = getActiveProfile();
+    document.getElementById('profileTriggerLabel').textContent = `${curProf.name} (${(curProf.rules || []).length})`;
+    document.getElementById('btnDelProfile').style.display = profs.length > 1 ? 'inline' : 'none';
+
+    const activeRulesCount = (curProf.rules || []).filter(r => r.enabled).length;
+    document.getElementById('rulesCountBadge').textContent = activeRulesCount;
+    document.getElementById('proxiesCountBadge').textContent = (appState.settings.proxies || []).length;
+    document.getElementById('connCountBadge').textContent = (appState.connections || []).length;
+  }
+
+  function openProfilePopover(ev) {
+    ev.stopPropagation();
+    const profs = appState.settings.profiles || [];
+    showPopover(ev.currentTarget, profs.map(p => ({
+      label: `${p.name} (${(p.rules || []).length})`,
+      active: p.id === appState.settings.activeProfileId,
+      onSelect: () => {
+        appState.settings.activeProfileId = p.id;
+        persistSettings();
+      }
+    })));
+  }
+
+  function openRuleProxyPopover(ev, ruleIdx) {
+    ev.stopPropagation();
+    const r = getActiveProfile().rules[ruleIdx];
+    const defPx = getDefaultProxy();
+    const items = [{
+      label: defPx ? `${t('followDefault')} · ${defPx.name}` : t('followDefault'),
+      active: !r.proxyId || r.proxyId === 'default',
+      onSelect: () => { r.proxyId = 'default'; persistSettings(); }
+    }];
+    for (const px of (appState.settings.proxies || [])) {
+      items.push({
+        label: `${px.name} (${px.protocol.toUpperCase()} :${px.port})`,
+        active: r.proxyId === px.id,
+        onSelect: () => { r.proxyId = px.id; persistSettings(); }
+      });
+    }
+    showPopover(ev.currentTarget, items);
+  }
+
+  function resolveProxyChipLabel(rule) {
+    const defPx = getDefaultProxy();
+    if (!rule.proxyId || rule.proxyId === 'default') {
+      return defPx ? `${t('followDefault')} · ${defPx.name}` : t('followDefault');
+    }
+    const found = (appState.settings.proxies || []).find(p => p.id === rule.proxyId);
+    return found ? found.name : t('followDefault');
+  }
+
+  function renderRules() {
+    const box = document.getElementById('rulesContainer');
+    const prof = getActiveProfile();
+    const allRules = prof.rules || [];
+    const q = (document.getElementById('ruleSearchInput').value || '').trim().toLowerCase();
+
+    const enabledTotal = allRules.filter(r => r.enabled).length;
+    const defPx = getDefaultProxy();
+    document.getElementById('rulesSummaryMeta').textContent = defPx
+      ? `${enabledTotal} active · Default: ${defPx.host}:${defPx.port}`
+      : `${enabledTotal} active`;
+
+    const indexed = allRules
+      .map((r, idx) => ({ r, idx }))
+      .filter(({ r }) => !q ||
+        (r.displayName || '').toLowerCase().includes(q) ||
+        (r.processName || '').toLowerCase().includes(q) ||
+        (r.directoryPrefix || '').toLowerCase().includes(q));
+
+    if (indexed.length === 0) {
+      box.innerHTML = `<div class="empty-state">${t('emptyRules')}</div>`;
+      return;
+    }
+
+    const forkSvg = `<svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2"/><line x1="12" y1="13.5" x2="12" y2="15.5"/></svg>`;
+    const chevSvg = `<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
+    const editSvg = `<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+    const delSvg = `<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+    box.innerHTML = indexed.map(({ r, idx }) => {
+      const iconHtml = r.iconDataUrl
+        ? `<img src="${r.iconDataUrl}" alt="" />`
+        : `<span>${escapeHtml((r.displayName || r.processName || 'A')[0].toUpperCase())}</span>`;
+      const scopeText = r.directoryPrefix || r.executablePath || '';
+
+      const proxyChip = r.action === 'Proxy'
+        ? `<button class="proxy-chip-trigger" onclick="openRuleProxyPopover(event, ${idx})" title="Select Upstream Proxy">
+             <span>${escapeHtml(resolveProxyChipLabel(r))}</span>
+             ${chevSvg}
+           </button>`
+        : '';
+
+      return `
+        <div class="list-row ${r.enabled ? '' : 'muted-row'}">
+          <div class="app-identity">
+            <div class="squircle-icon">${iconHtml}</div>
+            <div class="app-meta">
+              <div class="app-title-line">
+                <span class="app-title">${escapeHtml(r.displayName || r.processName)}</span>
+              </div>
+              <div class="app-subline mono" title="${escapeHtml(r.processName + (scopeText ? ' · ' + scopeText : ''))}">
+                <span style="color:var(--text-secondary);">${escapeHtml(r.processName)}</span>
+                ${scopeText ? `<span>·</span><span>${escapeHtml(scopeText)}</span>` : ''}
+              </div>
+            </div>
+          </div>
+
+          <div class="row-controls">
+            <div class="hover-actions">
+              <button class="quiet-icon-btn" onclick="openRuleModal(${idx})" title="Edit">${editSvg}</button>
+              <button class="quiet-icon-btn danger" onclick="deleteRule(${idx})" title="Remove">${delSvg}</button>
+            </div>
+
+            <button class="tree-toggle ${r.includeSpawned ? 'active' : ''}" onclick="toggleSpawned(${idx})" title="Apply rule to all spawned child processes">
+              ${forkSvg}
+              <span>${r.includeSpawned ? t('spawnedOn') : t('spawnedOff')}</span>
+            </button>
+
+            ${proxyChip}
+
+            <div class="segmented">
+              ${['Proxy', 'Direct', 'Block'].map(act => `
+                <div class="seg-opt ${r.action === act ? 'selected' : ''}" onclick="setRuleAction(${idx}, '${act}')">
+                  ${r.action === act ? `<span class="seg-dot ${act.toLowerCase()}"></span>` : ''}
+                  <span>${act}</span>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="switch ${r.enabled ? 'on' : ''}" onclick="toggleRuleEnabled(${idx})"></div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderProxies() {
+    const box = document.getElementById('proxiesContainer');
+    const proxies = appState.settings.proxies || [];
+    const defPx = getDefaultProxy();
+
+    if (proxies.length === 0) {
+      box.innerHTML = `<div class="inset-surface empty-state" style="grid-column:1/-1;">尚未配置代理节点</div>`;
+      return;
+    }
+
+    const boltSvg = `<svg viewBox="0 0 24 24" style="width:12.5px;height:12.5px;"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`;
+    const editSvg = `<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
+    const delSvg = `<svg viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`;
+
+    box.innerHTML = proxies.map((px) => {
+      const isDef = defPx && defPx.id === px.id;
+      const isTesting = isTestingAll || testingProxyIds.has(px.id);
+      let pingPill = `<span class="pill-tag mono">—</span>`;
+      if (isTesting) pingPill = `<span class="pill-tag mono">${t('testing')}</span>`;
+      else if (px.lastLatencyMs != null && px.lastLatencyMs >= 0) pingPill = `<span class="pill-tag emerald mono">${px.lastLatencyMs} ms</span>`;
+      else if (px.lastLatencyMs === -1) pingPill = `<span class="pill-tag rose mono">Timeout</span>`;
+
+      return `
+        <div class="proxy-card ${isDef ? 'is-default' : ''}">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:7px;">
+                <span style="font-size:13.5px;font-weight:650;color:var(--text-primary);">${escapeHtml(px.name)}</span>
+                ${isDef ? `<span class="pill-tag">${t('defaultBadge')}</span>` : ''}
+              </div>
+              <div class="mono" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
+                ${px.protocol.toUpperCase()} · ${escapeHtml(px.host)}:${px.port}${px.username ? ' · Auth' : ''}
+              </div>
+            </div>
+            ${pingPill}
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid rgba(255,255,255,0.045);">
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" ${isTesting ? 'disabled' : ''} onclick="pingSingleProxy('${escapeHtml(px.id)}')">
+                ${boltSvg}
+                <span>${isTesting ? t('testing') : t('test')}</span>
+              </button>
+              ${!isDef ? `<button class="btn btn-sm" onclick="setDefaultProxy('${escapeHtml(px.id)}')">${t('setDefault')}</button>` : ''}
+            </div>
+            <div class="hover-actions">
+              <button class="quiet-icon-btn" onclick="openProxyModal('${escapeHtml(px.id)}')">${editSvg}</button>
+              ${proxies.length > 1 ? `<button class="quiet-icon-btn danger" onclick="deleteProxy('${escapeHtml(px.id)}')">${delSvg}</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function formatBytes(b) {
+    if (!b || b <= 0) return '0 B';
+    if (b < 1024) return b + ' B';
+    if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1048576).toFixed(2) + ' MB';
+  }
+
+  function setLiveFilter(f, el) {
+    liveFilter = f;
+    document.querySelectorAll('#liveFilterSeg .seg-opt').forEach(b => b.classList.remove('selected'));
+    el.classList.add('selected');
+    renderConnections();
+  }
+
+  function renderConnections() {
+    const tbody = document.getElementById('connTableBody');
+    const empty = document.getElementById('connEmpty');
+    let list = appState.connections || [];
+    if (liveFilter === 'Proxy') list = list.filter(c => c.action === 'Proxy');
+    else if (liveFilter === 'Block') list = list.filter(c => c.action === 'Block');
+    else if (liveFilter === 'IPv6') list = list.filter(c => c.ipVersion === 'IPv6');
+
+    if (list.length === 0) {
+      tbody.innerHTML = '';
+      empty.style.display = 'block';
+    } else {
+      empty.style.display = 'none';
+      tbody.innerHTML = list.map(c => {
+        const ruleSub = c.matchedRule ? `<span style="color:var(--text-faint);font-size:11px;"> ← ${escapeHtml(c.matchedRule)}</span>` : '';
+        const v6Tag = c.ipVersion === 'IPv6' ? `<span class="pill-tag" style="margin-left:6px;">IPv6</span>` : '';
+        const routeBadge = c.action === 'Proxy'
+          ? `<span class="pill-tag emerald">${escapeHtml(c.proxyName || 'Proxy')}</span>`
+          : `<span class="pill-tag rose">${c.action}</span>`;
+        const lat = c.latencyMs > 0 ? `${c.latencyMs} ms` : '—';
+        return `
+          <tr>
+            <td class="mono" style="color:var(--text-faint);">${c.time}</td>
+            <td><span style="font-weight:550;color:var(--text-primary);">${escapeHtml(c.processName)}</span>${ruleSub}</td>
+            <td class="mono" style="color:var(--text-secondary);">${escapeHtml(c.host)}:${c.destinationPort}${v6Tag}</td>
+            <td>${routeBadge}</td>
+            <td class="mono" style="color:var(--accent-emerald);">${lat}</td>
+            <td class="mono" style="color:var(--text-muted);">↑ ${formatBytes(c.sent)} · ↓ ${formatBytes(c.received)}</td>
+            <td style="font-size:11.5px;color:${c.status === 'Error' ? 'var(--accent-rose)' : 'var(--text-muted)'};">${c.status}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    const logs = appState.logs || [];
+    const logBox = document.getElementById('logBox');
+    logBox.style.display = logs.length > 0 ? 'block' : 'none';
+    logBox.innerHTML = logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+  }
+
+  function syncSettingsTab() {
+    document.getElementById('sniSwitch').classList.toggle('on', !!appState.settings.sniffTlsSni);
+    document.getElementById('autoStartSwitch').classList.toggle('on', !!appState.settings.autoStartEngine);
+    document.getElementById('relayPortInput').value = appState.settings.localRelayPort || 34010;
+  }
+
+  function toggleGlobalSetting(key) {
+    appState.settings[key] = !appState.settings[key];
+    persistSettings();
+  }
+
+  function updateRelayPort(val) {
+    const p = parseInt(val, 10);
+    if (p > 1024 && p < 65535) {
+      appState.settings.localRelayPort = p;
+      persistSettings();
+    }
+  }
+
+  function createNewProfile() {
+    const name = prompt('Profile Name / 新配置方案名称:', 'Work');
+    if (!name || !name.trim()) return;
+    const id = 'prof-' + Date.now();
+    appState.settings.profiles.push({ id, name: name.trim(), defaultProxyId: appState.settings.defaultProxyId, rules: [] });
+    appState.settings.activeProfileId = id;
+    persistSettings();
+  }
+
+  function deleteCurrentProfile() {
+    if (appState.settings.profiles.length <= 1) return;
+    if (!confirm('确定删除当前配置方案？')) return;
+    appState.settings.profiles = appState.settings.profiles.filter(p => p.id !== appState.settings.activeProfileId);
+    appState.settings.activeProfileId = appState.settings.profiles[0].id;
+    persistSettings();
+  }
+
+  async function onToggleEngine() {
+    if (!appState.isRunning && !appState.isAdmin) { elevateAndStart(); return; }
+    const res = await rpc('toggleEngine', { enable: !appState.isRunning });
+    if (!res.ok && res.error) alert(res.error);
+    if (res.state) applyFullState(res.state);
+  }
+  function elevateAndStart() { rpc('elevateAndStart'); }
+
+  function setRuleAction(idx, act) { getActiveProfile().rules[idx].action = act; persistSettings(); }
+  function toggleSpawned(idx) { const r = getActiveProfile().rules[idx]; r.includeSpawned = !r.includeSpawned; persistSettings(); }
+  function toggleRuleEnabled(idx) { const r = getActiveProfile().rules[idx]; r.enabled = !r.enabled; persistSettings(); }
+  function deleteRule(idx) { getActiveProfile().rules.splice(idx, 1); persistSettings(); }
+
+  function buildSelectProxyOptionsHtml(selectedId) {
+    const defPx = getDefaultProxy();
+    const defName = defPx ? `${t('followDefault')} (${defPx.name})` : t('followDefault');
+    const opts = [`<option value="default" ${(!selectedId || selectedId === 'default') ? 'selected' : ''}>${escapeHtml(defName)}</option>`];
+    for (const px of (appState.settings.proxies || [])) {
+      opts.push(`<option value="${escapeHtml(px.id)}" ${selectedId === px.id ? 'selected' : ''}>${escapeHtml(px.name)} (${px.protocol.toUpperCase()} :${px.port})</option>`);
+    }
+    return opts.join('');
+  }
+
+  async function pickExeAndCreateRule() {
+    const res = await rpc('pickExe');
+    if (!res || !res.picked) return;
+    getActiveProfile().rules.unshift({
+      id: 'rule-' + Date.now(),
+      displayName: res.displayName,
+      processName: res.processName,
+      executablePath: res.executablePath,
+      directoryPrefix: res.directoryPrefix,
+      action: 'Proxy',
+      proxyId: 'default',
+      includeSpawned: true,
+      enabled: true,
+      iconDataUrl: res.iconDataUrl
+    });
+    persistSettings();
+  }
+
+  function openRuleModal(idx) {
+    editingRuleIdx = idx;
+    document.getElementById('rmProxyId').innerHTML = buildSelectProxyOptionsHtml(idx !== null ? getActiveProfile().rules[idx].proxyId : 'default');
+    if (idx !== null) {
+      const r = getActiveProfile().rules[idx];
+      editingRuleIcon = r.iconDataUrl || null;
+      document.getElementById('rmName').value = r.displayName || '';
+      document.getElementById('rmProc').value = r.processName || '';
+      document.getElementById('rmExe').value = r.executablePath || '';
+      document.getElementById('rmDir').value = r.directoryPrefix || '';
+      document.getElementById('rmAction').value = r.action || 'Proxy';
+      document.getElementById('rmProxyId').value = r.proxyId || 'default';
+      document.getElementById('rmSpawnSwitch').classList.toggle('on', !!r.includeSpawned);
+    } else {
+      editingRuleIcon = null;
+      document.getElementById('rmName').value = '';
+      document.getElementById('rmProc').value = '';
+      document.getElementById('rmExe').value = '';
+      document.getElementById('rmDir').value = '';
+      document.getElementById('rmAction').value = 'Proxy';
+      document.getElementById('rmProxyId').value = 'default';
+      document.getElementById('rmSpawnSwitch').classList.add('on');
+    }
+    document.getElementById('ruleModal').classList.add('open');
+  }
+
+  async function browseExeIntoRuleModal() {
+    const res = await rpc('pickExe');
+    if (!res || !res.picked) return;
+    if (!document.getElementById('rmName').value) document.getElementById('rmName').value = res.displayName;
+    document.getElementById('rmProc').value = res.processName;
+    document.getElementById('rmExe').value = res.executablePath;
+    if (!document.getElementById('rmDir').value) document.getElementById('rmDir').value = res.directoryPrefix || '';
+    editingRuleIcon = res.iconDataUrl || null;
+  }
+
+  function saveRuleModal() {
+    const proc = document.getElementById('rmProc').value.trim();
+    const exe = document.getElementById('rmExe').value.trim();
+    const dir = document.getElementById('rmDir').value.trim();
+    if (!proc && !exe && !dir) { alert('请至少填写进程名、程序路径或目录范围中的一项'); return; }
+
+    const item = {
+      id: editingRuleIdx !== null ? getActiveProfile().rules[editingRuleIdx].id : ('rule-' + Date.now()),
+      displayName: document.getElementById('rmName').value.trim() || proc || 'Custom Rule',
+      processName: proc || (exe ? exe.split('\\').pop() : '*'),
+      executablePath: exe || null,
+      directoryPrefix: dir || null,
+      action: document.getElementById('rmAction').value,
+      proxyId: document.getElementById('rmProxyId').value,
+      includeSpawned: document.getElementById('rmSpawnSwitch').classList.contains('on'),
+      enabled: editingRuleIdx !== null ? getActiveProfile().rules[editingRuleIdx].enabled : true,
+      iconDataUrl: editingRuleIcon
+    };
+
+    if (editingRuleIdx !== null) getActiveProfile().rules[editingRuleIdx] = item;
+    else getActiveProfile().rules.unshift(item);
+    closeModal('ruleModal');
+    persistSettings();
+  }
+
+  function selectModalProto(p) {
+    modalProto = p;
+    document.querySelectorAll('#pxProtoSeg .seg-opt').forEach(b => b.classList.toggle('selected', b.dataset.proto === p));
+  }
+
+  function openProxyModal(pxId) {
+    editingProxyId = pxId;
+    document.getElementById('pxModalTestMsg').textContent = '';
+    if (pxId) {
+      const px = appState.settings.proxies.find(p => p.id === pxId);
+      if (!px) return;
+      document.getElementById('pxName').value = px.name;
+      selectModalProto(px.protocol);
+      document.getElementById('pxHost').value = px.host;
+      document.getElementById('pxPort').value = px.port;
+      document.getElementById('pxUser').value = px.username || '';
+      document.getElementById('pxPass').value = px.password || '';
+    } else {
+      document.getElementById('pxName').value = '';
+      selectModalProto('Http');
+      document.getElementById('pxHost').value = '127.0.0.1';
+      document.getElementById('pxPort').value = 7890;
+      document.getElementById('pxUser').value = '';
+      document.getElementById('pxPass').value = '';
+    }
+    document.getElementById('proxyModal').classList.add('open');
+  }
+
+  function buildModalProxyObj() {
+    const host = document.getElementById('pxHost').value.trim() || '127.0.0.1';
+    const port = parseInt(document.getElementById('pxPort').value, 10) || 7890;
+    return {
+      id: editingProxyId || ('px-' + Date.now()),
+      name: document.getElementById('pxName').value.trim() || `${modalProto.toUpperCase()} (${port})`,
+      protocol: modalProto,
+      host, port,
+      username: document.getElementById('pxUser').value.trim() || null,
+      password: document.getElementById('pxPass').value || null
+    };
+  }
+
+  async function testModalProxy() {
+    const msg = document.getElementById('pxModalTestMsg');
+    msg.style.color = 'var(--text-muted)';
+    msg.textContent = 'Testing unified-delay TLS /generate_204 ...';
+    const res = await rpc('testProxy', { proxy: buildModalProxyObj() });
+    msg.style.color = res.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)';
+    msg.textContent = res.ok ? `OK · ${res.latencyMs} ms` : `Failed · ${res.message}`;
+  }
+
+  function saveProxyModal() {
+    const obj = buildModalProxyObj();
+    const list = appState.settings.proxies;
+    const idx = list.findIndex(p => p.id === obj.id);
+    if (idx >= 0) list[idx] = obj;
+    else list.push(obj);
+    if (!appState.settings.defaultProxyId) appState.settings.defaultProxyId = obj.id;
+    closeModal('proxyModal');
+    persistSettings();
+  }
+
+  function setDefaultProxy(pxId) {
+    appState.settings.defaultProxyId = pxId;
+    getActiveProfile().defaultProxyId = pxId;
+    persistSettings();
+  }
+
+  function deleteProxy(pxId) {
+    appState.settings.proxies = appState.settings.proxies.filter(p => p.id !== pxId);
+    if (appState.settings.defaultProxyId === pxId && appState.settings.proxies.length > 0) {
+      appState.settings.defaultProxyId = appState.settings.proxies[0].id;
+    }
+    persistSettings();
+  }
+
+  async function pingSingleProxy(pxId) {
+    if (testingProxyIds.has(pxId)) return;
+    const px = appState.settings.proxies.find(p => p.id === pxId);
+    if (!px) return;
+    testingProxyIds.add(pxId);
+    renderProxies();
+    try {
+      const res = await rpc('testProxy', { proxy: px });
+      testingProxyIds.delete(pxId);
+      if (res && res.state) applyFullState(res.state);
+      else renderProxies();
+    } catch {
+      testingProxyIds.delete(pxId);
+      renderProxies();
+    }
+  }
+
+  async function testAllProxies() {
+    if (isTestingAll) return;
+    isTestingAll = true;
+    const btn = document.getElementById('btnTestAll');
+    const lbl = document.getElementById('btnTestAllLabel');
+    btn.disabled = true;
+    lbl.textContent = t('testing');
+    renderProxies();
+    try {
+      const res = await rpc('testAllProxies');
+      isTestingAll = false;
+      btn.disabled = false;
+      lbl.textContent = t('testAllBtn');
+      if (res && res.state) applyFullState(res.state);
+      else renderProxies();
+    } catch {
+      isTestingAll = false;
+      btn.disabled = false;
+      lbl.textContent = t('testAllBtn');
+      renderProxies();
+    }
+  }
+
+  async function autoDetectProxies() {
+    const res = await rpc('detectLocalProxies');
+    const found = (res && res.proxies) || [];
+    if (found.length === 0) {
+      alert('未检测到常见本地代理端口 (7890 / 7897 / 10808 / 2080 / 1080)。');
+      return;
+    }
+    const existingKeys = new Set(appState.settings.proxies.map(p => `${p.host}:${p.port}`));
+    let added = 0;
+    for (const d of found) {
+      const key = `${d.host}:${d.port}`;
+      if (!existingKeys.has(key)) {
+        appState.settings.proxies.push({
+          id: 'px-' + d.port + '-' + Math.random().toString(36).slice(2, 5),
+          name: d.hint,
+          protocol: d.suggestedProtocol,
+          host: d.host,
+          port: d.port
+        });
+        added++;
+      }
+    }
+    if (added > 0) await persistSettings();
+    alert(added > 0 ? `已导入 ${added} 个本机活跃代理端口。` : `检测到 ${found.length} 个端口，均已在列表中。`);
+  }
+
+  async function openDiscoverModal() {
+    document.getElementById('discoverProxySelect').innerHTML = buildSelectProxyOptionsHtml('default');
+    document.getElementById('discoverModal').classList.add('open');
+    document.getElementById('discoverList').innerHTML = `<div class="empty-state" style="padding:28px;">正在扫描运行中的应用...</div>`;
+    const res = await rpc('discoverApps');
+    discoveredApps = res.apps || [];
+    renderDiscoveredList();
+  }
+
+  function renderDiscoveredList() {
+    const q = (document.getElementById('discoverSearch').value || '').toLowerCase();
+    const box = document.getElementById('discoverList');
+    const existingPaths = new Set((getActiveProfile().rules || []).map(r => (r.executablePath || '').toLowerCase()));
+    const filtered = discoveredApps.filter(a => !q || a.displayName.toLowerCase().includes(q) || a.processName.toLowerCase().includes(q));
+    if (filtered.length === 0) { box.innerHTML = `<div class="empty-state" style="padding:28px;">无匹配应用</div>`; return; }
+
+    box.innerHTML = `<div class="inset-surface">` + filtered.map((a, i) => {
+      const added = existingPaths.has((a.executablePath || '').toLowerCase());
+      const icon = a.iconDataUrl ? `<img src="${a.iconDataUrl}" />` : `<span>${escapeHtml(a.displayName[0])}</span>`;
+      return `
+        <div class="list-row" style="padding:9px 13px;">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+            <div class="squircle-icon" style="width:32px;height:32px;">${icon}</div>
+            <div style="min-width:0;flex:1;">
+              <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.displayName)}</div>
+              <div class="mono" style="font-size:11px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.processName)}</div>
+            </div>
+          </div>
+          <button class="btn btn-sm ${added ? '' : 'btn-primary'}" ${added ? 'disabled' : ''} onclick="addDiscoveredApp(${i})">
+            ${added ? '已添加' : '添加'}
+          </button>
+        </div>
+      `;
+    }).join('') + `</div>`;
+  }
+
+  function addDiscoveredApp(filteredIdx) {
+    const q = (document.getElementById('discoverSearch').value || '').toLowerCase();
+    const filtered = discoveredApps.filter(a => !q || a.displayName.toLowerCase().includes(q) || a.processName.toLowerCase().includes(q));
+    const a = filtered[filteredIdx];
+    if (!a) return;
+    const targetPx = document.getElementById('discoverProxySelect').value || 'default';
+    const dir = a.executablePath.includes('\\') ? a.executablePath.slice(0, a.executablePath.lastIndexOf('\\')) : null;
+    getActiveProfile().rules.unshift({
+      id: 'rule-' + Date.now(),
+      displayName: a.displayName,
+      processName: a.processName,
+      executablePath: a.executablePath,
+      directoryPrefix: dir,
+      action: 'Proxy',
+      proxyId: targetPx,
+      includeSpawned: true,
+      enabled: true,
+      iconDataUrl: a.iconDataUrl
+    });
+    closeModal('discoverModal');
+    persistSettings();
+  }
+
+  async function clearConnections() {
+    await rpc('clearConnections');
+    appState.connections = [];
+    renderConnections();
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  (async () => {
+    const init = await rpc('getState');
+    if (init) applyFullState(init);
+    setInterval(async () => {
+      const live = await rpc('pollLive');
+      if (!live) return;
+      appState.isRunning = live.isRunning;
+      appState.isAdmin = live.isAdmin;
+      appState.connections = live.connections || [];
+      appState.logs = live.logs || [];
+      renderHeaderAndSidebar();
+      if (currentTab === 'live') renderConnections();
+    }, 900);
+  })();
+</script>
+</body>
+</html>

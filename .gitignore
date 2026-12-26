@@ -1,0 +1,16 @@
+# Build outputs
+bin/
+obj/
+dist/
+release/
+
+# Downloaded third-party signed driver binaries (fetched automatically by scripts/build-release.ps1)
+third_party/
+
+# IDE & OS files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
