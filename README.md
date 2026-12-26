@@ -17,7 +17,7 @@
   </p>
 
   <p>
-    <strong>English</strong> &nbsp;·&nbsp; <a href="./README_CN.md">简体中文</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/releases/latest">Download Latest</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/issues">Report Issue</a>
+    <strong>English</strong> &nbsp;·&nbsp; <a href="./README_CN.md">简体中文</a> &nbsp;·&nbsp; <a href="https://zia6.github.io/subflow/">Official Website &amp; 1-Click Download</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/issues">Report Issue</a>
   </p>
 </div>
 
@@ -27,9 +27,20 @@
   <img src="./docs/images/rules.png" alt="Subflow Application Rules Interface" width="100%" />
 </div>
 
-| Multi-Proxy Pool &amp; Unified-Delay RTT | Live Subprocess &amp; TLS SNI Telemetry |
-| :---: | :---: |
-| ![Proxy Servers](./docs/images/proxies.png) | ![Live Activity](./docs/images/activity.png) |
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="center">Multi-Proxy Pool &amp; Unified-Delay RTT</th>
+      <th width="50%" align="center">Live Subprocess &amp; TLS SNI Telemetry</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%"><img src="./docs/images/proxies.png" alt="Proxy Servers" width="100%" /></td>
+      <td width="50%"><img src="./docs/images/activity.png" alt="Live Activity" width="100%" /></td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
@@ -93,35 +104,35 @@ Even when Windows `Dnscache` (`svchost.exe`) returns a poisoned IPv4 address or 
 
 ```mermaid
 flowchart TD
-    App["Target App / Spawned Child Process<br/>(Raw IPv4 or IPv6 TCP · Ignores HTTP_PROXY)"]
-    Sock["WinDivert SOCKET Layer<br/>O(1) Pre-SYN LocalPort → PID Table"]
-    Tree["ProcessTreeTracker<br/>6-Level Ancestor Walk + CreationTime Guard"]
-    Net["WinDivert NETWORK Layer<br/>4 Pinned Packet Threads (not impostor)"]
-    Direct["Unmodified Packet Pass-Through<br/>(Zero Checksum Touch · Full NIC Offload)"]
-    Drop["Drop Packet<br/>(Per-App Block)"]
-    Relay["Dual-Stack LocalRelayServer<br/>(0.0.0.0 & [::])"]
-    Sniff["ProtocolSniffer + DnsSnooper<br/>(Multi-Segment TLS 1.3 SNI / HTTP Host / A & AAAA)"]
-    Upstream["Designated Upstream Proxy<br/>(HTTP CONNECT or SOCKS5 · Remote DNS)"]
+    App["Target App / Spawned Child Process"]
+    Sock["WinDivert SOCKET Layer - O(1) Pre-SYN PID Table"]
+    Tree["ProcessTreeTracker - 6-Level Ancestor & Timestamp Guard"]
+    Net["WinDivert NETWORK Layer - 4 Pinned Packet Threads"]
+    Direct["Direct Fast-Path - Unmodified Packet & NIC Offload"]
+    Drop["Kernel Drop - Per-App Block"]
+    Relay["Dual-Stack LocalRelayServer - IPv4 & IPv6"]
+    Sniff["ProtocolSniffer & DnsSnooper - TLS 1.3 SNI / HTTP / DNS"]
+    Upstream["Designated Upstream Proxy - HTTP CONNECT or SOCKS5"]
 
-    App -->|connect()| Sock
+    App -->|"Socket Connect Event"| Sock
     Sock --> Tree
-    App -->|Outbound SYN| Net
-    Tree -->|Rule Verdict| Net
+    App -->|"Outbound TCP SYN"| Net
+    Tree -->|"Rule Verdict"| Net
 
-    Net -->|Direct / Unmatched| Direct
-    Net -->|Block| Drop
-    Net -->|Proxy: Swap Addr & Inject Inbound| Relay
+    Net -->|"Direct / Unmatched"| Direct
+    Net -->|"Block"| Drop
+    Net -->|"Proxy: Swap Addr & Inject Inbound"| Relay
     Relay --> Sniff
-    Sniff -->|Authentic Hostname : Port| Upstream
+    Sniff -->|"Recovered Domain : Port"| Upstream
 ```
 
 ---
 
 ## Getting Started
 
-### Option A — Standalone Release (Recommended)
+### Option A — 1-Click Standalone Download (Recommended)
 
-1. Download **`Subflow-v0.1.0-win-x64.zip`** from [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) (self-contained; no `.NET` installation required).
+1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) to download **`Subflow-v0.1.0-win-x64.zip`** (self-contained; no `.NET` installation required).
 2. Extract to any folder and launch **`Subflow.exe`**.
 3. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
 4. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch (prompts UAC once to load the Microsoft-signed `WinDivert64.sys` driver).
@@ -153,20 +164,17 @@ The build script automatically downloads the official Microsoft-signed `WinDiver
 
 <details>
 <summary><strong>Why does Subflow ask for Administrator privileges when starting the engine?</strong></summary>
-<br/>
-Windows requires Administrator privileges to open a Windows Filtering Platform (WFP) packet callout driver (<code>WinDivert64.sys</code>) and to register the local inbound firewall allow rule for redirected loopback sockets. You can browse and edit rules without elevation, and click <strong>Activate Driver as Admin</strong> when ready.
+<p>Windows requires Administrator privileges to open a Windows Filtering Platform (WFP) packet callout driver (<code>WinDivert64.sys</code>) and to register the local inbound firewall allow rule for redirected loopback sockets. You can browse and edit rules without elevation, and click <strong>Activate Driver as Admin</strong> when ready.</p>
 </details>
 
 <details>
 <summary><strong>Does it conflict with kernel anti-cheat games (e.g., Valorant Vanguard / EAC)?</strong></summary>
-<br/>
-Some strict kernel-level anti-cheat drivers flag active packet-diversion drivers like <code>WinDivert64.sys</code> while a protected game is running. Because Subflow leaves zero virtual adapters behind, simply pause/quit Subflow from the system tray before launching strict kernel anti-cheat titles.
+<p>Some strict kernel-level anti-cheat drivers flag active packet-diversion drivers like <code>WinDivert64.sys</code> while a protected game is running. Because Subflow leaves zero virtual adapters behind, simply pause or quit Subflow from the system tray before launching strict kernel anti-cheat titles.</p>
 </details>
 
 <details>
 <summary><strong>Does Subflow proxy UDP traffic (QUIC / HTTP/3)?</strong></summary>
-<br/>
-Subflow v0.1 focuses on rock-solid dual-stack IPv4/IPv6 TCP redirection (plus passive UDP port 53 DNS snooping). Most desktop apps, IDEs, browsers, and APIs automatically fall back from QUIC (UDP 443) to HTTP/2 over TCP 443 seamlessly when UDP is not proxied. Full SOCKS5 `UDP ASSOCIATE` support is on the roadmap.
+<p>Subflow v0.1 focuses on rock-solid dual-stack IPv4/IPv6 TCP redirection (plus passive UDP port 53 DNS snooping). Most desktop apps, IDEs, browsers, and APIs automatically fall back from QUIC (UDP 443) to HTTP/2 over TCP 443 seamlessly when UDP is not proxied. Full SOCKS5 <code>UDP ASSOCIATE</code> support is on the roadmap.</p>
 </details>
 
 ---

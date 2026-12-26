@@ -17,7 +17,7 @@
   </p>
 
   <p>
-    <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/releases/latest">下载最新版</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/issues">问题反馈</a>
+    <a href="./README.md">English</a> &nbsp;·&nbsp; <strong>简体中文</strong> &nbsp;·&nbsp; <a href="https://zia6.github.io/subflow/">产品官网与一键下载</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/issues">问题反馈</a>
   </p>
 </div>
 
@@ -27,21 +27,32 @@
   <img src="./docs/images/rules_cn.png" alt="Subflow 应用分流规则界面" width="100%" />
 </div>
 
-| 多代理节点池与统一延迟（Unified-Delay）测速 | 实时子进程命中与 TLS SNI 域名流监控 |
-| :---: | :---: |
-| ![代理节点池](./docs/images/proxies_cn.png) | ![实时活动监控](./docs/images/activity_cn.png) |
+<table>
+  <thead>
+    <tr>
+      <th width="50%" align="center">多代理节点池与统一延迟（Unified-Delay）测速</th>
+      <th width="50%" align="center">实时子进程命中与 TLS SNI 域名流监控</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td width="50%"><img src="./docs/images/proxies_cn.png" alt="代理节点池" width="100%" /></td>
+      <td width="50%"><img src="./docs/images/activity_cn.png" alt="实时活动监控" width="100%" /></td>
+    </tr>
+  </tbody>
+</table>
 
 ---
 
 ## 为什么需要 Subflow？
 
-在 Windows 开发与日常使用中，大量现代桌面工具、AI 编程客户端、内置的 Go / Rust 语言服务器（`language_server.exe`）以及插件授权网关**既不读取 Windows 系统代理，也直接忽略 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量**，而是直接调用底层 Socket 发起裸 IPv4 / IPv6 TCP 直连。
+在 Windows 开发与日常使用中，大量现代桌面工具、AI 编程客户端、内置的 Go / Rust 语言服务器（`language_server.exe`）以及插件授权网关 <strong>既不读取 Windows 系统代理，也直接忽略 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量</strong>，而是直接调用底层 Socket 发起裸 IPv4 / IPv6 TCP 直连。
 
 过去在 Windows 上通常只能二选一：
 - **开启全局 TUN 模式（虚拟网卡）**：接管全机路由表与系统 DNS，极易干扰公司办公内网、VPN 分流、本地容器/数据库服务或联机游戏延迟；
 - **传统按进程代理软件（如 Proxifier）**：闭源付费商业软件（\$39.95 买断），且界面停留在十多年前的传统 Win32 多层弹窗表格。
 
-**Subflow** 基于微软官方 WHQL 数字签名的 `WinDivert 2.2` 驱动与 Windows 11 原生无边框黑曜石界面，把**克制、现代、零虚拟网卡的按应用透明分流体验**带到了 Windows 平台。
+**Subflow** 基于微软官方 WHQL 数字签名的 `WinDivert 2.2` 驱动与 Windows 11 原生无边框黑曜石界面，把 <strong>克制、现代、零虚拟网卡的按应用透明分流体验</strong> 带到了 Windows 平台。
 
 > [!NOTE]
 > **Subflow 是本地应用分流策略引擎，本身不提供任何代理服务器或节点订阅。** 请将其对接到你已有的本地或远端 `HTTP CONNECT` / `SOCKS5` 代理端口（例如 Clash / Mihomo、Sing-box、v2rayN 或企业研发合规网关）。
@@ -67,24 +78,24 @@
 
 ### 1. 派生子进程树自动继承（`含子进程 / Subprocesses`）
 现代桌面应用极少只靠主界面进程联网——例如 IDE 启动后台 `language_server.exe`，后者又在终端或沙盒中拉起 `git`、`node` 或各类插件 CLI。
-- Subflow 通过 `NtQueryInformationProcess` 实时追踪父子进程链（最深 6 层），并校验**进程创建时间戳（`CreationTime`）**彻底杜绝 Windows PID 复用导致的误匹配；
-- 只需添加一次主程序并开启 **「含子进程」**，整条派生调用链上的所有后台子程序都会被自动接管。
+- Subflow 通过 `NtQueryInformationProcess` 实时追踪父子进程链（最深 6 层），并校验 <strong>进程创建时间戳（<code>CreationTime</code>）</strong> 以彻底杜绝 Windows PID 复用导致的误匹配；
+- 只需添加一次主程序并开启 <strong>「含子进程」</strong>，整条派生调用链上的所有后台子程序都会被自动接管。
 
 ### 2. 多代理节点池 &amp; 单应用独立出口
 - 支持同时配置任意多个 `HTTP CONNECT` 与 `SOCKS5`（支持可选用户名/密码鉴权）代理节点；
 - **一键扫描本机端口**：200 ms 内并行探测本机活跃代理监听端口（`7890`、`7897`、`7891`、`10808`、`10809`、`2080`、`1080`）；
 - **Unified-Delay 真实端到端测速**：先通过代理隧道完成到目标的完整 TLS 握手（强制本地客户端真正拨通远端节点），再对加密隧道内的 `HEAD /generate_204` 往返单独计时，测出真实海外节点 RTT，告别本地环回口 `0 ms` 假握手延迟；
-- 每条应用规则都可独立指定：**跟随默认出口**、**绑定特定代理节点**、**Direct（强制直连）** 或 **Block（禁止联网）**，并支持多套 **Profile（配置方案）** 一键热切。
+- 每条应用规则都可独立指定：**跟随默认出口**、**绑定特定代理节点**、**Direct（强制直连）** 或 **Block（禁止联网）**，并支持多套 <strong>Profile（配置方案）</strong> 一键热切。
 
 ### 3. 无损 TLS 1.3 SNI 域名嗅探（彻底无视本地 DNS 污染与 IPv6 黑洞）
 在 Windows 上，应用通常通过系统 `svchost.exe`（`Dnscache`）解析域名。即便本地 DNS 返回了被污染的伪造 IP，或是返回了本机宽带根本无法直连的 Google IPv6 地址（如 `[2001:4860:...]:443`）：
 1. Subflow 会在首包 `SYN` 发出网卡前于本地瞬间完成三次握手接管；
-2. 自动重组首包应用层数据（原生兼容 **2 KB+ 跨 TCP 分片的后量子 TLS 1.3 `X25519MLKEM768` `ClientHello`**），无损提取明文 `server_name`（SNI）或 HTTP `Host`（非 TLS 流量自动回退至 UDP 53 `A`/`AAAA` 响应嗅探缓存）；
-3. 直接将**真实域名**（`CONNECT www.googleapis.com:443` / SOCKS5 `ATYP=0x03`）发给上游代理做远端干净解析——**全程不解密 TLS 内容、无需安装任何根证书**。
+2. 自动重组首包应用层数据（原生兼容 <strong>2 KB+ 跨 TCP 分片的后量子 TLS 1.3 <code>X25519MLKEM768</code> <code>ClientHello</code></strong>），无损提取明文 `server_name`（SNI）或 HTTP `Host`（非 TLS 流量自动回退至 UDP 53 `A`/`AAAA` 响应嗅探缓存）；
+3. 直接将 <strong>真实域名</strong>（`CONNECT www.googleapis.com:443` / SOCKS5 `ATYP=0x03`）发给上游代理做远端干净解析——<strong>全程不解密 TLS 内容、无需安装任何根证书</strong>。
 
 ### 4. O(1) 内核快路径与多重防环保护
 - 联动 `WINDIVERT_LAYER_SOCKET`（在 `SYN` 发出前以 `O(1)` 数组记录 `LocalPort → PID`）与 4 个高优先级 `WINDIVERT_LAYER_NETWORK` 数据包线程，彻底避开高频调用 `GetExtendedTcpTable` 带来的 CPU 开销；
-- 未命中的 `Direct` 连接按端口缓存并在驱动层**原包直通放行（不重算校验和，完整保留网卡硬件 Offload 吞吐性能）**；
+- 未命中的 `Direct` 连接按端口缓存并在驱动层 <strong>原包直通放行（不重算校验和，完整保留网卡硬件 Offload 吞吐性能）</strong>；
 - 所有已配置的上游代理端点及 `Subflow.exe` 自身流量均自动纳入内核免劫持白名单，杜绝回环死锁。
 
 ---
@@ -93,35 +104,35 @@
 
 ```mermaid
 flowchart TD
-    App["目标应用 / 派生子进程<br/>(裸 IPv4 或 IPv6 TCP 直连 · 忽略 HTTP_PROXY)"]
-    Sock["WinDivert SOCKET 事件层<br/>O(1) Pre-SYN 本地端口 → PID 映射表"]
-    Tree["ProcessTreeTracker 进程树引擎<br/>6 层父进程回溯 + 创建时间戳防复用校验"]
-    Net["WinDivert NETWORK 数据包层<br/>4 线程固定内存零拷贝循环 (not impostor)"]
-    Direct["原包直连放行<br/>(不改校验和 · 保留网卡硬件加速)"]
-    Drop["内核层丢弃<br/>(Block 应用级断网)"]
-    Relay["双栈透明中继 LocalRelayServer<br/>(0.0.0.0 & [::])"]
-    Sniff["ProtocolSniffer + DnsSnooper<br/>(跨分片 TLS 1.3 SNI / HTTP Host / DNS A & AAAA)"]
-    Upstream["规则绑定的上游代理节点<br/>(HTTP CONNECT 或 SOCKS5 · 远端域名解析)"]
+    App["目标应用 / 派生子进程"]
+    Sock["WinDivert SOCKET 事件层 - O(1) 本地端口映射 PID"]
+    Tree["ProcessTreeTracker - 6 层父进程回溯与创建时间戳校验"]
+    Net["WinDivert NETWORK 数据包层 - 4 线程零拷贝循环"]
+    Direct["原包直连快路径 - 不改校验和并保留硬件加速"]
+    Drop["内核层丢弃 - Block 应用级断网"]
+    Relay["双栈透明中继 LocalRelayServer - IPv4 与 IPv6"]
+    Sniff["ProtocolSniffer 与 DnsSnooper - TLS 1.3 SNI / HTTP / DNS"]
+    Upstream["规则绑定的上游代理节点 - HTTP CONNECT 或 SOCKS5"]
 
-    App -->|connect()| Sock
+    App -->|"Socket Connect 事件"| Sock
     Sock --> Tree
-    App -->|出站 SYN| Net
-    Tree -->|匹配策略| Net
+    App -->|"出站 TCP SYN"| Net
+    Tree -->|"匹配策略"| Net
 
-    Net -->|Direct / 未配置应用| Direct
-    Net -->|Block| Drop
-    Net -->|Proxy: 地址对调并注入本地入站| Relay
+    Net -->|"Direct / 未配置应用"| Direct
+    Net -->|"Block"| Drop
+    Net -->|"Proxy: 地址对调并注入本地入站"| Relay
     Relay --> Sniff
-    Sniff -->|还原真实域名 : 端口| Upstream
+    Sniff -->|"还原真实域名 : 端口"| Upstream
 ```
 
 ---
 
 ## 快速开始
 
-### 方式一：直接下载独立运行版（推荐）
+### 方式一：一键下载独立运行版（推荐）
 
-1. 前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载 **`Subflow-v0.1.0-win-x64.zip`**（内置运行时，无需额外安装 `.NET`）。
+1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载 **`Subflow-v0.1.0-win-x64.zip`**（内置运行时，无需额外安装 `.NET`）。
 2. 解压至任意目录，双击运行 **`Subflow.exe`**。
 3. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
 4. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关（首次开启会请求一次管理员 UAC 权限以加载微软签名的 `WinDivert64.sys` 驱动）。
@@ -153,20 +164,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 
 <details>
 <summary><strong>为什么开启分流引擎时需要管理员权限？</strong></summary>
-<br/>
-Windows 系统规定，加载 WFP（Windows Filtering Platform）内核包过滤驱动（<code>WinDivert64.sys</code>）以及自动放行本地透明中继端口防火墙入站规则均需要管理员权限。普通权限下仍可正常预览界面和编辑所有配置。
+<p>Windows 系统规定，加载 WFP（Windows Filtering Platform）内核包过滤驱动（<code>WinDivert64.sys</code>）以及自动放行本地透明中继端口防火墙入站规则均需要管理员权限。普通权限下仍可正常预览界面和编辑所有配置。</p>
 </details>
 
 <details>
 <summary><strong>会影响带内核级反作弊的联机游戏（如无畏契约 Vanguard / 部分 EAC 游戏）吗？</strong></summary>
-<br/>
-部分强内核级反作弊驱动在游戏启动期间会排斥正在运行的底层包拦截驱动（<code>WinDivert64.sys</code>）。由于 Subflow 不安装任何常驻虚拟网卡，在启动此类游戏前只需在右下角系统托盘将 Subflow 暂停或退出即可完全恢复纯净状态。
+<p>部分强内核级反作弊驱动在游戏启动期间会排斥正在运行的底层包拦截驱动（<code>WinDivert64.sys</code>）。由于 Subflow 不安装任何常驻虚拟网卡，在启动此类游戏前只需在右下角系统托盘将 Subflow 暂停或退出即可完全恢复纯净状态。</p>
 </details>
 
 <details>
 <summary><strong>当前支持接管 UDP / QUIC 流量吗？</strong></summary>
-<br/>
-v0.1 版本聚焦于高稳定性的 IPv4/IPv6 双栈 TCP 透明接管（及 UDP 53 DNS 嗅探）。绝大多数桌面应用、浏览器、IDE 与云端 API 在 UDP 443（QUIC）未代理时均会自动无感回退至标准的 TCP 443（HTTP/2 + TLS）。完整的 SOCKS5 <code>UDP ASSOCIATE</code> 透明转发已列入后续迭代计划。
+<p>v0.1 版本聚焦于高稳定性的 IPv4/IPv6 双栈 TCP 透明接管（及 UDP 53 DNS 嗅探）。绝大多数桌面应用、浏览器、IDE 与云端 API 在 UDP 443（QUIC）未代理时均会自动无感回退至标准的 TCP 443（HTTP/2 + TLS）。完整的 SOCKS5 <code>UDP ASSOCIATE</code> 透明转发已列入后续迭代计划。</p>
 </details>
 
 ---
