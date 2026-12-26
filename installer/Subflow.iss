@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.2.0"
+  #define MyAppVersion "0.3.3"
 #endif
 
 #ifndef PublishDir
@@ -10,6 +10,8 @@
 #define MyAppPublisher "Subflow Open Source"
 #define MyAppURL "https://zia6.github.io/subflow/"
 #define MyAppExeName "Subflow.exe"
+#define WinDivertDllSha256 "c1e060ee19444a259b2162f8af0f3fe8c4428a1c6f694dce20de194ac8d7d9a2"
+#define WinDivertSysSha256 "8da085332782708d8767bcace5327a6ec7283c17cfb85e40b03cd2323a90ddc2"
 
 [Setup]
 AppId={{8B4E3C92-51D4-4E2A-9D40-1C7A8B6F0101}
@@ -44,15 +46,20 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 chinesesimplified.AutoStartTask=开机自动在后台托盘启动 Subflow（免 UAC 弹窗）
 english.AutoStartTask=Start Subflow minimized in system tray on Windows sign-in
+chinesesimplified.AutoUpdateTask=启动时自动检查 GitHub 新版本推送
+english.AutoUpdateTask=Automatically check GitHub Releases for updates on startup
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "autostart"; Description: "{cm:AutoStartTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "autocheckupdates"; Description: "{cm:AutoUpdateTask}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
 Source: "{#PublishDir}\Subflow.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\WinDivert.dll"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\WinDivert64.sys"; DestDir: "{app}"; Flags: ignoreversion
+; Skip rewriting WinDivert64.sys / WinDivert.dll when the exact SHA-256-verified Microsoft-signed driver is already on disk,
+; completely preventing Windows kernel driver lock failures during Subflow app upgrades!
+Source: "{#PublishDir}\WinDivert.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: ShouldWriteDriverFile('{app}\WinDivert.dll', '{#WinDivertDllSha256}')
+Source: "{#PublishDir}\WinDivert64.sys"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: ShouldWriteDriverFile('{app}\WinDivert64.sys', '{#WinDivertSysSha256}')
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -61,23 +68,98 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "schtasks.exe"; Parameters: "/Create /TN ""Subflow Autostart"" /TR ""\""{app}\{#MyAppExeName}\"" --relaunch --minimized --autostart"" /SC ONLOGON /RL HIGHEST /F"; Tasks: autostart; Flags: runhidden waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart --enable-update-check"; Tasks: autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart"; Tasks: not autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--quit-existing"; Flags: runhidden waituntilterminated; RunOnceId: "StopSubflowDaemon"
+Filename: "sc.exe"; Parameters: "stop WinDivert"; Flags: runhidden waituntilterminated; RunOnceId: "StopWinDivertKernelService"
 Filename: "schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowAutostart"
 Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowFirewall"
 
 [Code]
+function ShouldWriteDriverFile(TargetPath, ExpectedSha256Lower: String): Boolean;
+var
+  ExpandedPath: String;
+  ActualHash: String;
+begin
+  ExpandedPath := ExpandConstant(TargetPath);
+  if not FileExists(ExpandedPath) then
+  begin
+    Result := True;
+    Exit;
+  end;
+
+  try
+    ActualHash := Lowercase(GetSHA256OfFile(ExpandedPath));
+    Result := (ActualHash <> ExpectedSha256Lower);
+  except
+    Result := True;
+  end;
+end;
+
+function HasCmdLineSwitch(SwitchName: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to ParamCount do
+  begin
+    if CompareText(ParamStr(I), SwitchName) = 0 then
+    begin
+      Result := True;
+      Exit;
+    end;
+  end;
+end;
+
+procedure StopExistingSubflowAndDriver();
+var
+  ResultCode: Integer;
+  PrevInstallDir: String;
+  CandidateExe: String;
+begin
+  // 1. Signal running Subflow instance via ShutdownEvent from previous install location or default Program Files
+  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8B4E3C92-51D4-4E2A-9D40-1C7A8B6F0101}_is1', 'InstallLocation', PrevInstallDir) then
+  begin
+    CandidateExe := AddBackslash(RemoveQuotes(PrevInstallDir)) + '{#MyAppExeName}';
+    if FileExists(CandidateExe) then
+      Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+
+  CandidateExe := ExpandConstant('{autopf}\{#MyAppName}\{#MyAppExeName}');
+  if FileExists(CandidateExe) then
+    Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  Sleep(600);
+
+  // 2. Ensure process has exited so Subflow.exe is unlocked
+  Exec('taskkill.exe', '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+
+  // 3. Request Windows SCM to unload WinDivert kernel driver so WinDivert64.sys is released
+  Exec('sc.exe', 'stop WinDivert', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+end;
+
 function InitializeSetup(): Boolean;
+begin
+  StopExistingSubflowAndDriver();
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  StopExistingSubflowAndDriver();
+  Result := '';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
 var
   ResultCode: Integer;
 begin
-  // Gracefully shut down any running Subflow instance before replacing files
-  if FileExists(ExpandConstant('{autopf}\{#MyAppName}\{#MyAppExeName}')) then
+  // Relaunch Subflow automatically after silent 1-click in-app self-upgrade
+  if (CurStep = ssPostInstall) and WizardSilent() and HasCmdLineSwitch('/AUTOLAUNCH') then
   begin
-    Exec(ExpandConstant('{autopf}\{#MyAppName}\{#MyAppExeName}'), '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    Sleep(400);
+    Exec(ExpandConstant('{app}\{#MyAppExeName}'), '--relaunch --autostart', '', SW_SHOWNORMAL, ewNoWait, ResultCode);
   end;
-  Result := True;
 end;

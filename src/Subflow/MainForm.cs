@@ -9,6 +9,7 @@ using Subflow.Core.Driver;
 using Subflow.Core.Routing;
 using Subflow.Core.Storage;
 using Subflow.Core.Transport;
+using Subflow.Core.Updates;
 
 namespace Subflow;
 
@@ -22,6 +23,7 @@ public sealed class MainForm : Form
     private readonly EventWaitHandle? _shutdownEvent;
     private AppSettings _settings;
     private string? _storageWarning;
+    private UpdateCheckResult? _latestUpdate;
     private readonly bool _forceAutoStart;
     private readonly bool _startMinimized;
     private readonly string? _screenshotDir;
@@ -43,7 +45,13 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
-    public MainForm(bool forceAutoStart, bool startMinimized, string? screenshotDir = null, bool demoMode = false, string demoLang = "en")
+    public MainForm(
+        bool forceAutoStart,
+        bool startMinimized,
+        string? screenshotDir = null,
+        bool demoMode = false,
+        string demoLang = "en",
+        bool enableUpdateCheck = false)
     {
         _forceAutoStart = forceAutoStart;
         _startMinimized = startMinimized;
@@ -61,6 +69,16 @@ public sealed class MainForm : Form
             var loadRes = _settingsStore.Load(() => ProxyLatencyProber.DetectLocalProxiesAsync().GetAwaiter().GetResult());
             _settings = loadRes.Settings;
             _storageWarning = loadRes.WarningMessage;
+
+            if (enableUpdateCheck && !_settings.AutoCheckUpdates)
+            {
+                var (ok, _, _, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, c =>
+                {
+                    c.AutoCheckUpdates = true;
+                    return (true, null);
+                });
+                if (ok) _settings = committed;
+            }
         }
 
         _engine = new WinDivertEngine(_settings);
@@ -91,6 +109,11 @@ public sealed class MainForm : Form
         menu.Items.Add(_trayToggleItem);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Open Subflow / 打开主界面", null, (_, _) => ShowMainWindow());
+        menu.Items.Add("Check for Updates / 检查更新", null, async (_, _) =>
+        {
+            ShowMainWindow();
+            await CheckAndNotifyUpdateAsync(manualTrigger: true);
+        });
         menu.Items.Add("Quit / 彻底退出", null, (_, _) => ExitApplication());
 
         _trayIcon = new NotifyIcon
@@ -101,6 +124,7 @@ public sealed class MainForm : Form
             Visible = screenshotDir is null
         };
         _trayIcon.DoubleClick += (_, _) => ShowMainWindow();
+        _trayIcon.BalloonTipClicked += (_, _) => ShowMainWindow();
 
         if (_screenshotDir is null)
         {
@@ -242,6 +266,42 @@ public sealed class MainForm : Form
         {
             BeginInvoke(Hide);
         }
+
+        if (_screenshotDir is null && !_demoMode && _settings.AutoCheckUpdates)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(3000).ConfigureAwait(false);
+                await CheckAndNotifyUpdateAsync(manualTrigger: false).ConfigureAwait(false);
+            });
+        }
+    }
+
+    private async Task<UpdateCheckResult> CheckAndNotifyUpdateAsync(bool manualTrigger)
+    {
+        var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
+        var res = await UpdateService.CheckForUpdatesAsync(defPx).ConfigureAwait(false);
+        _latestUpdate = res;
+
+        if (!IsDisposed)
+        {
+            BeginInvoke(() =>
+            {
+                SendReply("push", BuildFullState());
+                if (res.Ok && res.HasUpdate && !manualTrigger && _trayIcon.Visible)
+                {
+                    string title = _settings.Language == "en"
+                        ? $"Subflow v{res.LatestVersion} Available"
+                        : $"发现 Subflow 新版本 v{res.LatestVersion}";
+                    string body = _settings.Language == "en"
+                        ? "Click to view release notes and install with 1 click."
+                        : "点击打开主界面查看更新内容并一键升级。";
+                    _trayIcon.ShowBalloonTip(4500, title, body, ToolTipIcon.Info);
+                }
+            });
+        }
+
+        return res;
     }
 
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
@@ -588,6 +648,56 @@ public sealed class MainForm : Form
                 SendReply(reqId, new { ok = true });
                 break;
 
+            case "checkUpdate":
+            {
+                var res = await CheckAndNotifyUpdateAsync(manualTrigger: true);
+                SendReply(reqId, new { update = res, state = BuildFullState() });
+                break;
+            }
+
+            case "installUpdate":
+            {
+                if (_latestUpdate is null || !_latestUpdate.HasUpdate)
+                {
+                    SendReply(reqId, new { ok = false, error = "No pending update available." });
+                    break;
+                }
+
+                try
+                {
+                    var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
+                    SendReply("updateProgress", new { percent = 1, stage = "downloading" });
+                    string verifiedPath = await UpdateService.DownloadAndVerifyUpdateAsync(
+                        _latestUpdate,
+                        defPx,
+                        pct => SendReply("updateProgress", new { percent = pct, stage = pct >= 99 ? "verifying" : "downloading" }));
+
+                    SendReply("updateProgress", new { percent = 100, stage = "launching" });
+                    UpdateService.LaunchVerifiedUpdate(verifiedPath, _latestUpdate.IsInstalledEdition);
+                    SendReply(reqId, new { ok = true });
+                    await Task.Delay(250);
+                    ExitApplication();
+                }
+                catch (Exception ex)
+                {
+                    _engine.AddLog($"[Update Error] {ex.Message}");
+                    SendReply(reqId, new { ok = false, error = ex.Message });
+                }
+                break;
+            }
+
+            case "openExternalUrl":
+            {
+                string url = msg.TryGetProperty("url", out var up) ? (up.GetString() ?? "") : "";
+                if (url.StartsWith("https://github.com/Zia6/subflow", StringComparison.OrdinalIgnoreCase) ||
+                    url.StartsWith("https://zia6.github.io/subflow", StringComparison.OrdinalIgnoreCase))
+                {
+                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                }
+                SendReply(reqId, new { ok = true });
+                break;
+            }
+
             case "dragWindow":
                 ReleaseCapture();
                 SendMessage(Handle, 0xA1, 0x2, 0);
@@ -624,6 +734,8 @@ public sealed class MainForm : Form
     /// </summary>
     private object BuildFullState() => new
     {
+        appVersion = UpdateService.GetCurrentVersionString(),
+        latestUpdate = _latestUpdate,
         isRunning = _engine.IsRunning,
         isAdmin = WinDivertEngine.IsAdministrator(),
         storageWarning = _storageWarning,
@@ -636,6 +748,7 @@ public sealed class MainForm : Form
             _settings.SniffTlsSni,
             _settings.UseDnsFallbackForTarget,
             _settings.AutoStartEngine,
+            _settings.AutoCheckUpdates,
             _settings.DefaultProxyId,
             _settings.ActiveProfileId,
             proxies = _settings.Proxies.Select(p => new
@@ -689,6 +802,8 @@ public sealed class MainForm : Form
 
     private object BuildDemoFullState() => new
     {
+        appVersion = UpdateService.GetCurrentVersionString(),
+        latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,
         isAdmin = true,
         storageWarning = (string?)null,
@@ -701,6 +816,7 @@ public sealed class MainForm : Form
             _settings.SniffTlsSni,
             _settings.UseDnsFallbackForTarget,
             _settings.AutoStartEngine,
+            _settings.AutoCheckUpdates,
             _settings.DefaultProxyId,
             _settings.ActiveProfileId,
             proxies = _settings.Proxies.Select(p => new

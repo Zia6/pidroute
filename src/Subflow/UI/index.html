@@ -1089,7 +1089,10 @@
     </div>
 
     <div class="sidebar-footer">
-      <span class="mono" style="font-size:10.5px;">WinDivert 2.2 · Zero-TUN</span>
+      <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+        <span id="sidebarVersionText" class="mono" style="font-size:10.5px;">v0.3.3</span>
+        <button id="sidebarUpdateBtn" class="ghost-chip" onclick="onUpdateChipClick()" style="padding:2px 7px;font-size:10.5px;">检查更新</button>
+      </div>
       <button id="langToggleBtn" class="ghost-chip" onclick="toggleLanguage()">EN</button>
     </div>
   </aside>
@@ -1105,6 +1108,9 @@
       </div>
 
       <div class="topbar-right">
+        <button id="topbarUpdatePill" class="pill-tag emerald" style="display:none;cursor:pointer;border:1px solid rgba(16,185,129,0.35);padding:3px 10px;" onclick="openUpdateModal()">
+          <span id="topbarUpdateText">↑ 发现新版本</span>
+        </button>
         <button id="uacPill" class="uac-pill" style="display:none;" onclick="elevateAndStart()">
           <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span id="uacPillText">以管理员权限激活驱动</span>
@@ -1252,6 +1258,17 @@
               <div id="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">打开应用后自动加载驱动规则并守护后台托盘</div>
             </div>
             <div id="autoStartSwitch" class="switch" onclick="toggleGlobalSetting('autoStartEngine')"></div>
+          </div>
+
+          <div class="list-row" style="padding:15px 18px;">
+            <div>
+              <div id="lblAutoUpdateTitle" style="font-size:13px;font-weight:600;">启动时自动检查 GitHub 新版本推送</div>
+              <div id="lblAutoUpdateDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">开启后每次启动自动检测新版本并支持 SHA-256 校验一键静默升级（默认关闭）</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;">
+              <button id="btnManualCheckUpdate" class="btn btn-sm" onclick="triggerManualUpdateCheck()">立即检查</button>
+              <div id="autoUpdateSwitch" class="switch" onclick="toggleGlobalSetting('autoCheckUpdates')"></div>
+            </div>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
@@ -1441,6 +1458,42 @@
     </div>
   </div>
 
+  <!-- MODAL: SOFTWARE UPDATE -->
+  <div id="updateModal" class="modal-overlay" onclick="if(event.target===this && !isInstallingUpdate)closeModal('updateModal')">
+    <div class="modal-dialog" style="width:500px;">
+      <div class="modal-head">
+        <span id="updModalTitle">发现新版本</span>
+        <button class="quiet-icon-btn" onclick="if(!isInstallingUpdate)closeModal('updateModal')">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-content">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div>
+            <div id="updVersionHeadline" style="font-size:15px;font-weight:700;color:var(--text-primary);">Subflow v0.3.3</div>
+            <div id="updAssetMeta" class="mono" style="font-size:11px;color:var(--text-muted);margin-top:3px;"></div>
+          </div>
+          <span class="pill-tag emerald mono">SHA-256 Verified</span>
+        </div>
+        <div id="updShaBox" class="mono" style="font-size:10.5px;color:var(--text-faint);word-break:break-all;"></div>
+        <div id="updNotesBox" class="inset-surface" style="padding:11px 13px;max-height:170px;overflow-y:auto;font-size:12px;color:var(--text-secondary);white-space:pre-wrap;line-height:1.55;"></div>
+        <div id="updProgressWrap" style="display:none;flex-direction:column;gap:6px;">
+          <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-secondary);">
+            <span id="updProgressStage">正在通过安全通道下载安装包...</span>
+            <span id="updProgressPct" class="mono">0%</span>
+          </div>
+          <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
+            <div id="updProgressBar" style="height:100%;width:0%;background:var(--accent-emerald);transition:width 0.15s ease;"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" onclick="openUpdateReleasePage()">查看 GitHub 发布页</button>
+        <button id="btnInstallUpdateNow" class="btn btn-primary" onclick="startOneClickUpdate()">一键下载并安装更新</button>
+      </div>
+    </div>
+  </div>
+
 <script>
   const I18N = {
     zh: {
@@ -1494,6 +1547,8 @@
   let liveFilter = 'ALL';
   const testingProxyIds = new Set();
   let isTestingAll = false;
+  let isCheckingUpdate = false;
+  let isInstallingUpdate = false;
   const pendingRpc = new Map();
 
   function t(key) {
@@ -1513,6 +1568,7 @@
     const msg = ev.data;
     if (!msg) return;
     if (msg.reqId === 'push' && msg.data) { applyFullState(msg.data); return; }
+    if (msg.reqId === 'updateProgress' && msg.data) { applyUpdateProgress(msg.data); return; }
     const resolver = pendingRpc.get(msg.reqId);
     if (resolver) { pendingRpc.delete(msg.reqId); resolver(msg.data); }
   });
@@ -1934,7 +1990,120 @@
   function syncSettingsTab() {
     document.getElementById('sniSwitch').classList.toggle('on', !!appState.settings.sniffTlsSni);
     document.getElementById('autoStartSwitch').classList.toggle('on', !!appState.settings.autoStartEngine);
+    document.getElementById('autoUpdateSwitch').classList.toggle('on', !!appState.settings.autoCheckUpdates);
     document.getElementById('relayPortInput').value = appState.settings.localRelayPort || 34010;
+    renderUpdateIndicators();
+  }
+
+  function renderUpdateIndicators() {
+    const verEl = document.getElementById('sidebarVersionText');
+    const sideBtn = document.getElementById('sidebarUpdateBtn');
+    const topPill = document.getElementById('topbarUpdatePill');
+    const topText = document.getElementById('topbarUpdateText');
+    const isEn = appState.settings && appState.settings.language === 'en';
+
+    if (verEl && appState.appVersion) verEl.textContent = 'v' + appState.appVersion;
+    const upd = appState.latestUpdate;
+    if (upd && upd.ok && upd.hasUpdate) {
+      sideBtn.textContent = isEn ? `↑ v${upd.latestVersion}` : `↑ 新版 v${upd.latestVersion}`;
+      sideBtn.style.color = 'var(--accent-emerald)';
+      sideBtn.style.borderColor = 'rgba(16,185,129,0.4)';
+      topPill.style.display = 'inline-flex';
+      topText.textContent = isEn ? `↑ Update v${upd.latestVersion}` : `↑ 发现新版本 v${upd.latestVersion}`;
+    } else {
+      sideBtn.textContent = isCheckingUpdate ? (isEn ? 'Checking...' : '检查中...') : (isEn ? 'Check Update' : '检查更新');
+      sideBtn.style.color = '';
+      sideBtn.style.borderColor = '';
+      topPill.style.display = 'none';
+    }
+  }
+
+  function onUpdateChipClick() {
+    const upd = appState.latestUpdate;
+    if (upd && upd.ok && upd.hasUpdate) {
+      openUpdateModal();
+    } else {
+      triggerManualUpdateCheck();
+    }
+  }
+
+  async function triggerManualUpdateCheck() {
+    if (isCheckingUpdate) return;
+    isCheckingUpdate = true;
+    const prefBtn = document.getElementById('btnManualCheckUpdate');
+    if (prefBtn) prefBtn.disabled = true;
+    renderUpdateIndicators();
+
+    try {
+      const res = await rpc('checkUpdate');
+      isCheckingUpdate = false;
+      if (prefBtn) prefBtn.disabled = false;
+      if (res && res.state) applyFullState(res.state);
+      else renderUpdateIndicators();
+
+      const upd = res && res.update;
+      const isEn = appState.settings && appState.settings.language === 'en';
+      if (!upd || !upd.ok) {
+        alert((isEn ? 'Update check failed: ' : '检查更新失败：') + ((upd && upd.errorMessage) || 'Network error'));
+      } else if (upd.hasUpdate) {
+        openUpdateModal();
+      } else {
+        alert(isEn ? `You are on the latest version (v${upd.currentVersion}).` : `当前已是最新版本 (v${upd.currentVersion})。`);
+      }
+    } catch (e) {
+      isCheckingUpdate = false;
+      if (prefBtn) prefBtn.disabled = false;
+      renderUpdateIndicators();
+    }
+  }
+
+  function openUpdateModal() {
+    const upd = appState.latestUpdate;
+    if (!upd || !upd.hasUpdate) return;
+    const isEn = appState.settings && appState.settings.language === 'en';
+    document.getElementById('updModalTitle').textContent = isEn ? 'Software Update Available' : '发现新版本推送';
+    document.getElementById('updVersionHeadline').textContent = `Subflow v${upd.currentVersion}  →  v${upd.latestVersion}`;
+    const mb = upd.assetSizeBytes > 0 ? (upd.assetSizeBytes / 1048576).toFixed(1) + ' MB' : '';
+    document.getElementById('updAssetMeta').textContent = [upd.assetName || 'Release Package', mb].filter(Boolean).join(' · ');
+    document.getElementById('updShaBox').textContent = upd.expectedSha256 ? `SHA-256: ${upd.expectedSha256}` : '';
+    document.getElementById('updNotesBox').textContent = (upd.releaseNotes || '').trim() || (isEn ? 'Bug fixes and reliability improvements.' : '稳定性与体验优化。');
+    document.getElementById('updProgressWrap').style.display = 'none';
+    document.getElementById('btnInstallUpdateNow').disabled = !upd.assetDownloadUrl || !upd.expectedSha256;
+    document.getElementById('updateModal').classList.add('open');
+  }
+
+  function applyUpdateProgress(p) {
+    const wrap = document.getElementById('updProgressWrap');
+    const bar = document.getElementById('updProgressBar');
+    const pct = document.getElementById('updProgressPct');
+    const stage = document.getElementById('updProgressStage');
+    const isEn = appState.settings && appState.settings.language === 'en';
+    wrap.style.display = 'flex';
+    bar.style.width = `${p.percent || 0}%`;
+    pct.textContent = `${p.percent || 0}%`;
+    if (p.stage === 'verifying') stage.textContent = isEn ? 'Verifying SHA-256 integrity...' : '正在校验安装包 SHA-256 完整性...';
+    else if (p.stage === 'launching') stage.textContent = isEn ? 'Applying update & restarting...' : '校验通过，正在静默升级并重启...';
+    else stage.textContent = isEn ? 'Downloading update package...' : '正在下载新版本安装包...';
+  }
+
+  async function startOneClickUpdate() {
+    if (isInstallingUpdate) return;
+    isInstallingUpdate = true;
+    const btn = document.getElementById('btnInstallUpdateNow');
+    btn.disabled = true;
+    applyUpdateProgress({ percent: 1, stage: 'downloading' });
+    const res = await rpc('installUpdate');
+    if (!res || !res.ok) {
+      isInstallingUpdate = false;
+      btn.disabled = false;
+      document.getElementById('updProgressWrap').style.display = 'none';
+      alert('自动升级失败，可点击左侧按钮前往 GitHub 手动下载：\n' + ((res && res.error) || 'Unknown error'));
+    }
+  }
+
+  function openUpdateReleasePage() {
+    const url = (appState.latestUpdate && appState.latestUpdate.releaseUrl) || 'https://github.com/Zia6/subflow/releases/latest';
+    rpc('openExternalUrl', { url });
   }
 
   function toggleGlobalSetting(key) {

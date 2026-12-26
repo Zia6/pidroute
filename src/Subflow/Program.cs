@@ -88,7 +88,8 @@ internal static class Program
         ApplicationConfiguration.Initialize();
         bool forceAutoStart = args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
         bool startMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
-        Application.Run(new MainForm(forceAutoStart, startMinimized));
+        bool enableUpdateCheck = args.Contains("--enable-update-check", StringComparer.OrdinalIgnoreCase);
+        Application.Run(new MainForm(forceAutoStart, startMinimized, enableUpdateCheck: enableUpdateCheck));
         return 0;
     }
 }

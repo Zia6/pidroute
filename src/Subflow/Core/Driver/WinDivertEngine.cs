@@ -995,10 +995,34 @@ public sealed class WinDivertEngine : IDisposable
         proc?.WaitForExit(3000);
     }
 
+    private static void TryStopWinDivertService()
+    {
+        try
+        {
+            using var proc = Process.Start(new ProcessStartInfo
+            {
+                FileName = "sc.exe",
+                Arguments = "stop WinDivert",
+                CreateNoWindow = true,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            });
+            proc?.WaitForExit(1500);
+        }
+        catch
+        {
+            // Safe best-effort: Windows SCM only unloads WinDivert64.sys if no other process holds an open handle
+        }
+    }
+
     public void Dispose()
     {
         Stop();
         if (IsAdministrator())
+        {
             RemoveFirewallInboundRule();
+            TryStopWinDivertService();
+        }
     }
 }

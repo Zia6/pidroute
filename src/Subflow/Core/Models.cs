@@ -204,6 +204,11 @@ public sealed class AppSettings
 
     public bool AutoStartEngine { get; set; } = true;
 
+    /// <summary>
+    /// Opt-in startup update check (defaults to false to honor zero-unrequested-network privacy policy).
+    /// </summary>
+    public bool AutoCheckUpdates { get; set; } = false;
+
     public List<ProxyServerConfig> Proxies { get; set; } = [];
     public string? DefaultProxyId { get; set; }
     public string ActiveProfileId { get; set; } = "prof-default";
@@ -220,6 +225,7 @@ public sealed class AppSettings
         SniffTlsSni = SniffTlsSni,
         UseDnsFallbackForTarget = UseDnsFallbackForTarget,
         AutoStartEngine = AutoStartEngine,
+        AutoCheckUpdates = AutoCheckUpdates,
         DefaultProxyId = DefaultProxyId,
         ActiveProfileId = ActiveProfileId,
         Proxies = Proxies.Select(p => p.DeepClone()).ToList(),

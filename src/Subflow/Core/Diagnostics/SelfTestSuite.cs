@@ -6,6 +6,7 @@ using Subflow.Core.Routing;
 using Subflow.Core.Security;
 using Subflow.Core.Storage;
 using Subflow.Core.Transport;
+using Subflow.Core.Updates;
 
 namespace Subflow.Core.Diagnostics;
 
@@ -73,6 +74,9 @@ public static class SelfTestSuite
         // 10. Issue #10: Latency prober fragmented HTTP 204 acceptance vs HTTP 502 rejection + TLS SNI
         await TestProbeStatusFramingAndTlsSniAsync(Check).ConfigureAwait(false);
 
+        // 11. UpdateService SemVer comparison & SHA-256 package integrity verification
+        TestUpdateServiceSemVerAndSha256(Check);
+
         // Live local port scanner (+ real proxy probe outside headless CI)
         var detected = await ProxyLatencyProber.DetectLocalProxiesAsync().ConfigureAwait(false);
         Check(detected is not null, $"Local proxy port scanner completed ({detected?.Count ?? 0} active port(s))");
@@ -100,6 +104,34 @@ public static class SelfTestSuite
         sizeof(WinDivertNative.WINDIVERT_TCPHDR),
         sizeof(WinDivertNative.WINDIVERT_UDPHDR)
     );
+
+    private static void TestUpdateServiceSemVerAndSha256(Action<bool, string> check)
+    {
+        bool semVerOk = UpdateService.IsNewerVersion("0.3.2", "v0.3.3") &&
+                        UpdateService.IsNewerVersion("0.3.3", "v0.4.0-rc1") &&
+                        !UpdateService.IsNewerVersion("0.3.3", "v0.3.3") &&
+                        !UpdateService.IsNewerVersion("0.3.10", "v0.3.2");
+        check(semVerOk, "UpdateService compares semantic versions accurately across tags and multi-digit patches");
+
+        string tmpPkg = Path.Combine(Path.GetTempPath(), "Subflow_UpdVerify_" + Guid.NewGuid().ToString("N")[..8] + ".bin");
+        try
+        {
+            byte[] payload = Encoding.UTF8.GetBytes("subflow-verified-update-payload");
+            File.WriteAllBytes(tmpPkg, payload);
+            string expectedHex = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)).ToLowerInvariant();
+
+            bool validAccepted = UpdateService.VerifyFileSha256(tmpPkg, "sha256:" + expectedHex);
+            File.WriteAllBytes(tmpPkg, Encoding.UTF8.GetBytes("tampered-payload"));
+            bool tamperRejected = !UpdateService.VerifyFileSha256(tmpPkg, "sha256:" + expectedHex);
+
+            check(validAccepted && tamperRejected,
+                "UpdateService verifies SHA-256 package digests and rejects tampered update payloads");
+        }
+        finally
+        {
+            try { if (File.Exists(tmpPkg)) File.Delete(tmpPkg); } catch { }
+        }
+    }
 
     private static void TestRuleMatchBoundaries(Action<bool, string> check)
     {

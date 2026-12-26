@@ -135,8 +135,8 @@ flowchart TD
 ### 方式一：标准 Windows 安装程序（推荐）
 
 1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载：
-   - **标准安装版（`Subflow-Setup-v0.3.2-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
-   - **纯净便携版（`Subflow-Portable-v0.3.2-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
+   - **标准安装版（`Subflow-Setup-v0.3.3-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载；升级时自动校验跳过已加载的同哈希 `WinDivert64.sys` 驱动并支持应用内 SHA-256 校验一键静默更新。
+   - **纯净便携版（`Subflow-Portable-v0.3.3-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
 2. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
 3. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关即可透明接管。
 
@@ -150,7 +150,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 固定 SHA-256 摘要、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 22 项 `--selftest` 自动化回归套件，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.3.2-x64.exe` 安装包与 `Subflow-Portable-v0.3.2-x64.zip` 便携包。
+构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 固定 SHA-256 摘要、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 24 项 `--selftest` 自动化回归套件，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.3.3-x64.exe` 安装包与 `Subflow-Portable-v0.3.3-x64.zip` 便携包。
 
 ---
 
@@ -164,7 +164,7 @@ subflow/
 ├── scripts/                  # SHA-256 驱动摘要校验、单文件编译、自动化回归自检与安装包构建脚本
 ├── src/Subflow/
 │   ├── Core/
-│   │   ├── Diagnostics/      # 22 项回环传输、存储容错与规则边界自动化回归套件 (--selftest)
+│   │   ├── Diagnostics/      # 24 项回环传输、存储容错与在线更新校验自动化回归套件 (--selftest)
 │   │   ├── Driver/           # WinDivert 双栈包拦截引擎、IPv4/IPv6 独立归属表与双向 FIN 流回收
 │   │   ├── Routing/          # IRuleMatcher (精准路径 / 目录 / 进程名) 与代理引用一致性服务
 │   │   ├── Security/         # ICredentialProtector 与 Windows CurrentUser DPAPI 凭据加密
