@@ -30,8 +30,9 @@ internal static class Program
         int demoIdx = Array.FindIndex(args, a => string.Equals(a, "--demo-screenshot", StringComparison.OrdinalIgnoreCase));
         if (demoIdx >= 0 && demoIdx + 1 < args.Length)
         {
+            bool zhDemo = args.Contains("--zh", StringComparer.OrdinalIgnoreCase);
             ApplicationConfiguration.Initialize();
-            Application.Run(new MainForm(forceAutoStart: false, startMinimized: false, screenshotDir: args[demoIdx + 1], demoMode: true));
+            Application.Run(new MainForm(forceAutoStart: false, startMinimized: false, screenshotDir: args[demoIdx + 1], demoMode: true, demoLang: zhDemo ? "zh" : "en"));
             return 0;
         }
 

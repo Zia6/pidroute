@@ -20,6 +20,7 @@ public sealed class MainForm : Form
     private readonly bool _startMinimized;
     private readonly string? _screenshotDir;
     private readonly bool _demoMode;
+    private readonly string _demoLang;
     private bool _allowExit;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -36,13 +37,14 @@ public sealed class MainForm : Form
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
 
-    public MainForm(bool forceAutoStart, bool startMinimized, string? screenshotDir = null, bool demoMode = false)
+    public MainForm(bool forceAutoStart, bool startMinimized, string? screenshotDir = null, bool demoMode = false, string demoLang = "en")
     {
         _forceAutoStart = forceAutoStart;
         _startMinimized = startMinimized;
         _screenshotDir = screenshotDir;
         _demoMode = demoMode;
-        _settings = demoMode ? BuildDemoSettings() : AppSettings.Load();
+        _demoLang = demoLang;
+        _settings = demoMode ? BuildDemoSettings(demoLang) : AppSettings.Load();
         _engine = new WinDivertEngine(_settings);
         if (!demoMode) HydrateAllProfileRuleIcons();
 
@@ -177,11 +179,12 @@ public sealed class MainForm : Form
                 {
                     Directory.CreateDirectory(_screenshotDir);
                     await Task.Delay(550);
-                    foreach (var (tab, fname) in new[] { ("rules", "rules.png"), ("proxies", "proxies.png"), ("live", "activity.png") })
+                    string suffix = _demoMode && _demoLang == "zh" ? "_cn" : "";
+                    foreach (var (tab, baseName) in new[] { ("rules", "rules"), ("proxies", "proxies"), ("live", "activity") })
                     {
                         await _webView.CoreWebView2.ExecuteScriptAsync($"switchTab('{tab}')");
                         await Task.Delay(220);
-                        await using var fs = File.Create(Path.Combine(_screenshotDir, fname));
+                        await using var fs = File.Create(Path.Combine(_screenshotDir, $"{baseName}{suffix}.png"));
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
                 }
@@ -422,9 +425,9 @@ public sealed class MainForm : Form
         logs = _engine.GetRecentLogs()
     };
 
-    private static AppSettings BuildDemoSettings() => new()
+    private static AppSettings BuildDemoSettings(string lang = "en") => new()
     {
-        Language = "en",
+        Language = lang,
         LocalRelayPort = 34010,
         SniffTlsSni = true,
         AutoStartEngine = true,
