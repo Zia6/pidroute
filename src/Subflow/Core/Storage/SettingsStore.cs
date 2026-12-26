@@ -87,7 +87,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                     var (recovered, bakHadPlaintext) = ParseAndHydrate(bakRaw);
                     string result = RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
 
-                    string warn = "主配置文件 settings.json 缺失，已自动从有效备份 settings.json.bak 恢复并重建主配置。";
+                    string warn = "主配置文件 settings.json 缺失。" + result;
                     return new SettingsLoadResult(recovered, WasCorruptOrRecovered: true, WarningMessage: warn);
                 }
                 catch
