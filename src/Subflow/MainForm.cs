@@ -246,6 +246,13 @@ public sealed class MainForm : Form
                         await using var fs = File.Create(Path.Combine(_screenshotDir, $"{baseName}{suffix}.png"));
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
+
+                    await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openUpdateModal();");
+                    await Task.Delay(260);
+                    await using (var updFs = File.Create(Path.Combine(_screenshotDir, $"update_modal{suffix}.png")))
+                    {
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, updFs);
+                    }
                 }
                 finally
                 {

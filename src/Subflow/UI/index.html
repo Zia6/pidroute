@@ -1001,6 +1001,174 @@
     overflow-y: auto;
     line-height: 1.6;
   }
+
+  /* ================= REFINED UPDATE CARD & NATIVE TOASTS ================= */
+  .update-card-dialog {
+    width: 448px;
+    background: radial-gradient(120% 90% at 50% 0%, rgba(255, 255, 255, 0.045) 0%, rgba(20, 20, 24, 0.98) 55%), #141418;
+    border: 1px solid rgba(255, 255, 255, 0.13);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 28px 72px rgba(0, 0, 0, 0.82);
+    border-radius: 16px;
+    overflow: hidden;
+    animation: modalPop 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  @keyframes modalPop {
+    from { opacity: 0; transform: scale(0.965) translateY(4px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  .upd-hero {
+    padding: 20px 20px 16px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .upd-hero-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .upd-emblem-wrap {
+    position: relative;
+    width: 46px;
+    height: 46px;
+    flex-shrink: 0;
+  }
+  .upd-emblem {
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #272730 0%, #141419 100%);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 6px 16px rgba(0, 0, 0, 0.5);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-primary);
+  }
+  .upd-emblem svg { width: 22px; height: 22px; stroke-width: 2; }
+  .upd-badge-dot {
+    position: absolute;
+    right: -3px;
+    bottom: -3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #18181d;
+    border: 2px solid #141418;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .upd-badge-dot svg { width: 10px; height: 10px; stroke-width: 2.6; }
+  .upd-badge-dot.ok { background: var(--accent-emerald); color: #06281e; }
+  .upd-badge-dot.warn { background: var(--accent-amber); color: #291802; }
+  .upd-badge-dot.loading { background: #27272f; color: var(--text-primary); }
+
+  @keyframes spin360 { to { transform: rotate(360deg); } }
+  .spin-ring { animation: spin360 0.85s linear infinite; }
+
+  .upd-meta-kv {
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 4px 13px;
+  }
+  .upd-kv-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    font-size: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+  }
+  .upd-kv-row:last-child { border-bottom: none; }
+  .upd-kv-key { color: var(--text-muted); }
+  .upd-kv-val { color: var(--text-secondary); font-weight: 500; }
+
+  .upd-notes-list {
+    background: #0c0c0f;
+    border: 1px solid var(--border-hairline);
+    border-radius: 10px;
+    padding: 11px 14px;
+    max-height: 168px;
+    overflow-y: auto;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.6;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .upd-note-h {
+    font-size: 11.5px;
+    font-weight: 650;
+    color: var(--text-primary);
+    margin-top: 4px;
+  }
+  .upd-note-h:first-child { margin-top: 0; }
+  .upd-note-li {
+    padding-left: 12px;
+    position: relative;
+    color: var(--text-secondary);
+  }
+  .upd-note-li::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 8px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--text-muted);
+  }
+
+  .toast-stack {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 400;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .obsidian-toast {
+    pointer-events: auto;
+    min-width: 260px;
+    max-width: 380px;
+    padding: 10px 14px;
+    border-radius: 11px;
+    background: rgba(24, 24, 30, 0.92);
+    backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 14px 36px rgba(0, 0, 0, 0.65);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 12.5px;
+    color: var(--text-primary);
+    line-height: 1.45;
+    animation: toastIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateY(10px) scale(0.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  .toast-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    margin-top: 5px;
+    flex-shrink: 0;
+    background: var(--text-secondary);
+  }
+  .toast-dot.success { background: var(--accent-emerald); box-shadow: 0 0 8px rgba(16, 185, 129, 0.6); }
+  .toast-dot.error { background: var(--accent-rose); box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
+  .toast-dot.warning { background: var(--accent-amber); }
 </style>
 </head>
 <body>
@@ -1458,41 +1626,104 @@
     </div>
   </div>
 
-  <!-- MODAL: SOFTWARE UPDATE -->
+  <!-- MODAL: SOFTWARE UPDATE & VERSION INFO -->
   <div id="updateModal" class="modal-overlay" onclick="if(event.target===this && !isInstallingUpdate)closeModal('updateModal')">
-    <div class="modal-dialog" style="width:500px;">
-      <div class="modal-head">
-        <span id="updModalTitle">发现新版本</span>
+    <div class="update-card-dialog">
+      <div class="upd-hero">
+        <div class="upd-hero-left">
+          <div class="upd-emblem-wrap">
+            <div class="upd-emblem">
+              <svg viewBox="0 0 24 24"><path d="M17 6.5H9.5a3 3 0 0 0 0 5.5h5a3 3 0 0 1 0 5.5H7"/><circle cx="17" cy="6.5" r="1.4" fill="currentColor"/><circle cx="7" cy="17.5" r="1.4" fill="currentColor"/></svg>
+            </div>
+            <div id="updBadgeDot" class="upd-badge-dot ok">
+              <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+            </div>
+          </div>
+          <div style="min-width:0;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="updTitleText" style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text-primary);">Subflow</span>
+              <span id="updVersionPill" class="pill-tag mono">v0.3.4</span>
+            </div>
+            <div id="updSubtitleText" style="font-size:12px;color:var(--text-muted);margin-top:4px;line-height:1.4;">当前已是最新版本</div>
+          </div>
+        </div>
         <button class="quiet-icon-btn" onclick="if(!isInstallingUpdate)closeModal('updateModal')">
           <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
         </button>
       </div>
-      <div class="modal-content">
-        <div style="display:flex;align-items:center;justify-content:space-between;">
-          <div>
-            <div id="updVersionHeadline" style="font-size:15px;font-weight:700;color:var(--text-primary);">Subflow v0.3.3</div>
-            <div id="updAssetMeta" class="mono" style="font-size:11px;color:var(--text-muted);margin-top:3px;"></div>
+
+      <div class="modal-content" style="padding-top:2px;gap:12px;">
+        <!-- Up-to-date metadata card -->
+        <div id="updUpToDateBody" class="upd-meta-kv">
+          <div class="upd-kv-row">
+            <span id="updKvVerKey" class="upd-kv-key">当前版本</span>
+            <span id="updKvVerVal" class="upd-kv-val mono">v0.3.4 (x64)</span>
           </div>
-          <span class="pill-tag emerald mono">SHA-256 Verified</span>
+          <div class="upd-kv-row">
+            <span id="updKvDrvKey" class="upd-kv-key">内核驱动引擎</span>
+            <span class="upd-kv-val mono">WinDivert 2.2.2 · WHQL Signed</span>
+          </div>
+          <div class="upd-kv-row">
+            <span id="updKvSecKey" class="upd-kv-key">安全与更新校验</span>
+            <span class="upd-kv-val mono" style="color:var(--accent-emerald);">DPAPI · SHA-256 Verified</span>
+          </div>
         </div>
-        <div id="updShaBox" class="mono" style="font-size:10.5px;color:var(--text-faint);word-break:break-all;"></div>
-        <div id="updNotesBox" class="inset-surface" style="padding:11px 13px;max-height:170px;overflow-y:auto;font-size:12px;color:var(--text-secondary);white-space:pre-wrap;line-height:1.55;"></div>
-        <div id="updProgressWrap" style="display:none;flex-direction:column;gap:6px;">
+
+        <!-- New update release notes & hash -->
+        <div id="updNewReleaseBody" style="display:none;flex-direction:column;gap:10px;">
+          <div id="updNotesBox" class="upd-notes-list"></div>
+          <div id="updShaBox" class="mono" style="font-size:10.5px;color:var(--text-faint);background:rgba(255,255,255,0.02);padding:6px 10px;border-radius:7px;border:1px solid var(--border-hairline);word-break:break-all;"></div>
+        </div>
+
+        <!-- Error diagnostic state -->
+        <div id="updErrorBody" style="display:none;padding:11px 13px;border-radius:10px;background:rgba(239,68,68,0.07);border:1px solid rgba(239,68,68,0.2);font-size:12px;color:#fca5a5;line-height:1.55;"></div>
+
+        <!-- Live download & SHA-256 progress -->
+        <div id="updProgressWrap" style="display:none;flex-direction:column;gap:6px;padding-top:2px;">
           <div style="display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-secondary);">
-            <span id="updProgressStage">正在通过安全通道下载安装包...</span>
+            <span id="updProgressStage">正在下载新版本安装包...</span>
             <span id="updProgressPct" class="mono">0%</span>
           </div>
-          <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
+          <div style="height:5px;border-radius:999px;background:rgba(255,255,255,0.07);overflow:hidden;">
             <div id="updProgressBar" style="height:100%;width:0%;background:var(--accent-emerald);transition:width 0.15s ease;"></div>
           </div>
         </div>
       </div>
-      <div class="modal-foot">
-        <button class="btn" onclick="openUpdateReleasePage()">查看 GitHub 发布页</button>
-        <button id="btnInstallUpdateNow" class="btn btn-primary" onclick="startOneClickUpdate()">一键下载并安装更新</button>
+
+      <div class="modal-foot" style="justify-content:space-between;background:rgba(0,0,0,0.18);">
+        <button id="updBtnGithub" class="btn" onclick="openUpdateReleasePage()" style="color:var(--text-secondary);">查看更新日志 ↗</button>
+        <div style="display:flex;gap:8px;">
+          <button id="updBtnSecondary" class="btn" style="display:none;" onclick="closeModal('updateModal')">稍后</button>
+          <button id="updBtnPrimary" class="btn btn-primary" onclick="onUpdateModalPrimaryClick()">完成</button>
+        </div>
       </div>
     </div>
   </div>
+
+  <!-- MODAL: GENERIC NATIVE PROMPT / CONFIRM (Replaces ugly browser prompt/confirm) -->
+  <div id="dialogModal" class="modal-overlay" onclick="if(event.target===this)resolveCustomDialog(null)">
+    <div class="modal-dialog" style="width:400px;">
+      <div class="modal-head">
+        <span id="dlgTitle">提示</span>
+        <button class="quiet-icon-btn" onclick="resolveCustomDialog(null)">
+          <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-content" style="gap:10px;">
+        <div id="dlgMessage" style="font-size:12.5px;color:var(--text-secondary);line-height:1.55;"></div>
+        <div id="dlgInputWrap" class="field" style="display:none;">
+          <input id="dlgInput" type="text" onkeydown="if(event.key==='Enter')submitCustomDialog()" />
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="dlgCancelBtn" class="btn" onclick="resolveCustomDialog(null)">取消</button>
+        <button id="dlgOkBtn" class="btn btn-primary" onclick="submitCustomDialog()">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING OBSIDIAN TOAST STACK -->
+  <div id="toastStack" class="toast-stack"></div>
 
 <script>
   const I18N = {
@@ -1648,11 +1879,69 @@
   function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
   let shownStorageWarning = null;
+  let customDialogResolver = null;
+  let customDialogMode = 'confirm';
+
+  function showToast(message, tone = 'info', durationMs = 3600) {
+    const stack = document.getElementById('toastStack');
+    if (!stack || !message) return;
+    const el = document.createElement('div');
+    el.className = 'obsidian-toast';
+    el.innerHTML = `<span class="toast-dot ${escapeHtml(tone)}"></span><div style="flex:1;">${escapeHtml(message)}</div>`;
+    stack.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(6px)';
+      setTimeout(() => el.remove(), 220);
+    }, durationMs);
+  }
+
+  function showPromptDialog(title, message, defaultValue = '') {
+    return new Promise((resolve) => {
+      customDialogMode = 'prompt';
+      customDialogResolver = resolve;
+      document.getElementById('dlgTitle').textContent = title;
+      document.getElementById('dlgMessage').textContent = message;
+      const wrap = document.getElementById('dlgInputWrap');
+      const inp = document.getElementById('dlgInput');
+      wrap.style.display = 'block';
+      inp.value = defaultValue;
+      document.getElementById('dialogModal').classList.add('open');
+      setTimeout(() => { inp.focus(); inp.select(); }, 40);
+    });
+  }
+
+  function showConfirmDialog(title, message) {
+    return new Promise((resolve) => {
+      customDialogMode = 'confirm';
+      customDialogResolver = resolve;
+      document.getElementById('dlgTitle').textContent = title;
+      document.getElementById('dlgMessage').textContent = message;
+      document.getElementById('dlgInputWrap').style.display = 'none';
+      document.getElementById('dialogModal').classList.add('open');
+    });
+  }
+
+  function submitCustomDialog() {
+    if (customDialogMode === 'prompt') {
+      resolveCustomDialog(document.getElementById('dlgInput').value);
+    } else {
+      resolveCustomDialog(true);
+    }
+  }
+
+  function resolveCustomDialog(val) {
+    document.getElementById('dialogModal').classList.remove('open');
+    const fn = customDialogResolver;
+    customDialogResolver = null;
+    if (fn) fn(val);
+  }
+
   function applyFullState(st) {
     appState = st;
     if (st.storageWarning && st.storageWarning !== shownStorageWarning) {
       shownStorageWarning = st.storageWarning;
-      setTimeout(() => alert(st.storageWarning), 100);
+      setTimeout(() => showToast(st.storageWarning, 'warning', 5500), 120);
     }
     applyTranslations();
     renderHeaderAndSidebar();
@@ -1665,7 +1954,7 @@
   async function persistSettings() {
     const res = await rpc('saveSettings', { settings: appState.settings });
     if (res && res.ok === false && res.error) {
-      alert('保存配置失败 / Failed to save settings:\n' + res.error);
+      showToast('保存配置失败: ' + res.error, 'error', 5000);
     }
     if (res && res.state) applyFullState(res.state);
   }
@@ -2018,6 +2307,121 @@
     }
   }
 
+  let updateModalAction = 'close';
+
+  function formatReleaseNotesHtml(markdown) {
+    const lines = String(markdown || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return `<div class="upd-note-li">常规稳定性优化与问题修复</div>`;
+    return lines.slice(0, 14).map(line => {
+      const cleaned = escapeHtml(line.replace(/\*\*(.*?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1'));
+      if (/^#{1,4}\s+/.test(line)) {
+        return `<div class="upd-note-h">${cleaned.replace(/^#{1,4}\s+/, '')}</div>`;
+      }
+      if (/^[-*•]\s+/.test(line) || /^\d+\.\s+/.test(line)) {
+        return `<div class="upd-note-li">${cleaned.replace(/^([-*•]|\d+\.)\s+/, '')}</div>`;
+      }
+      return `<div style="color:var(--text-muted);">${cleaned}</div>`;
+    }).join('');
+  }
+
+  function renderUpdateModalState(mode) {
+    const isEn = appState.settings && appState.settings.language === 'en';
+    const curVer = appState.appVersion || '0.3.4';
+    const upd = appState.latestUpdate;
+
+    const badge = document.getElementById('updBadgeDot');
+    const pill = document.getElementById('updVersionPill');
+    const sub = document.getElementById('updSubtitleText');
+    const bodyUp = document.getElementById('updUpToDateBody');
+    const bodyNew = document.getElementById('updNewReleaseBody');
+    const bodyErr = document.getElementById('updErrorBody');
+    const progWrap = document.getElementById('updProgressWrap');
+    const btnGh = document.getElementById('updBtnGithub');
+    const btnSec = document.getElementById('updBtnSecondary');
+    const btnPri = document.getElementById('updBtnPrimary');
+
+    document.getElementById('updKvVerKey').textContent = isEn ? 'Installed Version' : '当前已装版本';
+    document.getElementById('updKvDrvKey').textContent = isEn ? 'Packet Driver' : '内核驱动引擎';
+    document.getElementById('updKvSecKey').textContent = isEn ? 'Security & Integrity' : '安全与完整性校验';
+    document.getElementById('updKvVerVal').textContent = `v${curVer} (Windows x64)`;
+    btnGh.textContent = isEn ? 'Release Notes ↗' : '查看更新日志 ↗';
+    progWrap.style.display = 'none';
+
+    if (mode === 'checking') {
+      updateModalAction = 'none';
+      badge.className = 'upd-badge-dot loading';
+      badge.innerHTML = `<svg class="spin-ring" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-6.2-8.56"/></svg>`;
+      pill.className = 'pill-tag mono';
+      pill.textContent = `v${curVer}`;
+      sub.textContent = isEn ? 'Checking GitHub Releases...' : '正在检查 GitHub 最新正式版...';
+      bodyUp.style.display = 'block';
+      bodyNew.style.display = 'none';
+      bodyErr.style.display = 'none';
+      btnSec.style.display = 'none';
+      btnPri.disabled = true;
+      btnPri.textContent = isEn ? 'Checking...' : '检查中...';
+      return;
+    }
+
+    if (mode === 'error') {
+      updateModalAction = 'retry';
+      badge.className = 'upd-badge-dot warn';
+      badge.innerHTML = `<svg viewBox="0 0 24 24"><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`;
+      pill.className = 'pill-tag rose mono';
+      pill.textContent = isEn ? 'Offline' : '连接失败';
+      sub.textContent = isEn ? 'Could not reach GitHub Releases API' : '暂时无法连接到 GitHub 更新源';
+      bodyUp.style.display = 'block';
+      bodyNew.style.display = 'none';
+      bodyErr.style.display = 'block';
+      bodyErr.textContent = (upd && upd.errorMessage) || (isEn ? 'Network request timed out.' : '网络请求超时，请检查代理节点状态后重试。');
+      btnSec.style.display = 'inline-flex';
+      btnSec.textContent = isEn ? 'Close' : '关闭';
+      btnPri.disabled = false;
+      btnPri.textContent = isEn ? 'Retry' : '重新检查';
+      return;
+    }
+
+    if (mode === 'available' && upd && upd.hasUpdate) {
+      updateModalAction = 'install';
+      badge.className = 'upd-badge-dot ok';
+      badge.innerHTML = `<svg viewBox="0 0 24 24"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+      pill.className = 'pill-tag emerald mono';
+      pill.textContent = `v${upd.currentVersion} → v${upd.latestVersion}`;
+      const mb = upd.assetSizeBytes > 0 ? (upd.assetSizeBytes / 1048576).toFixed(1) + ' MB' : '';
+      sub.textContent = [isEn ? 'New release ready' : '发现可用更新', upd.assetName, mb].filter(Boolean).join(' · ');
+      bodyUp.style.display = 'none';
+      bodyNew.style.display = 'flex';
+      bodyErr.style.display = 'none';
+      document.getElementById('updNotesBox').innerHTML = formatReleaseNotesHtml(upd.releaseNotes);
+      document.getElementById('updShaBox').textContent = upd.expectedSha256 ? `SHA-256 · ${upd.expectedSha256}` : '';
+      btnSec.style.display = 'inline-flex';
+      btnSec.textContent = isEn ? 'Later' : '稍后';
+      btnPri.disabled = !upd.assetDownloadUrl || !upd.expectedSha256;
+      btnPri.textContent = isEn ? 'Download & Update' : '一键下载并升级';
+      return;
+    }
+
+    // Default: Up to date
+    updateModalAction = 'close';
+    badge.className = 'upd-badge-dot ok';
+    badge.innerHTML = `<svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>`;
+    pill.className = 'pill-tag emerald mono';
+    pill.textContent = isEn ? `v${curVer} · Latest` : `v${curVer} · 最新版`;
+    sub.textContent = isEn ? 'You are running the latest official release.' : '当前运行的已是最新正式版本';
+    bodyUp.style.display = 'block';
+    bodyNew.style.display = 'none';
+    bodyErr.style.display = 'none';
+    btnSec.style.display = 'none';
+    btnPri.disabled = false;
+    btnPri.textContent = isEn ? 'Done' : '完成';
+  }
+
+  function onUpdateModalPrimaryClick() {
+    if (updateModalAction === 'install') startOneClickUpdate();
+    else if (updateModalAction === 'retry') triggerManualUpdateCheck();
+    else closeModal('updateModal');
+  }
+
   function onUpdateChipClick() {
     const upd = appState.latestUpdate;
     if (upd && upd.ok && upd.hasUpdate) {
@@ -2033,6 +2437,8 @@
     const prefBtn = document.getElementById('btnManualCheckUpdate');
     if (prefBtn) prefBtn.disabled = true;
     renderUpdateIndicators();
+    renderUpdateModalState('checking');
+    document.getElementById('updateModal').classList.add('open');
 
     try {
       const res = await rpc('checkUpdate');
@@ -2042,33 +2448,24 @@
       else renderUpdateIndicators();
 
       const upd = res && res.update;
-      const isEn = appState.settings && appState.settings.language === 'en';
       if (!upd || !upd.ok) {
-        alert((isEn ? 'Update check failed: ' : '检查更新失败：') + ((upd && upd.errorMessage) || 'Network error'));
+        renderUpdateModalState('error');
       } else if (upd.hasUpdate) {
-        openUpdateModal();
+        renderUpdateModalState('available');
       } else {
-        alert(isEn ? `You are on the latest version (v${upd.currentVersion}).` : `当前已是最新版本 (v${upd.currentVersion})。`);
+        renderUpdateModalState('uptodate');
       }
     } catch (e) {
       isCheckingUpdate = false;
       if (prefBtn) prefBtn.disabled = false;
       renderUpdateIndicators();
+      renderUpdateModalState('error');
     }
   }
 
   function openUpdateModal() {
     const upd = appState.latestUpdate;
-    if (!upd || !upd.hasUpdate) return;
-    const isEn = appState.settings && appState.settings.language === 'en';
-    document.getElementById('updModalTitle').textContent = isEn ? 'Software Update Available' : '发现新版本推送';
-    document.getElementById('updVersionHeadline').textContent = `Subflow v${upd.currentVersion}  →  v${upd.latestVersion}`;
-    const mb = upd.assetSizeBytes > 0 ? (upd.assetSizeBytes / 1048576).toFixed(1) + ' MB' : '';
-    document.getElementById('updAssetMeta').textContent = [upd.assetName || 'Release Package', mb].filter(Boolean).join(' · ');
-    document.getElementById('updShaBox').textContent = upd.expectedSha256 ? `SHA-256: ${upd.expectedSha256}` : '';
-    document.getElementById('updNotesBox').textContent = (upd.releaseNotes || '').trim() || (isEn ? 'Bug fixes and reliability improvements.' : '稳定性与体验优化。');
-    document.getElementById('updProgressWrap').style.display = 'none';
-    document.getElementById('btnInstallUpdateNow').disabled = !upd.assetDownloadUrl || !upd.expectedSha256;
+    renderUpdateModalState(upd && upd.ok && upd.hasUpdate ? 'available' : 'uptodate');
     document.getElementById('updateModal').classList.add('open');
   }
 
@@ -2089,7 +2486,7 @@
   async function startOneClickUpdate() {
     if (isInstallingUpdate) return;
     isInstallingUpdate = true;
-    const btn = document.getElementById('btnInstallUpdateNow');
+    const btn = document.getElementById('updBtnPrimary');
     btn.disabled = true;
     applyUpdateProgress({ percent: 1, stage: 'downloading' });
     const res = await rpc('installUpdate');
@@ -2097,7 +2494,7 @@
       isInstallingUpdate = false;
       btn.disabled = false;
       document.getElementById('updProgressWrap').style.display = 'none';
-      alert('自动升级失败，可点击左侧按钮前往 GitHub 手动下载：\n' + ((res && res.error) || 'Unknown error'));
+      showToast('自动升级失败: ' + ((res && res.error) || '请点击左下角前往 GitHub 手动下载'), 'error', 5200);
     }
   }
 
@@ -2119,8 +2516,12 @@
     }
   }
 
-  function createNewProfile() {
-    const name = prompt('Profile Name / 新配置方案名称:', 'Work');
+  async function createNewProfile() {
+    const isEn = appState.settings && appState.settings.language === 'en';
+    const name = await showPromptDialog(
+      isEn ? 'New Routing Profile' : '新建分流方案',
+      isEn ? 'Enter a name for the new routing profile:' : '请输入新配置方案的名称：',
+      'Work');
     if (!name || !name.trim()) return;
     const id = 'prof-' + Date.now();
     appState.settings.profiles.push({ id, name: name.trim(), defaultProxyId: appState.settings.defaultProxyId, rules: [] });
@@ -2128,9 +2529,14 @@
     persistSettings();
   }
 
-  function deleteCurrentProfile() {
+  async function deleteCurrentProfile() {
     if (appState.settings.profiles.length <= 1) return;
-    if (!confirm('确定删除当前配置方案？')) return;
+    const cur = getActiveProfile();
+    const isEn = appState.settings && appState.settings.language === 'en';
+    const ok = await showConfirmDialog(
+      isEn ? 'Delete Profile' : '删除配置方案',
+      isEn ? `Delete profile "${cur.name}" and all its rules?` : `确定删除配置方案「${cur.name}」及其包含的规则吗？`);
+    if (!ok) return;
     appState.settings.profiles = appState.settings.profiles.filter(p => p.id !== appState.settings.activeProfileId);
     appState.settings.activeProfileId = appState.settings.profiles[0].id;
     persistSettings();
@@ -2139,7 +2545,7 @@
   async function onToggleEngine() {
     if (!appState.isRunning && !appState.isAdmin) { elevateAndStart(); return; }
     const res = await rpc('toggleEngine', { enable: !appState.isRunning });
-    if (!res.ok && res.error) alert(res.error);
+    if (!res.ok && res.error) showToast(res.error, 'error', 4800);
     if (res.state) applyFullState(res.state);
   }
   function elevateAndStart() { rpc('elevateAndStart'); }
@@ -2230,9 +2636,9 @@
     const exe = document.getElementById('rmExe').value.trim();
     const dir = document.getElementById('rmDir').value.trim();
 
-    if (editingRuleScope === 'ExactPath' && !exe) { alert('请选择或填写可执行文件完整路径'); return; }
-    if (editingRuleScope === 'Directory' && !dir) { alert('请填写目录范围前缀'); return; }
-    if (editingRuleScope === 'ProcessName' && !proc) { alert('请填写至少一个匹配进程名'); return; }
+    if (editingRuleScope === 'ExactPath' && !exe) { showToast('请选择或填写可执行文件完整路径', 'warning'); return; }
+    if (editingRuleScope === 'Directory' && !dir) { showToast('请填写目录范围前缀', 'warning'); return; }
+    if (editingRuleScope === 'ProcessName' && !proc) { showToast('请填写至少一个匹配进程名', 'warning'); return; }
 
     const derivedProc = proc || (exe ? exe.split('\\').pop() : (dir ? dir.split('\\').pop() : 'rule'));
     const item = {
@@ -2316,7 +2722,7 @@
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
     const res = await rpc('upsertProxy', { proxy: obj, newPassword, clearPassword });
     if (res && res.ok === false && res.error) {
-      alert('保存节点失败:\n' + res.error);
+      showToast('保存节点失败: ' + res.error, 'error', 4800);
       return;
     }
     closeModal('proxyModal');
@@ -2382,7 +2788,7 @@
     });
     pendingDeleteProxyId = null;
     closeModal('deleteProxyModal');
-    if (res && res.ok === false && res.error) alert(res.error);
+    if (res && res.ok === false && res.error) showToast(res.error, 'error', 4800);
     if (res && res.state) applyFullState(res.state);
   }
 
@@ -2430,7 +2836,7 @@
     const res = await rpc('detectLocalProxies');
     const found = (res && res.proxies) || [];
     if (found.length === 0) {
-      alert('未检测到常见本地代理端口 (7890 / 7897 / 10808 / 2080 / 1080)。');
+      showToast('未检测到常见本地代理端口 (7890 / 7897 / 10808 / 2080 / 1080)', 'warning');
       return;
     }
     const existingKeys = new Set(appState.settings.proxies.map(p => `${p.host}:${p.port}`));
@@ -2449,7 +2855,9 @@
       }
     }
     if (added > 0) await persistSettings();
-    alert(added > 0 ? `已导入 ${added} 个本机活跃代理端口。` : `检测到 ${found.length} 个端口，均已在列表中。`);
+    showToast(
+      added > 0 ? `已自动导入 ${added} 个本机活跃代理端口` : `已扫描到 ${found.length} 个端口，均已在节点池中`,
+      added > 0 ? 'success' : 'info');
   }
 
   async function openDiscoverModal() {
