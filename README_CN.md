@@ -59,18 +59,20 @@
 
 ---
 
-## 方案对比
+## 方案定位对比
 
-| 能力维度 | 系统代理 / `HTTP_PROXY` | 全局 TUN 虚拟网卡 | 传统商业 Proxifier | **Subflow** |
-| :--- | :---: | :---: | :---: | :---: |
-| 强制接管忽略代理配置的裸 TCP 进程 | 不支持 | 支持 | 支持 | **支持** |
-| **零虚拟网卡**（不改系统路由表、不干扰内网） | 支持 | 不支持 | 支持 | **支持** |
-| **派生子进程树自动继承**（`主程序 → 守护进程 → 插件`） | 部分继承 | 全局接管 | 需手动逐个加进程名 | **自动追踪（6 层进程树）** |
-| **IPv4 / IPv6 双栈**裸连接透明劫持 | 视应用而定 | 视配置而定 | 支持 | **原生双栈支持** |
-| **后量子分片 TLS 1.3 SNI** 真实域名还原（免证书解密） | 不支持 | 依赖全局 Fake-IP DNS | 依赖 DNS Hook | **支持（兼容多分片握手）** |
-| **不同应用走不同代理节点**（`应用 A → 节点 1`, `应用 B → 节点 2`） | 不支持 | 规则编写复杂 | 支持 | **单应用一键下拉绑定** |
-| 现代无边框暗色 UI 与高分屏 DPI 自适应 | — | 参差不齐 | 传统 Win32 界面 | **原生黑曜石 + Mica 质感** |
-| 开源与授权费用 | — | 开源 | 商业买断（\$39.95） | **MIT 免费开源** |
+Subflow 专注于低心智负担的 Windows 按应用 **TCP** 透明分流体验，提供显式规则边界（`ExactPath` / `Directory` / `ProcessName`）与最多 6 层子进程继承。同类工具各有侧重（如 UDP/QUIC、跨平台或命令行参数匹配），可按实际需求选择。
+
+| 能力维度 | 系统代理 / `HTTP_PROXY` | 全局 TUN 虚拟网卡 | **Subflow** |
+| :--- | :---: | :---: | :---: |
+| 接管忽略代理环境变量的裸 TCP 进程 | 不支持 | 支持 | **支持** |
+| 免创建虚拟网卡 / 不接管系统全局路由表 | 支持 | 不支持 | **支持**（需加载 WinDivert 驱动） |
+| 父子进程树继承（`主程序 → 守护进程 → 插件`） | 部分继承 | 全局接管 | **最多 6 层祖先回溯** |
+| IPv4 / IPv6 双栈 TCP 透明劫持 | 视应用而定 | 视配置而定 | **支持** |
+| TLS 1.3 SNI 域名还原（免证书解密） | 不支持 | 通常依赖 Fake-IP DNS | **支持（兼容多分片握手）** |
+| 单规则独立指定出口（`HTTP CONNECT` / `SOCKS5`） | 不支持 | 视配置而定 | **支持** |
+| 出站 UDP / QUIC 代理 | 不支持 | 支持 | **暂不支持（仅 TCP）** |
+| 开源协议 | — | 视项目而定 | **MIT License** |
 
 ---
 
@@ -78,8 +80,8 @@
 
 ### 1. 派生子进程树自动继承（`含子进程 / Subprocesses`）
 现代桌面应用极少只靠主界面进程联网——例如 IDE 启动后台 `language_server.exe`，后者又在终端或沙盒中拉起 `git`、`node` 或各类插件 CLI。
-- Subflow 通过 `NtQueryInformationProcess` 实时追踪父子进程链（最深 6 层），并校验 <strong>进程创建时间戳（<code>CreationTime</code>）</strong> 以彻底杜绝 Windows PID 复用导致的误匹配；
-- 只需添加一次主程序并开启 <strong>「含子进程」</strong>，整条派生调用链上的所有后台子程序都会被自动接管。
+- Subflow 通过 `NtQueryInformationProcess` 追踪父子进程链（最深 6 层），并校验 <strong>进程创建时间戳（<code>CreationTime</code>）</strong> 以降低 Windows PID 复用导致的误匹配风险；
+- 选择单个主程序时默认采用 <strong><code>ExactPath</code>（精准完整路径）</strong>，配合开启 <strong>「含子进程」</strong>，即可在不误伤同目录无关程序或异目录同名程序的前提下覆盖该调用链下的派生子进程。
 
 ### 2. 多代理节点池 &amp; 单应用独立出口
 - 支持同时配置任意多个 `HTTP CONNECT` 与 `SOCKS5`（支持可选用户名/密码鉴权）代理节点；
@@ -96,7 +98,7 @@
 ### 4. O(1) 内核快路径与多重防环保护
 - 联动 `WINDIVERT_LAYER_SOCKET`（在 `SYN` 发出前以 `O(1)` 数组记录 `LocalPort → PID`）与 4 个高优先级 `WINDIVERT_LAYER_NETWORK` 数据包线程，彻底避开高频调用 `GetExtendedTcpTable` 带来的 CPU 开销；
 - 未命中的 `Direct` 连接按端口缓存并在驱动层 <strong>原包直通放行（不重算校验和，完整保留网卡硬件 Offload 吞吐性能）</strong>；
-- 所有已配置的上游代理端点及 `Subflow.exe` 自身流量均自动纳入内核免劫持白名单，杜绝回环死锁。
+- 所有已配置的上游代理端点及 `Subflow.exe` 自身流量均自动纳入内核免劫持白名单，避免回环死锁。
 
 ---
 
@@ -133,8 +135,8 @@ flowchart TD
 ### 方式一：标准 Windows 安装程序（推荐）
 
 1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载：
-   - **标准安装版（`Subflow-Setup-v0.3.1-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
-   - **纯净便携版（`Subflow-Portable-v0.3.1-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
+   - **标准安装版（`Subflow-Setup-v0.3.2-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
+   - **纯净便携版（`Subflow-Portable-v0.3.2-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
 2. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
 3. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关即可透明接管。
 
@@ -148,7 +150,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 固定 SHA-256 摘要、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 20 项 `--selftest` 自动化回归套件，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.3.1-x64.exe` 安装包与 `Subflow-Portable-v0.3.1-x64.zip` 便携包。
+构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 固定 SHA-256 摘要、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 22 项 `--selftest` 自动化回归套件，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.3.2-x64.exe` 安装包与 `Subflow-Portable-v0.3.2-x64.zip` 便携包。
 
 ---
 
@@ -162,7 +164,7 @@ subflow/
 ├── scripts/                  # SHA-256 驱动摘要校验、单文件编译、自动化回归自检与安装包构建脚本
 ├── src/Subflow/
 │   ├── Core/
-│   │   ├── Diagnostics/      # 15 项回环传输、存储容错与规则边界自动化回归套件 (--selftest)
+│   │   ├── Diagnostics/      # 22 项回环传输、存储容错与规则边界自动化回归套件 (--selftest)
 │   │   ├── Driver/           # WinDivert 双栈包拦截引擎、IPv4/IPv6 独立归属表与双向 FIN 流回收
 │   │   ├── Routing/          # IRuleMatcher (精准路径 / 目录 / 进程名) 与代理引用一致性服务
 │   │   ├── Security/         # ICredentialProtector 与 Windows CurrentUser DPAPI 凭据加密
@@ -187,6 +189,16 @@ subflow/
 
 ---
 
+## 已知限制（Known Limitations）
+
+- **仅接管 TCP 流量**：当前仅透明重定向命中规则进程的 **IPv4 与 IPv6 出站 TCP** 连接。出站 UDP / QUIC 数据报保持直连（入站 UDP 53 DNS 响应仅做被动观测用于域名展示，不接管为系统 DNS 代理）。
+- **已建立的历史长连接**：启用规则前已打开的 TCP Socket 不会被回溯接管；启用后需在目标应用中发起全新请求或重启一次目标应用。
+- **短命或脱离父子链的进程**：在内核查表完成前已退出的短命进程保持直连，并通过 `unknownPidFlows` 计数可观测；由系统服务、计划任务、WSL 或已有后台常驻实例拉起的进程可能不在 GUI 主程序的祖先链中。
+- **管理员权限与内核驱动**：虽无需创建 TUN 虚拟网卡，但仍需以管理员权限加载微软签名的 `WinDivert64.sys` 驱动；启动强内核级反作弊游戏前请从托盘暂停或退出 Subflow。
+- **代码签名状态**：早期开源发行包尚未完成 Authenticode 代码签名，Windows SmartScreen 可能会弹出「未知发布者」提示，可对照官网及 Release 页面提供的 SHA-256 校验值验证完整性。
+
+---
+
 ## 常见问题（FAQ）
 
 <details>
@@ -201,7 +213,7 @@ subflow/
 
 <details>
 <summary><strong>当前支持接管 UDP / QUIC 流量吗？</strong></summary>
-<p>v0.1 版本聚焦于高稳定性的 IPv4/IPv6 双栈 TCP 透明接管（及 UDP 53 DNS 嗅探）。绝大多数桌面应用、浏览器、IDE 与云端 API 在 UDP 443（QUIC）未代理时均会自动无感回退至标准的 TCP 443（HTTP/2 + TLS）。完整的 SOCKS5 <code>UDP ASSOCIATE</code> 透明转发已列入后续迭代计划。</p>
+<p>当前版本聚焦于 IPv4/IPv6 双栈 TCP 透明接管（及入站 UDP 53 DNS 被动观测）。绝大多数桌面应用、浏览器、IDE 与云端 API 在 UDP 443（QUIC）未代理时会自动回退至标准的 TCP 443（HTTP/2 + TLS）。完整的 SOCKS5 <code>UDP ASSOCIATE</code> 透明转发已列入后续迭代计划。</p>
 </details>
 
 ---

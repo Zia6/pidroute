@@ -265,7 +265,7 @@ public static class SelfTestSuite
             using (var lockFs = new FileStream(lockedPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
             {
                 var lockedStore = new JsonSettingsStore(lockedPath, new DpapiCredentialProtector());
-                var (txOk, _, activeAfterFail) = SettingsTransaction.TryCommit(liveSettings, lockedStore, candidate =>
+                var (txOk, _, _, activeAfterFail) = SettingsTransaction.TryCommit(liveSettings, lockedStore, candidate =>
                 {
                     candidate.Proxies[0].Name = "MutatedBeforeFailure";
                     candidate.Proxies.Add(new ProxyServerConfig { Id = "px-extra", Name = "Extra" });
@@ -278,6 +278,40 @@ public static class SelfTestSuite
                       liveSettings.Proxies[0].Name == originalProxyName,
                     "SettingsTransaction copy-on-write keeps in-memory state unchanged when persistence fails");
             }
+
+            // Missing primary settings.json must auto-recover from valid settings.json.bak
+            string missingPath = Path.Combine(tempDir, "missing_primary.json");
+            var missingStore = new JsonSettingsStore(missingPath, new DpapiCredentialProtector());
+            var savedBeforeLoss = JsonSettingsStore.CreateCleanDefaults();
+            savedBeforeLoss.Proxies[0].Name = "RecoveredBackupNode";
+            missingStore.Save(savedBeforeLoss);
+            File.Delete(missingPath);
+            var missingLoad = missingStore.Load();
+            bool primaryRecreated = File.Exists(missingPath) &&
+                                    missingLoad.WasCorruptOrRecovered &&
+                                    missingLoad.Settings.Proxies[0].Name == "RecoveredBackupNode";
+            check(primaryRecreated,
+                "Missing primary settings.json auto-recovers from valid settings.json.bak and rebuilds primary file");
+
+            // Unwritable backup path must NOT report primary commit as failed or desync memory vs disk
+            string bakBlockedPath = Path.Combine(tempDir, "bak_blocked.json");
+            var bakBlockedStore = new JsonSettingsStore(bakBlockedPath, new DpapiCredentialProtector());
+            var initBakBlocked = JsonSettingsStore.CreateCleanDefaults();
+            bakBlockedStore.Save(initBakBlocked);
+            File.Delete(bakBlockedPath + ".bak");
+            // Create a directory at .bak path so backup rotation/write fails while primary remains writable
+            Directory.CreateDirectory(bakBlockedPath + ".bak");
+            var (bakFailTxOk, _, bakWarn, activeAfterBakWarn) = SettingsTransaction.TryCommit(initBakBlocked, bakBlockedStore, candidate =>
+            {
+                candidate.Proxies[0].Name = "CommittedDespiteBackupError";
+                return (true, null);
+            });
+            var diskAfterBakWarn = bakBlockedStore.Load();
+            check(bakFailTxOk &&
+                  !string.IsNullOrEmpty(bakWarn) &&
+                  activeAfterBakWarn.Proxies[0].Name == "CommittedDespiteBackupError" &&
+                  diskAfterBakWarn.Settings.Proxies[0].Name == "CommittedDespiteBackupError",
+                "Primary save succeeds with warning when backup path is unwritable, keeping memory and disk consistent");
         }
         finally
         {

@@ -1,0 +1,58 @@
+name: Bug Report / 问题反馈
+description: Report a routing, driver, UI, or persistence bug in Subflow.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please **do not** paste real proxy passwords, API tokens, internal IP addresses, or unredacted full logs.
+        请**不要**粘贴真实代理密码、令牌、内网地址或未脱敏的完整日志。
+  - type: input
+    id: subflow_version
+    attributes:
+      label: Subflow version / 版本
+      placeholder: e.g. v0.3.2 (Setup or Portable)
+    validations:
+      required: true
+  - type: input
+    id: windows_version
+    attributes:
+      label: Windows version / 系统版本
+      placeholder: e.g. Windows 11 24H2 (x64)
+    validations:
+      required: true
+  - type: input
+    id: target_app
+    attributes:
+      label: Target application & version / 目标应用及版本
+      placeholder: e.g. Antigravity / VS Code / git.exe
+    validations:
+      required: true
+  - type: dropdown
+    id: proxy_protocol
+    attributes:
+      label: Upstream proxy protocol / 上游代理协议
+      options:
+        - HTTP CONNECT
+        - SOCKS5
+        - Both / N/A
+    validations:
+      required: true
+  - type: textarea
+    id: expected_vs_actual
+    attributes:
+      label: Expected vs Actual behavior / 预期与实际行为
+      placeholder: Describe what you expected to happen and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: repro_steps
+    attributes:
+      label: Minimal reproduction steps / 最小复现步骤
+      placeholder: |
+        1. Configure proxy ...
+        2. Add rule (ExactPath / Directory / ProcessName, Subprocesses on/off)
+        3. Trigger a new TCP request ...
+    validations:
+      required: true

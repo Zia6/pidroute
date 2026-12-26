@@ -12,7 +12,8 @@ public sealed record SettingsLoadResult(
 
 public sealed record SettingsSaveResult(
     bool Ok,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    string? BackupWarning = null);
 
 public interface ISettingsStore
 {
@@ -23,11 +24,11 @@ public interface ISettingsStore
 
 /// <summary>
 /// Copy-on-write transaction coordinator that mutates an isolated clone of <see cref="AppSettings"/>
-/// and swaps the live in-memory reference only after disk persistence succeeds.
+/// and swaps the live in-memory reference only after primary disk persistence succeeds.
 /// </summary>
 public static class SettingsTransaction
 {
-    public static (bool Ok, string? Error, AppSettings ActiveSettings) TryCommit(
+    public static (bool Ok, string? Error, string? Warning, AppSettings ActiveSettings) TryCommit(
         AppSettings current,
         ISettingsStore store,
         Func<AppSettings, (bool Ok, string? Error)> mutateCandidate)
@@ -35,14 +36,14 @@ public static class SettingsTransaction
         var candidate = current.DeepClone();
         var (mutOk, mutErr) = mutateCandidate(candidate);
         if (!mutOk)
-            return (false, mutErr, current);
+            return (false, mutErr, null, current);
 
         candidate.EnsureValidStructure();
         var saveRes = store.Save(candidate);
         if (!saveRes.Ok)
-            return (false, saveRes.ErrorMessage, current);
+            return (false, saveRes.ErrorMessage, null, current);
 
-        return (true, null, candidate);
+        return (true, null, saveRes.BackupWarning, candidate);
     }
 }
 
@@ -78,6 +79,23 @@ public sealed class JsonSettingsStore : ISettingsStore
     {
         if (!File.Exists(_settingsPath))
         {
+            if (File.Exists(BackupFilePath))
+            {
+                try
+                {
+                    string bakRaw = File.ReadAllText(BackupFilePath, Encoding.UTF8);
+                    var (recovered, bakHadPlaintext) = ParseAndHydrate(bakRaw);
+                    RepairPrimaryWithoutRotatingCorruptToBackup(recovered, refreshBackupIfPlaintext: bakHadPlaintext);
+
+                    string warn = "主配置文件 settings.json 缺失，已自动从有效备份 settings.json.bak 恢复并重建主配置。";
+                    return new SettingsLoadResult(recovered, WasCorruptOrRecovered: true, WarningMessage: warn);
+                }
+                catch
+                {
+                    // Backup is unreadable; fall through to creating clean defaults
+                }
+            }
+
             var initial = CreateCleanDefaults(localProxyDetector);
             Save(initial);
             return new SettingsLoadResult(initial, WasCorruptOrRecovered: false, WarningMessage: null);
@@ -129,6 +147,7 @@ public sealed class JsonSettingsStore : ISettingsStore
 
     public SettingsSaveResult Save(AppSettings settings)
     {
+        string? backupWarning = null;
         try
         {
             string json = PrepareValidatedEncryptedJson(settings);
@@ -141,15 +160,38 @@ public sealed class JsonSettingsStore : ISettingsStore
             // Guard against poisoning .bak: only rotate existing primary into .bak if existing primary is valid, plaintext-free JSON
             bool canRotateExistingToBackup = File.Exists(_settingsPath) && IsValidAndEncryptedSettingsFile(_settingsPath);
 
-            WriteAtomicFile(_settingsPath, json, rotateToBackupPath: canRotateExistingToBackup ? BackupFilePath : null);
-
-            // If no valid backup exists yet (or existing backup still had legacy plaintext), seed a clean encrypted backup
-            if (!File.Exists(BackupFilePath) || BackupContainsLegacyPlaintext(BackupFilePath))
+            if (canRotateExistingToBackup)
             {
-                WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+                try
+                {
+                    WriteAtomicFile(_settingsPath, json, rotateToBackupPath: BackupFilePath);
+                }
+                catch (Exception rotEx) when (rotEx is IOException or UnauthorizedAccessException)
+                {
+                    // Primary commit must not be falsely reported as failed if only .bak rotation is blocked
+                    WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
+                    backupWarning = $"主配置已保存，但备份文件更新失败：{rotEx.Message}";
+                }
+            }
+            else
+            {
+                WriteAtomicFile(_settingsPath, json, rotateToBackupPath: null);
             }
 
-            return new SettingsSaveResult(true, null);
+            // If no valid backup exists yet (or existing backup still had legacy plaintext), seed a clean encrypted backup
+            if (backupWarning is null && (!File.Exists(BackupFilePath) || BackupContainsLegacyPlaintext(BackupFilePath)))
+            {
+                try
+                {
+                    WriteAtomicFile(BackupFilePath, json, rotateToBackupPath: null);
+                }
+                catch (Exception bakEx) when (bakEx is IOException or UnauthorizedAccessException)
+                {
+                    backupWarning = $"主配置已保存，但备份文件写入失败：{bakEx.Message}";
+                }
+            }
+
+            return new SettingsSaveResult(true, null, backupWarning);
         }
         catch (Exception ex)
         {

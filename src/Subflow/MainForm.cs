@@ -345,12 +345,14 @@ public sealed class MainForm : Form
                     break;
                 }
 
-                _storageWarning = null;
+                _storageWarning = saveRes.BackupWarning;
+                if (!string.IsNullOrEmpty(saveRes.BackupWarning))
+                    _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
                 _settings = parsed;
                 HydrateAllProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
-                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
+                SendReply(reqId, new { ok = true, error = (string?)null, warning = saveRes.BackupWarning, state = BuildFullState() });
                 break;
             }
 
@@ -367,7 +369,7 @@ public sealed class MainForm : Form
                 string? newPass = msg.TryGetProperty("newPassword", out var np) ? np.GetString() : null;
                 bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
 
-                var (ok, err, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                var (ok, err, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                 {
                     var existing = candidate.Proxies.FirstOrDefault(p => p.Id == incoming.Id);
                     var nextPx = incoming.DeepClone();
@@ -410,11 +412,13 @@ public sealed class MainForm : Form
                     break;
                 }
 
-                _storageWarning = null;
+                _storageWarning = warning;
+                if (!string.IsNullOrEmpty(warning))
+                    _engine.AddLog($"[Storage Warning] {warning}");
                 _settings = committed;
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
-                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
+                SendReply(reqId, new { ok = true, error = (string?)null, warning, state = BuildFullState() });
                 break;
             }
 
@@ -436,7 +440,7 @@ public sealed class MainForm : Form
                     ? parsedStrat
                     : ProxyRemovalStrategy.RebindToReplacement;
 
-                var (ok, err, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                var (ok, err, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                     RoutingPolicyService.RemoveProxy(candidate, pxId, strategy, replacementId));
 
                 if (!ok)
@@ -445,11 +449,13 @@ public sealed class MainForm : Form
                     break;
                 }
 
-                _storageWarning = null;
+                _storageWarning = warning;
+                if (!string.IsNullOrEmpty(warning))
+                    _engine.AddLog($"[Storage Warning] {warning}");
                 _settings = committed;
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
-                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
+                SendReply(reqId, new { ok = true, error = (string?)null, warning, state = BuildFullState() });
                 break;
             }
 
@@ -478,13 +484,18 @@ public sealed class MainForm : Form
                 if (existing is not null)
                 {
                     int newLatency = ok ? Math.Max(1, ms) : -1;
-                    var (savedOk, _, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                    var (savedOk, _, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                     {
                         var target = candidate.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
                         if (target is not null) target.LastLatencyMs = newLatency;
                         return (true, null);
                     });
-                    if (savedOk) _settings = committed;
+                    if (savedOk)
+                    {
+                        _settings = committed;
+                        if (!string.IsNullOrEmpty(warning))
+                            _engine.AddLog($"[Storage Warning] {warning}");
+                    }
                 }
                 SendReply(reqId, new { ok, latencyMs = ok ? Math.Max(1, ms) : -1, message, state = BuildFullState() });
                 break;
@@ -501,7 +512,7 @@ public sealed class MainForm : Form
                 });
                 await Task.WhenAll(tasks);
 
-                var (savedOk, _, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
+                var (savedOk, _, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                 {
                     foreach (var px in candidate.Proxies)
                     {
@@ -510,7 +521,12 @@ public sealed class MainForm : Form
                     }
                     return (true, null);
                 });
-                if (savedOk) _settings = committed;
+                if (savedOk)
+                {
+                    _settings = committed;
+                    if (!string.IsNullOrEmpty(warning))
+                        _engine.AddLog($"[Storage Warning] {warning}");
+                }
 
                 SendReply(reqId, new { ok = true, state = BuildFullState() });
                 break;

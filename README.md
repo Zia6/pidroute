@@ -61,16 +61,18 @@ Traditionally, you were forced to pick between two painful trade-offs:
 
 ## How Subflow Compares
 
-| Capability | System Proxy / `HTTP_PROXY` | Global TUN (Virtual NIC) | Legacy Win32 Proxifiers | **Subflow** |
-| :--- | :---: | :---: | :---: | :---: |
-| Captures raw TCP apps that ignore proxy settings | No | Yes | Yes | **Yes** |
-| **Zero virtual NIC** (no routing table / intranet pollution) | Yes | No | Yes | **Yes** |
-| **Subprocess tree inheritance** (`App → Daemon → CLI`) | Partial | N/A (Global) | Manual rules | **Automatic (6 levels)** |
-| **Dual-stack IPv4 &amp; IPv6** transparent interception | App-dependent | Config-dependent | Yes | **Yes** |
-| **Post-Quantum TLS 1.3 SNI** hostname recovery (no MITM) | No | Fake-IP DNS required | DNS hook | **Yes (Multi-segment)** |
-| **Per-app distinct upstreams** (`App A → P1`, `App B → P2`) | No | Complex rules | Yes | **1-Click per App** |
-| Modern Windows 11 Mica UI &amp; High-DPI scaling | — | Varies | Legacy Win32 | **Yes** |
-| Free &amp; Open-Source | — | Yes | Paid (\$39.95) | **MIT License** |
+Subflow focuses on a low-friction Windows TCP routing workflow with explicit rule scopes (`ExactPath` / `Directory` / `ProcessName`) and child-process tracking. Other tools in this space have different strengths (such as UDP/QUIC support, cross-platform builds, or command-line matching)—choose the tool that matches your requirements.
+
+| Capability | System Proxy / `HTTP_PROXY` | Global TUN (Virtual NIC) | **Subflow** |
+| :--- | :---: | :---: | :---: |
+| Captures raw TCP apps that ignore proxy env vars | No | Yes | **Yes** |
+| Avoids creating a virtual NIC / modifying OS routing table | Yes | No | **Yes** (uses WinDivert driver) |
+| Parent-to-child process inheritance (`App → Daemon → CLI`) | Partial | Global | **Up to 6 ancestor levels** |
+| Dual-stack IPv4 &amp; IPv6 TCP redirection | App-dependent | Config-dependent | **Yes** |
+| TLS 1.3 SNI hostname recovery (no MITM / no root CA) | No | Usually Fake-IP DNS | **Yes (multi-segment)** |
+| Distinct upstream proxy per rule (`HTTP CONNECT` / `SOCKS5`) | No | Rule-dependent | **Yes** |
+| Outbound UDP / QUIC proxying | No | Yes | **Not yet (TCP only)** |
+| License | — | Varies | **MIT License** |
 
 ---
 
@@ -78,8 +80,8 @@ Traditionally, you were forced to pick between two painful trade-offs:
 
 ### 1. Subprocess Tree Inheritance (*Spawned Processes*)
 Modern desktop apps rarely make network calls from the main GUI process alone—an IDE spawns a `language_server.exe`, which spawns a shell, which spawns a `gh` or `gdrive` CLI plugin.
-- Subflow queries `NtQueryInformationProcess` (`InheritedFromUniqueProcessId`) and verifies **process creation timestamps** (preventing stale PID-recycling mismatches) up to **6 ancestor levels**.
-- Route the parent application once with **Subprocesses** enabled, and its entire process tree is covered automatically.
+- Subflow queries `NtQueryInformationProcess` (`InheritedFromUniqueProcessId`) and checks **process creation timestamps** to reduce stale PID-recycling mismatches up to **6 ancestor levels**.
+- Route a parent application with **ExactPath** and **Subprocesses** enabled to cover its spawned child processes without accidentally capturing unrelated binaries in the same folder or identically named executables elsewhere.
 
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers.
@@ -96,7 +98,7 @@ Even when Windows `Dnscache` (`svchost.exe`) returns a poisoned IPv4 address or 
 ### 4. O(1) Kernel Fast-Path &amp; Loop Prevention
 - Correlates `WINDIVERT_LAYER_SOCKET` (`event == CONNECT`) events with `WINDIVERT_LAYER_NETWORK` packets in **O(1)** via separate IPv4/IPv6 port-indexed arrays, avoiding expensive `GetExtendedTcpTable` scans on hot packet threads.
 - Unmatched `Direct` flows are cached per ephemeral port and re-injected **untouched without checksum recalculation** (preserving NIC hardware checksum offload).
-- All configured upstream proxy endpoints and `Subflow.exe`'s own PID are automatically excluded to guarantee zero routing loops.
+- All configured upstream proxy endpoints and `Subflow.exe`'s own PID are automatically excluded to avoid routing loops.
 
 ---
 
@@ -133,8 +135,8 @@ flowchart TD
 ### Option A — Standard Windows Installer (Recommended)
 
 1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest):
-   - **Installer (`Subflow-Setup-v0.3.1-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
-   - **Portable (`Subflow-Portable-v0.3.1-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
+   - **Installer (`Subflow-Setup-v0.3.2-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
+   - **Portable (`Subflow-Portable-v0.3.2-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
 2. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
 3. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch.
 
@@ -148,7 +150,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 20-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.1-x64.exe` and `Subflow-Portable-v0.3.1-x64.zip` into `artifacts\release\`.
+The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 22-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.2-x64.exe` and `Subflow-Portable-v0.3.2-x64.zip` into `artifacts\release\`.
 
 ---
 
@@ -187,6 +189,16 @@ subflow/
 
 ---
 
+## Known Limitations
+
+- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams are redirected. Outbound UDP/QUIC datagrams pass through directly (inbound UDP port 53 DNS responses are passively observed for display telemetry only, not intercepted as a DNS proxy).
+- **Pre-existing connections**: TCP sockets established before Subflow starts are not retroactively hijacked; trigger a new request or restart the target app after enabling rules.
+- **Short-lived &amp; detached processes**: Processes that exit before kernel PID attribution completes are left direct and counted via `unknownPidFlows`. Independent daemons launched via Windows services, scheduled tasks, WSL, or pre-existing background instances may not share the GUI process's ancestor chain.
+- **Administrator &amp; driver requirement**: Even without a TUN adapter, Subflow loads the Microsoft-signed `WinDivert64.sys` kernel driver and requires Administrator privileges. Pause or quit Subflow before running strict kernel-level anti-cheat games.
+- **Code signing**: Early release binaries are not yet Authenticode-signed, so Windows SmartScreen may show an unrecognized-app prompt; verify the SHA-256 digest shown on the release page if desired.
+
+---
+
 ## FAQ &amp; Troubleshooting
 
 <details>
@@ -201,7 +213,7 @@ subflow/
 
 <details>
 <summary><strong>Does Subflow proxy UDP traffic (QUIC / HTTP/3)?</strong></summary>
-<p>Subflow v0.1 focuses on rock-solid dual-stack IPv4/IPv6 TCP redirection (plus passive UDP port 53 DNS snooping). Most desktop apps, IDEs, browsers, and APIs automatically fall back from QUIC (UDP 443) to HTTP/2 over TCP 443 seamlessly when UDP is not proxied. Full SOCKS5 <code>UDP ASSOCIATE</code> support is on the roadmap.</p>
+<p>Subflow currently focuses on dual-stack IPv4/IPv6 TCP redirection (plus passive inbound UDP port 53 DNS observation). Most desktop apps, IDEs, browsers, and APIs automatically fall back from QUIC (UDP 443) to HTTP/2 over TCP 443 when UDP is not proxied. Full SOCKS5 <code>UDP ASSOCIATE</code> support is on the roadmap.</p>
 </details>
 
 ---

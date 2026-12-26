@@ -1,0 +1,67 @@
+name: Compatibility Report / 兼容性实测反馈
+description: Share a verified per-app TCP routing result (works, partial, or does not work).
+title: "[Compat]: "
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help build a reproducible compatibility matrix for Windows apps. Never include credentials or private endpoints.
+        帮助完善可复验的 Windows 应用兼容表，请勿包含任何账号凭据或私密端点。
+  - type: input
+    id: app_info
+    attributes:
+      label: Application name & version / 应用名称与版本
+      placeholder: e.g. Cursor 0.x / Claude Code CLI
+    validations:
+      required: true
+  - type: input
+    id: env_info
+    attributes:
+      label: Subflow & Windows version / Subflow 与系统版本
+      placeholder: e.g. Subflow v0.3.2 on Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: dropdown
+    id: match_scope
+    attributes:
+      label: Rule match scope / 匹配作用域
+      options:
+        - ExactPath
+        - Directory
+        - ProcessName
+    validations:
+      required: true
+  - type: dropdown
+    id: subprocesses
+    attributes:
+      label: Subprocesses inheritance / 含子进程
+      options:
+        - Enabled (ON)
+        - Disabled (OFF)
+    validations:
+      required: true
+  - type: dropdown
+    id: proxy_protocol
+    attributes:
+      label: Upstream proxy protocol / 代理协议
+      options:
+        - HTTP CONNECT
+        - SOCKS5
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Verification result / 实测结果
+      options:
+        - Works (TCP routed as expected)
+        - Partial (some helpers or UDP/QUIC bypass)
+        - Does not work
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes / 补充说明（如是否需重启目标应用、如何对照验证）
+      placeholder: Optional redacted verification notes.
