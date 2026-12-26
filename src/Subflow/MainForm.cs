@@ -36,6 +36,10 @@ public sealed class MainForm : Form
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase
     };
 
+    private const int WS_MINIMIZEBOX = 0x00020000;
+    private const int WS_SYSMENU = 0x00080000;
+    private const int CS_DBLCLKS = 0x0008;
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
@@ -44,6 +48,22 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    /// <summary>
+    /// Restores <c>WS_MINIMIZEBOX | WS_SYSMENU</c> and <c>CS_DBLCLKS</c> on a borderless
+    /// (<c>FormBorderStyle.None</c>) window without adding <c>WS_CAPTION</c>, enabling native
+    /// Windows Taskbar icon click-to-minimize / restore animations while keeping a pure frameless client area.
+    /// </summary>
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var cp = base.CreateParams;
+            cp.Style |= WS_MINIMIZEBOX | WS_SYSMENU;
+            cp.ClassStyle |= CS_DBLCLKS;
+            return cp;
+        }
+    }
 
     public MainForm(
         bool forceAutoStart,

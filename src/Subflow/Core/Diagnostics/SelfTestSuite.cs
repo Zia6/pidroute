@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using Subflow.Core.Driver;
 using Subflow.Core.Routing;
@@ -74,11 +75,15 @@ public static class SelfTestSuite
         // 10. Issue #10: Latency prober fragmented HTTP 204 acceptance vs HTTP 502 rejection + TLS SNI
         await TestProbeStatusFramingAndTlsSniAsync(Check).ConfigureAwait(false);
 
-        // 11. UpdateService SemVer comparison & SHA-256 package integrity verification
+        // 11. UpdateService SemVer comparison, SHA-256 package integrity & HTTP Range resumable download
         TestUpdateServiceSemVerAndSha256(Check);
+        await TestUpdateResumableRangeDownloadAsync(Check).ConfigureAwait(false);
 
         // 12. Visual Process Tree: ancestry breadcrumbs, 60s ghost retention, overrides & unmanaged preview
         TestVisualProcessTreeAndGhostRetention(Check);
+
+        // 13. Frameless window Win32 WS_MINIMIZEBOX taskbar click-to-minimize style & pure client bounds
+        TestFramelessWindowTaskbarMinimizeStyle(Check);
 
         // Live local port scanner (+ real proxy probe outside headless CI)
         var detected = await ProxyLatencyProber.DetectLocalProxiesAsync().ConfigureAwait(false);
@@ -133,6 +138,136 @@ public static class SelfTestSuite
         finally
         {
             try { if (File.Exists(tmpPkg)) File.Delete(tmpPkg); } catch { }
+        }
+    }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    private static void TestFramelessWindowTaskbarMinimizeStyle(Action<bool, string> check)
+    {
+        const int GWL_STYLE = -16;
+        const int WS_MINIMIZEBOX = 0x00020000;
+        const int WS_SYSMENU = 0x00080000;
+        const int WM_SYSCOMMAND = 0x0112;
+        const int SC_MINIMIZE = 0xF020;
+
+        string dummySnapDir = Path.Combine(Path.GetTempPath(), "Subflow_StyleCheck_" + Guid.NewGuid().ToString("N")[..8]);
+        using var form = new MainForm(forceAutoStart: false, startMinimized: false, screenshotDir: dummySnapDir, demoMode: true);
+        IntPtr hwnd = form.Handle;
+        int style = GetWindowLong(hwnd, GWL_STYLE);
+        bool hasMinAndSysMenu = (style & WS_MINIMIZEBOX) != 0 && (style & WS_SYSMENU) != 0;
+        bool pureClientArea = form.ClientSize == form.Size;
+
+        SendMessage(hwnd, WM_SYSCOMMAND, new IntPtr(SC_MINIMIZE), IntPtr.Zero);
+        bool minimizedViaSysCommand = form.WindowState == FormWindowState.Minimized;
+
+        check(hasMinAndSysMenu && pureClientArea && minimizedViaSysCommand,
+            "Frameless MainForm preserves pure client area while supporting Win32 taskbar SC_MINIMIZE");
+    }
+
+    private static async Task TestUpdateResumableRangeDownloadAsync(Action<bool, string> check)
+    {
+        byte[] fullPayload = new byte[12_288];
+        for (int i = 0; i < fullPayload.Length; i++)
+            fullPayload[i] = (byte)((i * 31 + 17) & 0xFF);
+
+        string expectedSha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(fullPayload)).ToLowerInvariant();
+        string stageDir = Path.Combine(Path.GetTempPath(), "Subflow_RangeTest_" + Guid.NewGuid().ToString("N")[..8]);
+
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        int requestCount = 0;
+        bool sawValidRangeHeader = false;
+
+        var serverTask = Task.Run(async () =>
+        {
+            while (requestCount < 2)
+            {
+                using var client = await listener.AcceptTcpClientAsync().ConfigureAwait(false);
+                requestCount++;
+                using var ns = client.GetStream();
+
+                // Read HTTP request headers
+                var reqBuf = new List<byte>(512);
+                byte[] one = new byte[1];
+                while (reqBuf.Count < 8192)
+                {
+                    int r = await ns.ReadAsync(one).ConfigureAwait(false);
+                    if (r <= 0) break;
+                    reqBuf.Add(one[0]);
+                    int c = reqBuf.Count;
+                    if (c >= 4 && reqBuf[c - 4] == '\r' && reqBuf[c - 3] == '\n' && reqBuf[c - 2] == '\r' && reqBuf[c - 1] == '\n')
+                        break;
+                }
+
+                string reqText = Encoding.ASCII.GetString(reqBuf.ToArray());
+                if (requestCount == 1)
+                {
+                    // Attempt 1: advertise 12288 bytes, write 5000 bytes, then drop TCP connection mid-stream!
+                    string hdr = $"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {fullPayload.Length}\r\nConnection: close\r\n\r\n";
+                    await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr)).ConfigureAwait(false);
+                    await ns.WriteAsync(fullPayload.AsMemory(0, 5000)).ConfigureAwait(false);
+                    await ns.FlushAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    // Attempt 2: verify Range: bytes=5000- header and respond 206 Partial Content with remaining 7288 bytes
+                    sawValidRangeHeader = reqText.Contains("Range: bytes=5000-", StringComparison.OrdinalIgnoreCase);
+                    int rem = fullPayload.Length - 5000;
+                    string hdr = $"HTTP/1.1 206 Partial Content\r\nContent-Type: application/octet-stream\r\nContent-Range: bytes 5000-{fullPayload.Length - 1}/{fullPayload.Length}\r\nContent-Length: {rem}\r\nConnection: close\r\n\r\n";
+                    await ns.WriteAsync(Encoding.ASCII.GetBytes(hdr)).ConfigureAwait(false);
+                    await ns.WriteAsync(fullPayload.AsMemory(5000, rem)).ConfigureAwait(false);
+                    await ns.FlushAsync().ConfigureAwait(false);
+                }
+            }
+        });
+
+        try
+        {
+            // Point preferredProxy to the loopback HTTP server itself (acting as HTTP proxy for plain http:// target)
+            var proxyCfg = new ProxyServerConfig
+            {
+                Host = "127.0.0.1",
+                Port = port,
+                Protocol = ProxyProtocol.Http
+            };
+            var upd = new UpdateCheckResult(
+                Ok: true,
+                HasUpdate: true,
+                CurrentVersion: "0.4.0",
+                LatestVersion: "0.4.1",
+                ReleaseUrl: "https://github.com/Zia6/subflow/releases/tag/v0.4.1",
+                ReleaseNotes: "",
+                AssetName: "Subflow-Setup-v0.4.1-x64.exe",
+                AssetDownloadUrl: $"http://127.0.0.1:{port}/Subflow-Setup-v0.4.1-x64.exe",
+                AssetSizeBytes: fullPayload.Length,
+                ExpectedSha256: expectedSha,
+                IsInstalledEdition: true);
+
+            string verifiedFile = await UpdateService.DownloadAndVerifyUpdateAsync(
+                upd,
+                proxyCfg,
+                onProgressPercent: null,
+                ct: CancellationToken.None,
+                customStageDir: stageDir).ConfigureAwait(false);
+
+            await serverTask.WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+
+            bool ok = requestCount == 2 &&
+                      sawValidRangeHeader &&
+                      File.Exists(verifiedFile) &&
+                      UpdateService.VerifyFileSha256(verifiedFile, expectedSha);
+            check(ok, "UpdateService automatically resumes interrupted proxy downloads via HTTP 206 Range and verifies SHA-256");
+        }
+        finally
+        {
+            listener.Stop();
+            try { if (Directory.Exists(stageDir)) Directory.Delete(stageDir, recursive: true); } catch { }
         }
     }
 

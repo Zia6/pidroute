@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,20 +24,33 @@ public sealed record UpdateCheckResult(
 
 /// <summary>
 /// Privacy-respecting, proxy-aware GitHub Releases update checker and SHA-256-verified self-upgrader.
-/// Only makes network requests when explicitly invoked by the user or when <see cref="AppSettings.AutoCheckUpdates"/> is opted in.
+/// Supports multi-attempt HTTP <c>Range</c> resume over unstable proxies and domestic CDN mirror fallback
+/// strictly pinned against the official GitHub SHA-256 package digest.
 /// </summary>
 public static class UpdateService
 {
     private const string LatestReleaseApiUrl = "https://api.github.com/repos/Zia6/subflow/releases/latest";
+    private const string OfficialReleaseDownloadPrefix = "https://github.com/Zia6/subflow/releases/download/";
+
+    // Domestic CDN mirror fallbacks used ONLY when both configured proxy and direct GitHub CDN fail;
+    // every downloaded package is verified against the official GitHub API SHA-256 digest before execution.
+    private static readonly string[] DomesticMirrorPrefixes =
+    [
+        "https://ghfast.top/",
+        "https://gh-proxy.com/"
+    ];
 
     public static string GetCurrentVersionString()
     {
         var ver = typeof(UpdateService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.3.3";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.4.1";
     }
 
     public static bool IsInstalledEdition()
-        => File.Exists(Path.Combine(AppContext.BaseDirectory, "unins000.exe"));
+    {
+        string baseDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        return File.Exists(Path.Combine(baseDir, "unins000.exe"));
+    }
 
     public static async Task<UpdateCheckResult> CheckForUpdatesAsync(
         ProxyServerConfig? preferredProxy,
@@ -87,6 +101,12 @@ public static class UpdateService
                 }
             }
 
+            // Fallback: parse SHA-256 checksum from release notes body if asset.digest field was omitted
+            if (string.IsNullOrEmpty(sha256) && !string.IsNullOrEmpty(assetName) && !string.IsNullOrEmpty(body))
+            {
+                sha256 = TryExtractSha256FromReleaseNotes(body, assetName);
+            }
+
             bool newer = IsNewerVersion(currentVer, latestVer);
             return new UpdateCheckResult(
                 Ok: true,
@@ -123,7 +143,8 @@ public static class UpdateService
         UpdateCheckResult update,
         ProxyServerConfig? preferredProxy,
         Action<int>? onProgressPercent,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        string? customStageDir = null)
     {
         if (string.IsNullOrWhiteSpace(update.AssetDownloadUrl) || string.IsNullOrWhiteSpace(update.AssetName))
             throw new InvalidOperationException("No downloadable release package was found for this edition.");
@@ -131,12 +152,14 @@ public static class UpdateService
         if (string.IsNullOrWhiteSpace(update.ExpectedSha256))
             throw new InvalidOperationException("Release asset is missing a SHA-256 digest; refusing unverified self-upgrade.");
 
-        string stageDir = Path.Combine(Path.GetTempPath(), "Subflow", "Updates");
+        string stageDir = customStageDir ?? Path.Combine(Path.GetTempPath(), "Subflow", "Updates");
         Directory.CreateDirectory(stageDir);
 
         string safeFileName = Path.GetFileName(update.AssetName);
         string finalPath = Path.Combine(stageDir, safeFileName);
-        string partPath = finalPath + $".{Guid.NewGuid():N}.part";
+        string digestTag = ParseSha256Digest(update.ExpectedSha256)?[..12] ?? "pkg";
+        // Deterministic .part path per target SHA-256 so even manual UI retries resume from existing bytes on disk
+        string partPath = $"{finalPath}.{digestTag}.part";
 
         // Reuse already downloaded package if its SHA-256 already matches
         if (File.Exists(finalPath) && VerifyFileSha256(finalPath, update.ExpectedSha256))
@@ -145,30 +168,23 @@ public static class UpdateService
             return finalPath;
         }
 
-        try
-        {
-            await DownloadFileWithProxyFallbackAsync(
-                update.AssetDownloadUrl,
-                partPath,
-                update.AssetSizeBytes,
-                preferredProxy,
-                onProgressPercent,
-                ct).ConfigureAwait(false);
+        await DownloadWithResumableFallbacksAsync(
+            update.AssetDownloadUrl,
+            partPath,
+            update.AssetSizeBytes,
+            preferredProxy,
+            onProgressPercent,
+            ct).ConfigureAwait(false);
 
-            if (!VerifyFileSha256(partPath, update.ExpectedSha256))
-                throw new CryptographicException("Downloaded update package failed SHA-256 integrity verification.");
-
-            File.Move(partPath, finalPath, overwrite: true);
-            onProgressPercent?.Invoke(100);
-            return finalPath;
-        }
-        finally
+        if (!VerifyFileSha256(partPath, update.ExpectedSha256))
         {
-            if (File.Exists(partPath))
-            {
-                try { File.Delete(partPath); } catch { }
-            }
+            try { File.Delete(partPath); } catch { }
+            throw new CryptographicException("Downloaded update package failed SHA-256 integrity verification.");
         }
+
+        File.Move(partPath, finalPath, overwrite: true);
+        onProgressPercent?.Invoke(100);
+        return finalPath;
     }
 
     public static void LaunchVerifiedUpdate(string verifiedPackagePath, bool isInstalledEdition)
@@ -195,7 +211,7 @@ public static class UpdateService
             string? extractedExe = Directory.GetFiles(extractDir, "Subflow.exe", SearchOption.AllDirectories).FirstOrDefault()
                 ?? throw new FileNotFoundException("Subflow.exe not found inside portable archive.");
 
-            string targetDir = AppContext.BaseDirectory.TrimEnd('\\');
+            string targetDir = (Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory).TrimEnd('\\');
             string targetExe = Path.Combine(targetDir, "Subflow.exe");
             int currentPid = Environment.ProcessId;
 
@@ -251,7 +267,34 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         if (trimmed.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase))
             trimmed = trimmed["sha256:".Length..].Trim();
 
-        return trimmed.Length == 64 ? trimmed.ToLowerInvariant() : null;
+        if (trimmed.Length != 64)
+            return null;
+
+        for (int i = 0; i < 64; i++)
+        {
+            char c = trimmed[i];
+            bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!isHex) return null;
+        }
+
+        return trimmed.ToLowerInvariant();
+    }
+
+    private static string? TryExtractSha256FromReleaseNotes(string notes, string assetName)
+    {
+        foreach (string rawLine in notes.Split('\n'))
+        {
+            if (!rawLine.Contains(assetName, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            foreach (string token in rawLine.Split([' ', '`', ':', '\t', '\r', '*', '-'], StringSplitOptions.RemoveEmptyEntries))
+            {
+                string? parsed = ParseSha256Digest(token);
+                if (parsed is not null)
+                    return parsed;
+            }
+        }
+        return null;
     }
 
     private static string NormalizeVersionTag(string tag)
@@ -280,12 +323,18 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         return true;
     }
 
-    private static HttpClient CreateHttpClient(ProxyServerConfig? proxy, TimeSpan timeout)
+    private static HttpClient CreateHttpClient(
+        ProxyServerConfig? proxy,
+        TimeSpan connectTimeout,
+        TimeSpan overallTimeout,
+        bool isJsonApi)
     {
         var handler = new SocketsHttpHandler
         {
-            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate,
-            ConnectTimeout = TimeSpan.FromSeconds(5)
+            AutomaticDecompression = isJsonApi
+                ? (DecompressionMethods.GZip | DecompressionMethods.Deflate)
+                : DecompressionMethods.None,
+            ConnectTimeout = connectTimeout
         };
 
         if (proxy is not null && !string.IsNullOrWhiteSpace(proxy.Host) && proxy.Port is > 0 and < 65536)
@@ -307,10 +356,10 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
 
         var client = new HttpClient(handler, disposeHandler: true)
         {
-            Timeout = timeout
+            Timeout = overallTimeout
         };
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"Subflow/{GetCurrentVersionString()}");
-        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        client.DefaultRequestHeaders.Accept.ParseAdd(isJsonApi ? "application/vnd.github+json" : "application/octet-stream, */*");
         return client;
     }
 
@@ -319,77 +368,218 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         ProxyServerConfig? preferredProxy,
         CancellationToken ct)
     {
+        Exception? proxyError = null;
         if (preferredProxy is not null)
         {
-            try
+            for (int attempt = 1; attempt <= 2; attempt++)
             {
-                using var proxiedClient = CreateHttpClient(preferredProxy, TimeSpan.FromSeconds(8));
-                using var resp = await proxiedClient.GetAsync(url, ct).ConfigureAwait(false);
-                resp.EnsureSuccessStatusCode();
-                return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-            }
-            catch when (!ct.IsCancellationRequested)
-            {
-                // Fall back to direct connection if local proxy client is currently closed
+                try
+                {
+                    using var proxiedClient = CreateHttpClient(preferredProxy, TimeSpan.FromSeconds(12), TimeSpan.FromSeconds(18), isJsonApi: true);
+                    using var resp = await proxiedClient.GetAsync(url, ct).ConfigureAwait(false);
+                    resp.EnsureSuccessStatusCode();
+                    return await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    proxyError = ex;
+                    if (attempt < 2)
+                        await Task.Delay(500, ct).ConfigureAwait(false);
+                }
             }
         }
 
-        using var directClient = CreateHttpClient(null, TimeSpan.FromSeconds(8));
-        using var directResp = await directClient.GetAsync(url, ct).ConfigureAwait(false);
-        directResp.EnsureSuccessStatusCode();
-        return await directResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        try
+        {
+            using var directClient = CreateHttpClient(null, TimeSpan.FromSeconds(8), TimeSpan.FromSeconds(12), isJsonApi: true);
+            using var directResp = await directClient.GetAsync(url, ct).ConfigureAwait(false);
+            directResp.EnsureSuccessStatusCode();
+            return await directResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        }
+        catch (Exception directEx) when (!ct.IsCancellationRequested && proxyError is not null)
+        {
+            throw new HttpRequestException(
+                $"Proxy ({preferredProxy!.Host}:{preferredProxy.Port}) failed: {proxyError.Message}; Direct fallback failed: {directEx.Message}",
+                proxyError);
+        }
     }
 
-    private static async Task DownloadFileWithProxyFallbackAsync(
+    private static async Task DownloadWithResumableFallbacksAsync(
         string url,
-        string destinationFile,
+        string destinationPartFile,
         long expectedBytes,
         ProxyServerConfig? preferredProxy,
         Action<int>? onProgressPercent,
         CancellationToken ct)
     {
+        var errors = new List<string>();
+
+        // 1. Primary Channel: Configured local/upstream proxy with 15s connect timeout & 3 HTTP Range resume attempts
         if (preferredProxy is not null)
         {
-            try
+            using var proxiedClient = CreateHttpClient(
+                preferredProxy,
+                connectTimeout: TimeSpan.FromSeconds(15),
+                overallTimeout: TimeSpan.FromMinutes(10),
+                isJsonApi: false);
+
+            for (int attempt = 1; attempt <= 3; attempt++)
             {
-                using var proxiedClient = CreateHttpClient(preferredProxy, TimeSpan.FromMinutes(4));
-                await StreamDownloadToFileAsync(proxiedClient, url, destinationFile, expectedBytes, onProgressPercent, ct)
-                    .ConfigureAwait(false);
-                return;
-            }
-            catch when (!ct.IsCancellationRequested)
-            {
-                try { if (File.Exists(destinationFile)) File.Delete(destinationFile); } catch { }
+                try
+                {
+                    await StreamDownloadResumableOnceAsync(
+                        proxiedClient,
+                        url,
+                        destinationPartFile,
+                        expectedBytes,
+                        onProgressPercent,
+                        ct).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    if (attempt == 3)
+                        errors.Add($"Proxy {preferredProxy.Host}:{preferredProxy.Port}: {ex.Message}");
+                    else
+                        await Task.Delay(750 * attempt, ct).ConfigureAwait(false);
+                }
             }
         }
 
-        using var directClient = CreateHttpClient(null, TimeSpan.FromMinutes(4));
-        await StreamDownloadToFileAsync(directClient, url, destinationFile, expectedBytes, onProgressPercent, ct)
-            .ConfigureAwait(false);
+        // 2. Secondary Channel: Direct official GitHub CDN (with Range resume from any bytes already downloaded!)
+        try
+        {
+            using var directClient = CreateHttpClient(
+                proxy: null,
+                connectTimeout: TimeSpan.FromSeconds(8),
+                overallTimeout: TimeSpan.FromMinutes(8),
+                isJsonApi: false);
+
+            await StreamDownloadResumableOnceAsync(
+                directClient,
+                url,
+                destinationPartFile,
+                expectedBytes,
+                onProgressPercent,
+                ct).ConfigureAwait(false);
+            return;
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            errors.Add($"Direct GitHub: {ex.Message}");
+        }
+
+        // 3. Tertiary Channel: Domestic CDN mirrors (ONLY for official Subflow GitHub release URLs;
+        // output is strictly verified against official GitHub SHA-256 digest before use!)
+        if (url.StartsWith(OfficialReleaseDownloadPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            using var mirrorClient = CreateHttpClient(
+                proxy: null,
+                connectTimeout: TimeSpan.FromSeconds(10),
+                overallTimeout: TimeSpan.FromMinutes(8),
+                isJsonApi: false);
+
+            foreach (string prefix in DomesticMirrorPrefixes)
+            {
+                string mirrorUrl = prefix + url;
+                try
+                {
+                    await StreamDownloadResumableOnceAsync(
+                        mirrorClient,
+                        mirrorUrl,
+                        destinationPartFile,
+                        expectedBytes,
+                        onProgressPercent,
+                        ct).ConfigureAwait(false);
+                    return;
+                }
+                catch (Exception ex) when (!ct.IsCancellationRequested)
+                {
+                    errors.Add($"Mirror ({new Uri(prefix).Host}): {ex.Message}");
+                }
+            }
+        }
+
+        throw new HttpRequestException(string.Join(" | ", errors));
     }
 
-    private static async Task StreamDownloadToFileAsync(
+    internal static async Task StreamDownloadResumableOnceAsync(
         HttpClient client,
         string url,
-        string destinationFile,
-        long fallbackTotalBytes,
+        string destinationPartFile,
+        long expectedBytes,
         Action<int>? onProgressPercent,
         CancellationToken ct)
     {
-        using var resp = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        long existingLen = 0;
+        if (File.Exists(destinationPartFile))
+        {
+            existingLen = new FileInfo(destinationPartFile).Length;
+            if (expectedBytes > 0 && existingLen == expectedBytes)
+            {
+                onProgressPercent?.Invoke(99);
+                return;
+            }
+            if (expectedBytes > 0 && existingLen > expectedBytes)
+            {
+                // Corrupt oversized partial file -> reset cleanly
+                File.Delete(destinationPartFile);
+                existingLen = 0;
+            }
+        }
+
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        if (existingLen > 0)
+        {
+            req.Headers.Range = new RangeHeaderValue(existingLen, null);
+        }
+
+        using var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        headerCts.CancelAfter(TimeSpan.FromSeconds(25));
+        using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, headerCts.Token)
+            .ConfigureAwait(false);
+
+        if (resp.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+        {
+            if (File.Exists(destinationPartFile))
+                File.Delete(destinationPartFile);
+            throw new IOException("HTTP 416 Range Not Satisfiable; reset partial download buffer.");
+        }
+
         resp.EnsureSuccessStatusCode();
 
-        long totalLen = resp.Content.Headers.ContentLength ?? fallbackTotalBytes;
+        // Reject HTML login/anti-hotlink walls immediately so they never corrupt binary .part files
+        string? mediaType = resp.Content.Headers.ContentType?.MediaType;
+        if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("Upstream returned text/html instead of binary release package.");
+        }
+
+        bool isPartial = resp.StatusCode == HttpStatusCode.PartialContent && existingLen > 0;
+        long startOffset = isPartial ? existingLen : 0;
+        long? contentLen = resp.Content.Headers.ContentLength;
+        long totalLen = contentLen.HasValue ? (startOffset + contentLen.Value) : expectedBytes;
+
         await using var netStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var fileStream = new FileStream(destinationFile, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true);
+        await using var fileStream = new FileStream(
+            destinationPartFile,
+            isPartial ? FileMode.Append : FileMode.Create,
+            FileAccess.Write,
+            FileShare.None,
+            65536,
+            useAsync: true);
 
         byte[] buffer = new byte[65536];
-        long downloaded = 0;
+        long downloaded = startOffset;
         int lastPercent = -1;
 
         while (true)
         {
-            int n = await netStream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            // Per-chunk 30s stall watchdog prevents hung TCP sockets from stalling indefinitely
+            using var readCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            readCts.CancelAfter(TimeSpan.FromSeconds(30));
+
+            int n = await netStream.ReadAsync(buffer, readCts.Token).ConfigureAwait(false);
             if (n <= 0) break;
 
             await fileStream.WriteAsync(buffer.AsMemory(0, n), ct).ConfigureAwait(false);
@@ -407,5 +597,10 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         }
 
         await fileStream.FlushAsync(ct).ConfigureAwait(false);
+
+        if (totalLen > 0 && downloaded < totalLen)
+        {
+            throw new IOException($"Download stream ended prematurely ({downloaded}/{totalLen} bytes).");
+        }
     }
 }
