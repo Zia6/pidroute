@@ -42,11 +42,8 @@ public sealed partial class AppLogger
     [GeneratedRegex(@"(?i)dpapi:[A-Za-z0-9+/=]+", RegexOptions.CultureInvariant)]
     private static partial Regex DpapiTokenRegex();
 
-    // Matches quoted Windows drive paths ("C:\foo bar\baz.exe") OR unquoted Windows drive paths
-    // (including standard "Program Files" / "Program Files (x86)" prefixes) while stopping cleanly
-    // before trailing spaces, colons+space (": "), closing brackets/parens, or punctuation so error
-    // details following a path on the same log line are never swallowed.
-    [GeneratedRegex(@"(?i)""[a-z]:[\\/][^""\r\n]*""|'[a-z]:[\\/][^'\r\n]*'|\b[a-z]:[\\/](?:Program Files(?: \(x86\))?[\\/])?(?:[^\s""'()\[\]{}<>,;，；。！）：:\r\n]+[\\/])*[^\s""'()\[\]{}<>,;，；。！）：:\r\n]*", RegexOptions.CultureInvariant)]
+    // Unquoted paths may contain whitespace. Prefer hiding ambiguous suffixes to leaking path segments.
+    [GeneratedRegex(@"(?i)""(?:[a-z]:[\\/]|\\\\)[^""\r\n]*""|'(?:[a-z]:[\\/]|\\\\)[^'\r\n]*'|(?:\b[a-z]:[\\/]|\\\\)(?:\?\\[a-z]:\\)?[^:\r\n]*", RegexOptions.CultureInvariant)]
     private static partial Regex WindowsPathExportRegex();
 
     [GeneratedRegex(@"(?i)\[Relay:[^\]]*\]", RegexOptions.CultureInvariant)]
@@ -95,13 +92,13 @@ public sealed partial class AppLogger
         if (string.IsNullOrWhiteSpace(rawMessage))
             return;
 
-        string trimmed = rawMessage.Trim();
-        if (trimmed.Length > MaxSingleEntryChars)
-        {
-            trimmed = string.Concat(trimmed.AsSpan(0, MaxSingleEntryChars), " ...[truncated]");
-        }
+        // Do not cut off the terminating @ before the credential matcher runs.
+        string sanitized = rawMessage.Length > 64 * 1024
+            ? "[Oversized log entry omitted]"
+            : RedactSecrets(rawMessage.Trim());
+        if (sanitized.Length > MaxSingleEntryChars)
+            sanitized = string.Concat(sanitized.AsSpan(0, MaxSingleEntryChars), " ...[shortened]");
 
-        string sanitized = RedactSecrets(trimmed);
         string levelTag = level switch
         {
             AppLogLevel.Error => "ERROR",
@@ -160,7 +157,10 @@ public sealed partial class AppLogger
         if (string.IsNullOrEmpty(line))
             return line;
 
-        // Re-filter archives produced by older versions, including previously retained usernames.
+        // Older builds could cut credentials before the closing @. Never re-export such lines.
+        if (line.EndsWith("...[truncated]", StringComparison.Ordinal))
+            return "[Legacy truncated entry omitted]";
+
         string clean = RedactSecrets(line);
         clean = WindowsPathExportRegex().Replace(clean, "[path]");
         clean = RelayLabelExportRegex().Replace(clean, "[Relay]");
@@ -172,18 +172,20 @@ public sealed partial class AppLogger
             if (val is "127.0.0.1" or "0.0.0.0")
                 return val;
 
-            // Preserve 4-part assembly/file version tokens (e.g., "Version 0.4.5.0" or "Version=0.4.5.0")
-            int idx = m.Index;
-            if (idx > 0)
-            {
-                ReadOnlySpan<char> prefix = clean.AsSpan(0, idx).TrimEnd();
-                if (prefix.EndsWith("Version", StringComparison.OrdinalIgnoreCase) ||
-                    prefix.EndsWith("Version=", StringComparison.OrdinalIgnoreCase) ||
-                    prefix.EndsWith("ver=", StringComparison.OrdinalIgnoreCase))
-                {
-                    return val;
-                }
-            }
+            // Compare a whole field name, so "Server=" cannot match "ver=".
+            var prefix = clean.AsSpan(0, m.Index).TrimEnd();
+            bool assignment = prefix.EndsWith("=", StringComparison.Ordinal);
+            if (assignment)
+                prefix = prefix[..^1].TrimEnd();
+            int start = prefix.Length;
+            while (start > 0 && (char.IsLetterOrDigit(prefix[start - 1]) || prefix[start - 1] == '_'))
+                start--;
+            var field = prefix[start..];
+            if (field.Equals("Version", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("FileVersion", StringComparison.OrdinalIgnoreCase) ||
+                field.Equals("AssemblyVersion", StringComparison.OrdinalIgnoreCase) ||
+                (assignment && field.Equals("ver", StringComparison.OrdinalIgnoreCase)))
+                return val;
 
             return IPAddress.TryParse(val, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork
                 ? "[ip]"

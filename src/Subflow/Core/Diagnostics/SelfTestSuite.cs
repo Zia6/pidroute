@@ -194,7 +194,7 @@ public static class SelfTestSuite
 
             logger.Info(@"[Relay:DemoOffice] demo.exe -> [2001:db8::1]:443 C:\Users\DemoPerson");
             logger.Error(@"Verify failed on C:\Users\DemoPerson\Temp\pkg.exe: CryptographicException SHA-256 mismatch (via 127.0.0.1:7897 FileVersion 0.4.5.0)");
-            string bundle = logger.ExportDiagnosticBundle("0.4.5", isAdmin: false, isEngineRunning: false);
+            string bundle = logger.ExportDiagnosticBundle("0.4.7", isAdmin: false, isEngineRunning: false);
             bool redactedOk = !bundle.Contains("superSecret123", StringComparison.Ordinal) &&
                               !bundle.Contains("dXNlcjpwYXNz", StringComparison.Ordinal) &&
                               !bundle.Contains("AQAAANCMnd8BFdER", StringComparison.Ordinal) &&
@@ -204,6 +204,30 @@ public static class SelfTestSuite
                               bundle.Contains("127.0.0.1:7897", StringComparison.Ordinal) &&
                               bundle.Contains("FileVersion 0.4.5.0", StringComparison.Ordinal) &&
                               bundle.Contains("dpapi:***", StringComparison.Ordinal);
+
+            var boundary = new AppLogger(Path.Combine(logDir, "boundary"));
+            boundary.Warn(new string('x', AppLogger.MaxSingleEntryChars - 46) +
+                " socks5://demo:dummyOnly123" + new string('A', 50) + "@localhost");
+            string oldLine = "socks5://demo:dummyOnly123 ...[truncated]";
+            string[] outputs = { boundary.GetRecentMemoryLines().Single(),
+                File.ReadAllText(boundary.ActiveLogFilePath),
+                boundary.ExportDiagnosticBundle("0.4.7", false, false),
+                AppLogger.RedactForExport(oldLine) };
+            check(outputs.All(s => !s.Contains("dummyOnly123") && !s.Contains("demo:")),
+                "Credentials crossing the truncation boundary stay out of memory, disk and exports");
+
+            string[] paths = { @"C:\Users\Demo Person\Private Folder\settings.json",
+                @"C:\Users\张 三\Subflow\subflow.log", @"\\fileserver\Private Share\profile.json",
+                @"""C:\Program Files (x86)\Subflow\App.exe""", @"'\\server\My Share\app.log'",
+                @"D:/Build Artifacts/a.zip" };
+            check(paths.All(p => AppLogger.RedactForExport("Failed " + p + ": access denied") ==
+                "Failed [path]: access denied"), "Spaced, quoted, Unicode and UNC paths keep trailing errors");
+
+            string hosts = AppLogger.RedactForExport("Server=192.0.2.1 Resolver=203.0.113.9:443");
+            string versions = "FileVersion 0.4.7.0 Version=1.2.3.4 ver=9.8.7.6 127.0.0.1:7890";
+            check(hosts == "Server=[ip] Resolver=[ip]:443" &&
+                AppLogger.RedactForExport(versions) == versions,
+                "Only complete version fields exempt dotted quads from address redaction");
 
             // Write > 12 KB to trigger rotation across subflow.log, subflow.1.log, subflow.2.log (and cap subflow.3.log)
             logger.Info(new string('x', 5500));
@@ -215,7 +239,7 @@ public static class SelfTestSuite
                 logger.Info($"Rolling entry #{i} {payloadLine}");
 
             // Force one exact rollover so subflow.log has 1 line while subflow.1.log holds preceding entries
-            string postRollBundle = logger.ExportDiagnosticBundle("0.4.5", isAdmin: false, isEngineRunning: false);
+            string postRollBundle = logger.ExportDiagnosticBundle("0.4.7", isAdmin: false, isEngineRunning: false);
             bool crossArchiveExportOk = postRollBundle.Contains("Rolling entry #34", StringComparison.Ordinal) &&
                                         postRollBundle.Contains("Rolling entry #28", StringComparison.Ordinal);
 
