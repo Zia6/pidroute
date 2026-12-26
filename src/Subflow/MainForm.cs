@@ -273,6 +273,15 @@ public sealed class MainForm : Form
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
 
+                    await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openDiscoverModal();");
+                    await Task.Delay(260);
+                    await using (var discFs = File.Create(Path.Combine(_screenshotDir, $"discover{suffix}.png")))
+                    {
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, discFs);
+                    }
+                    await _webView.CoreWebView2.ExecuteScriptAsync("closeModal('discoverModal');");
+                    await Task.Delay(120);
+
                     await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); toggleRuleTree('r1', true);");
                     await Task.Delay(240);
                     await using (var treeFs = File.Create(Path.Combine(_screenshotDir, $"process_tree{suffix}.png")))
@@ -748,6 +757,11 @@ public sealed class MainForm : Form
 
             case "discoverApps":
             {
+                if (_demoMode)
+                {
+                    SendReply(reqId, new { apps = BuildDemoDiscoveredApps() });
+                    break;
+                }
                 var apps = await Task.Run(() => _engine.ProcessTracker.DiscoverRunningApps());
                 SendReply(reqId, new { apps });
                 break;
@@ -958,6 +972,17 @@ public sealed class MainForm : Form
         logs = _engine.GetRecentLogs()
     };
 
+    private static List<DiscoveredApp> BuildDemoDiscoveredApps() =>
+    [
+        new DiscoveredApp { DisplayName = "AI Coding IDE", ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", ProcessCount = 5, HasWindow = true },
+        new DiscoveredApp { DisplayName = "Windows Terminal", ProcessName = "WindowsTerminal.exe", ExecutablePath = @"C:\Program Files\WindowsApps\Terminal\WindowsTerminal.exe", ProcessCount = 2, HasWindow = true },
+        new DiscoveredApp { DisplayName = "Postman API Client", ProcessName = "Postman.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Postman\Postman.exe", ProcessCount = 4, HasWindow = true },
+        new DiscoveredApp { DisplayName = "Docker Desktop", ProcessName = "Docker Desktop.exe", ExecutablePath = @"C:\Program Files\Docker\Docker\Docker Desktop.exe", ProcessCount = 3, HasWindow = true },
+        new DiscoveredApp { DisplayName = "Internal DB Client", ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", ProcessCount = 1, HasWindow = true },
+        new DiscoveredApp { DisplayName = "Node.js Runtime", ProcessName = "node.exe", ExecutablePath = @"C:\Program Files\nodejs\node.exe", ProcessCount = 2, HasWindow = false },
+        new DiscoveredApp { DisplayName = "Python Interpreter", ProcessName = "python.exe", ExecutablePath = @"C:\Python312\python.exe", ProcessCount = 1, HasWindow = false }
+    ];
+
     private static AppSettings BuildDemoSettings(string lang = "en") => new()
     {
         Language = lang,
@@ -966,11 +991,11 @@ public sealed class MainForm : Form
         AutoStartEngine = true,
         Proxies =
         [
-            new ProxyServerConfig { Id = "px-clash", Name = "Clash Mixed", Protocol = ProxyProtocol.Http, Host = "127.0.0.1", Port = 7890, LastLatencyMs = 46 },
-            new ProxyServerConfig { Id = "px-us", Name = "US Dev SOCKS5", Protocol = ProxyProtocol.Socks5, Host = "127.0.0.1", Port = 10808, LastLatencyMs = 134 },
-            new ProxyServerConfig { Id = "px-corp", Name = "Corp Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", Password = "redacted", LastLatencyMs = 18 }
+            new ProxyServerConfig { Id = "px-local", Name = "Local HTTP Proxy", Protocol = ProxyProtocol.Http, Host = "127.0.0.1", Port = 7890, LastLatencyMs = 46 },
+            new ProxyServerConfig { Id = "px-ssh", Name = "SSH Tunnel SOCKS5", Protocol = ProxyProtocol.Socks5, Host = "127.0.0.1", Port = 1080, LastLatencyMs = 118 },
+            new ProxyServerConfig { Id = "px-corp", Name = "Corp R&D Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", Password = "redacted", LastLatencyMs = 18 }
         ],
-        DefaultProxyId = "px-clash",
+        DefaultProxyId = "px-local",
         ActiveProfileId = "prof-dev",
         Profiles =
         [
@@ -978,11 +1003,11 @@ public sealed class MainForm : Form
             {
                 Id = "prof-dev",
                 Name = "Workspace",
-                DefaultProxyId = "px-clash",
+                DefaultProxyId = "px-local",
                 Rules =
                 [
                     new AppRule { Id = "r1", DisplayName = "AI Coding IDE", MatchScope = RuleMatchScope.ExactPath, ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true },
-                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-us", IncludeSpawned = true, Enabled = true },
+                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-ssh", IncludeSpawned = true, Enabled = true },
                     new AppRule { Id = "r3", DisplayName = "Internal DB Client", MatchScope = RuleMatchScope.ExactPath, ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true },
                     new AppRule { Id = "r4", DisplayName = "Telemetry Updater", MatchScope = RuleMatchScope.ProcessName, ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true }
                 ]
@@ -1024,7 +1049,7 @@ public sealed class MainForm : Form
         },
         ruleTrees = BuildDemoRuleTrees(),
         connections = BuildDemoConnections(),
-        logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
+        logs = new[] { "[11:40:02] [INFO] Engine started (local relay :34010, default proxy: Local HTTP Proxy)" }
     };
 
     private static object BuildDemoLivePayload() => new
@@ -1034,7 +1059,7 @@ public sealed class MainForm : Form
         unknownPidFlows = 0L,
         ruleTrees = BuildDemoRuleTrees(),
         connections = BuildDemoConnections(),
-        logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
+        logs = new[] { "[11:40:02] [INFO] Engine started (local relay :34010, default proxy: Local HTTP Proxy)" }
     };
 
     private static Dictionary<string, RuleProcessTreeSummary> BuildDemoRuleTrees() => new()
@@ -1076,7 +1101,7 @@ public sealed class MainForm : Form
                             ConnectionCount = 5,
                             BytesSent = 94_200,
                             BytesReceived = 2_410_000,
-                            LastHost = "www.googleapis.com:443"
+                            LastHost = "api.github.com:443"
                         },
                         new ProcessTreeNodeView
                         {
@@ -1198,9 +1223,9 @@ public sealed class MainForm : Form
 
     private static object[] BuildDemoConnections() =>
     [
-        new { Id = 4, Time = "11:40:18", Pid = 18420, ProcessName = "language_server_windows_x64.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ language_server_windows_x64.exe", ProxyName = "Clash Mixed", Host = "www.googleapis.com", DestinationIp = "2001:4860:4842:400::", DestinationPort = 443, IpVersion = "IPv6", Action = "Proxy", Sent = 6840L, Received = 48210L, LatencyMs = 47, Status = "Connected" },
-        new { Id = 3, Time = "11:40:15", Pid = 24912, ProcessName = "python.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ python.exe", ProxyName = "Clash Mixed", Host = "huggingface.co", DestinationIp = "18.165.122.41", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 12500L, Received = 664600L, LatencyMs = 52, Status = "Connected" },
-        new { Id = 2, Time = "11:40:09", Pid = 26108, ProcessName = "git-remote-https.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ git-remote-https.exe", ProxyName = "Clash Mixed", Host = "github.com", DestinationIp = "140.82.113.4", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 1520L, Received = 18400L, LatencyMs = 49, Status = "Closed" },
+        new { Id = 4, Time = "11:40:18", Pid = 18420, ProcessName = "language_server_windows_x64.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ language_server_windows_x64.exe", ProxyName = "Local HTTP Proxy", Host = "api.github.com", DestinationIp = "2606:50c0:8000::154", DestinationPort = 443, IpVersion = "IPv6", Action = "Proxy", Sent = 6840L, Received = 48210L, LatencyMs = 47, Status = "Connected" },
+        new { Id = 3, Time = "11:40:15", Pid = 24912, ProcessName = "python.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ python.exe", ProxyName = "Local HTTP Proxy", Host = "pypi.org", DestinationIp = "151.101.128.223", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 12500L, Received = 664600L, LatencyMs = 52, Status = "Connected" },
+        new { Id = 2, Time = "11:40:09", Pid = 26108, ProcessName = "git-remote-https.exe", MatchedRuleId = "r1", MatchedRule = "AI Coding IDE", AncestryPath = "Code.exe ▸ pwsh.exe ▸ git-remote-https.exe", ProxyName = "SSH Tunnel SOCKS5", Host = "github.com", DestinationIp = "140.82.113.4", DestinationPort = 443, IpVersion = "IPv4", Action = "Proxy", Sent = 1520L, Received = 18400L, LatencyMs = 118, Status = "Closed" },
         new { Id = 1, Time = "11:40:05", Pid = 6012, ProcessName = "updater.exe", MatchedRuleId = "r4", MatchedRule = "Telemetry Updater", AncestryPath = (string?)null, ProxyName = (string?)null, Host = "telemetry.example.com", DestinationIp = "203.0.113.50", DestinationPort = 443, IpVersion = "IPv4", Action = "Block", Sent = 0L, Received = 0L, LatencyMs = 0, Status = "Blocked" }
     ];
 

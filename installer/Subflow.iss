@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.4.7"
+  #define MyAppVersion "0.4.8"
 #endif
 
 #ifndef PublishDir
@@ -61,6 +61,7 @@ Source: "{#PublishDir}\Subflow.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#PublishDir}\WinDivert.dll"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: ShouldWriteDriverFile('{app}\WinDivert.dll', '{#WinDivertDllSha256}')
 Source: "{#PublishDir}\WinDivert64.sys"; DestDir: "{app}"; Flags: ignoreversion restartreplace uninsrestartdelete; Check: ShouldWriteDriverFile('{app}\WinDivert64.sys', '{#WinDivertSysSha256}')
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "Zero-TUN Per-App Transparent Proxy for Windows"

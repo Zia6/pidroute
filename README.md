@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="./docs/images/logo.svg" alt="Subflow Logo" width="92" height="92" />
+  <img src="./docs/images/logo.svg" alt="Subflow Logo" width="88" height="88" />
 
   <h1>Subflow</h1>
 
   <p>
-    <strong>Zero-TUN Per-App &amp; Subprocess Transparent Proxy for Windows 10 / 11</strong><br/>
-    <sub>Route stubborn desktop apps, IDE language servers, and spawned CLI processes through HTTP CONNECT or SOCKS5—without a virtual network adapter.</sub>
+    <strong>Proxy the app. Its children follow.</strong><br/>
+    <sub>A free, open-source Proxifier alternative for Windows 10 / 11.<br/>Per-app TCP proxy · Visual process tree · Automatic subprocess inheritance · Zero TUN adapter</sub>
   </p>
 
   <p>
@@ -17,21 +17,70 @@
   </p>
 
   <p>
-    <strong>English</strong> &nbsp;·&nbsp; <a href="./README_CN.md">简体中文</a> &nbsp;·&nbsp; <a href="https://zia6.github.io/subflow/">Official Website &amp; 1-Click Download</a> &nbsp;·&nbsp; <a href="https://github.com/Zia6/subflow/issues">Report Issue</a>
+    <a href="https://github.com/Zia6/subflow/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+    <a href="https://zia6.github.io/subflow/">Official Website</a> &nbsp;·&nbsp;
+    <strong>English</strong> &nbsp;·&nbsp;
+    <a href="./README_CN.md">简体中文</a> &nbsp;·&nbsp;
+    <a href="https://github.com/Zia6/subflow/issues">Report Issue</a>
   </p>
 </div>
 
 <br/>
 
 <div align="center">
-  <img src="./docs/images/process_tree.png" alt="Subflow Visual Process Tree &amp; Application Rules" width="100%" />
+  <img src="./docs/images/demo.gif" alt="Subflow Animated Walkthrough — Per-App Proxy &amp; Visual Process Tree" width="100%" />
+</div>
+
+---
+
+## Why Subflow?
+
+Many Windows desktop applications, IDE language servers, background Go/Rust daemons, and CLI toolchains **ignore both Windows System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY` environment variables**, opening direct IPv4 or IPv6 TCP sockets instead.
+
+- **Pick an app** — Route selected Windows executables through your existing `HTTP CONNECT` or `SOCKS5` proxy server.
+- **Follow child processes** — Automatically inherit routing rules up to **6 ancestor levels** (`IDE → shell → language_server / python / git`), verified with process creation timestamps against Windows PID reuse.
+- **See what's happening** — Expand any rule inline to inspect its live **multi-level process tree**, 60-second ephemeral CLI history, traffic counters, and TLS SNI hostnames—with **1-click Direct exemption** for individual child processes.
+- **No TUN required** — Powered by Microsoft WHQL-signed `WinDivert 2.2` packet filtering. Leaves your OS routing table, corporate VPNs, WSL/Docker subnets, and unmatched apps untouched.
+- **Free and open source** — Native dark Windows 11 DWM Mica interface, MIT licensed, zero telemetry.
+
+> [!NOTE]
+> **Windows 10 / 11 (x64) · TCP only · Administrator privileges required.**
+> Subflow is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
+
+---
+
+## Download &amp; 3-Step Quick Start
+
+### 1. Download Latest Release
+
+Grab the latest build from **[GitHub Releases](https://github.com/Zia6/subflow/releases/latest)** or **[zia6.github.io/subflow](https://zia6.github.io/subflow/)**:
+
+| Edition | Package | Best For |
+| :--- | :--- | :--- |
+| **Windows Installer (Recommended)** | [`Subflow-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/subflow/releases/latest) | Installs to `C:\Program Files\Subflow`, adds Start Menu / Desktop shortcuts, optional silent logon autostart, and 1-click in-app SHA-256 self-updates. |
+| **Standalone Portable ZIP** | [`Subflow-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/subflow/releases/latest) | Self-contained single-file `Subflow.exe` + `WinDivert.dll` + `WinDivert64.sys` (no `.NET` runtime installation required). |
+
+### 2. Configure Your Proxy Server
+
+Open **Proxies** → click **Scan Local Ports** to detect active local `HTTP CONNECT` / `SOCKS5` listeners in under 200 ms (or click **New Proxy** to add an upstream gateway with optional DPAPI-encrypted credentials) → click **Ping** to verify end-to-end tunnel RTT.
+
+### 3. Select an Application &amp; Activate
+
+Open **Rules** → click **Running Apps** (or **Add App**) to select an application (`ExactPath` + `Subprocesses` enabled by default) → toggle the top-left engine switch and trigger a new network request.
+
+---
+
+## Core Capabilities
+
+<div align="center">
+  <img src="./docs/images/process_tree.png" alt="Subflow Inline Visual Process Tree" width="100%" />
 </div>
 
 <table>
   <thead>
     <tr>
-      <th width="50%" align="center">Multi-Proxy Pool &amp; Unified-Delay RTT</th>
-      <th width="50%" align="center">Live Subprocess &amp; TLS SNI Telemetry</th>
+      <th width="50%" align="center">Multi-Proxy Pool &amp; End-to-End Tunnel RTT</th>
+      <th width="50%" align="center">Live Ancestry Breadcrumbs &amp; TLS SNI Stream</th>
     </tr>
   </thead>
   <tbody>
@@ -42,68 +91,74 @@
   </tbody>
 </table>
 
----
+### 1. Inline Visual Process Tree &amp; 60-Second Ephemeral Retention
+- Expand any rule row to view its live hierarchical process tree (`Main → Inherited L1 → Inherited L2`), active connection counts, byte counters, and latest sniffed hostnames.
+- **60-Second Ephemeral ("Ghost") Nodes**: Short-lived CLI subprocesses such as `git-remote-https.exe` or `curl.exe` that exit in under a second remain inspectable in the tree for 60 seconds after termination.
+- **1-Click Child Exemption**: Click **Exempt Direct** on any inherited subprocess to atomically create a top-priority `ExactPath → Direct` bypass rule.
+- **Strict Rule Scopes**: Explicit `ExactPath`, `Directory`, and `ProcessName` boundaries prevent a single-EXE rule from accidentally capturing unrelated executables in the same directory.
 
-## Why Subflow?
+### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
+- Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
+- Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
+- **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
 
-On Windows, a growing number of developer tools, AI coding assistants, background Go/Rust daemons, and OAuth plugin shims **completely ignore both Windows System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY` environment variables**—opening raw IPv4 or IPv6 TCP sockets directly.
+### 3. Fragment-Safe TLS 1.3 SNI Remote Hostname Resolution (No MITM)
+- Reassembles initial client TCP payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` handshakes**—to extract the plaintext `server_name` (SNI) or HTTP `Host` header.
+- Delegates hostname resolution cleanly to your upstream proxy (`CONNECT host:443` / SOCKS5 `ATYP=0x03`), avoiding split-DNS mismatches and dual-stack IPv6 timeouts **without installing root CA certificates or decrypting TLS**.
 
-Traditionally, you were forced to pick between two painful trade-offs:
-- **Global TUN / Virtual NIC Mode**: Takes over your entire OS routing table and DNS, frequently breaking corporate intranets, WireGuard/OpenVPN split-tunnels, WSL/Docker local networking, or online games.
-- **Legacy Per-App Wrappers (e.g., Proxifier)**: Proprietary paid software (\$39.95+) built with dated Win32 table dialogs.
-
-**Subflow** brings a clean, modern, open-source per-app routing experience to Windows 10/11—powered by Microsoft-signed `WinDivert 2.2` packet interception and a native dark Windows 11 Mica UI.
-
-> [!NOTE]
-> **Subflow is a local per-app routing policy engine, not a VPN service.** It does not sell or bundle proxy nodes—point it to your own existing local or remote `HTTP CONNECT` / `SOCKS5` proxy server (such as Clash / Mihomo, Sing-box, v2rayN, or an enterprise proxy gateway).
+### 4. O(1) Kernel Fast-Path &amp; Sanitized Diagnostic Logs
+- Correlates `WINDIVERT_LAYER_SOCKET` pre-SYN events with `WINDIVERT_LAYER_NETWORK` packet threads in **O(1)** via separate IPv4/IPv6 port tables; unmatched `Direct` traffic bypasses without checksum recalculation to preserve NIC hardware offload.
+- Rolling persistent diagnostic logger (`%LOCALAPPDATA%\Subflow\logs\subflow.log`, capped at `2 MB × 3`) with automatic credential, path, and IP redaction on 1-click clipboard export.
 
 ---
 
 ## How Subflow Compares
 
-Subflow focuses on a low-friction Windows TCP routing workflow with explicit rule scopes (`ExactPath` / `Directory` / `ProcessName`) and child-process tracking. Other tools in this space have different strengths (such as UDP/QUIC support, cross-platform builds, or command-line matching)—choose the tool that matches your requirements.
+Subflow focuses on a low-friction Windows per-app TCP workflow with visual subprocess trees. Other tools offer different trade-offs (such as UDP/QUIC support, cross-platform builds, or launcher-based injection)—choose the tool that best fits your environment.
 
-| Capability | System Proxy / `HTTP_PROXY` | Global TUN (Virtual NIC) | **Subflow** |
-| :--- | :---: | :---: | :---: |
-| Captures raw TCP apps that ignore proxy env vars | No | Yes | **Yes** |
-| Avoids creating a virtual NIC / modifying OS routing table | Yes | No | **Yes** (uses WinDivert driver) |
-| Parent-to-child process inheritance (`App → Daemon → CLI`) | Partial | Global | **Up to 6 ancestor levels** |
-| Dual-stack IPv4 &amp; IPv6 TCP redirection | App-dependent | Config-dependent | **Yes** |
-| TLS 1.3 SNI hostname recovery (no MITM / no root CA) | No | Usually Fake-IP DNS | **Yes (multi-segment)** |
-| Distinct upstream proxy per rule (`HTTP CONNECT` / `SOCKS5`) | No | Rule-dependent | **Yes** |
-| Outbound UDP / QUIC proxying | No | Yes | **Not yet (TCP only)** |
-| License | — | Varies | **MIT License** |
-
----
-
-## Key Highlights
-
-### 1. Visual Subprocess Tree &amp; 60-Second Ephemeral Retention (*Spawned Processes*)
-Modern desktop apps rarely make network calls from the main GUI process alone—an IDE spawns a `language_server.exe`, which spawns a shell, which spawns a `git-remote-https.exe` or CLI plugin.
-- Subflow queries `NtQueryInformationProcess` (`InheritedFromUniqueProcessId`) and checks **process creation timestamps** to reduce stale PID-recycling mismatches up to **6 ancestor levels**.
-- **Inline Expandable Process Tree**: Expand any rule row in real time to inspect its multi-level descendant hierarchy (`Main → Inherited L1 → Inherited L2`), active connection counts, traffic bytes, and sniffed target domains—including **60-second ephemeral ("ghost") retention** for short-lived CLI processes like `git` or `curl`, plus **1-click Direct exemption** for individual child processes.
-- Route a parent application with **ExactPath** and **Subprocesses** enabled to cover its spawned child processes without accidentally capturing unrelated binaries in the same folder or identically named executables elsewhere.
-
-### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
-- Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers.
-- **1-Click Local Port Scanner**: Automatically discovers active local proxy listeners (`7890`, `7897`, `7891`, `10808`, `10809`, `2080`, `1080`) in under 200 ms.
-- **Unified-Delay End-to-End Ping**: Completes a real TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip—measuring authentic remote node RTT instead of misleading `0 ms` local loopback ACKs.
-- Bind each rule independently to **Default Proxy**, a **specific upstream node**, **Direct** bypass, or **Block** (per-app firewall).
-
-### 3. Fragment-Safe TLS 1.3 SNI &amp; DNS Sniffing (No MITM Decryption)
-Even when Windows `Dnscache` (`svchost.exe`) returns a poisoned IPv4 address or an unreachable IPv6 `AAAA` address (e.g. `[2001:4860:...]:443`), Subflow intercepts the outbound `SYN` locally before it leaves your machine:
-1. Re-assembles initial client payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` records** spanning multiple TCP segments;
-2. Extracts the plaintext `server_name` (SNI) or HTTP `Host` header (falling back to passive UDP port 53 `A`/`AAAA` DNS response snooping for non-TLS protocols);
-3. Passes the authentic **domain name** (`CONNECT host:443` / SOCKS5 `ATYP=0x03`) to your upstream proxy for clean remote DNS resolution—**without decrypting TLS or installing root certificates**.
-
-### 4. O(1) Kernel Fast-Path &amp; Loop Prevention
-- Correlates `WINDIVERT_LAYER_SOCKET` (`event == CONNECT`) events with `WINDIVERT_LAYER_NETWORK` packets in **O(1)** via separate IPv4/IPv6 port-indexed arrays, avoiding expensive `GetExtendedTcpTable` scans on hot packet threads.
-- Unmatched `Direct` flows are cached per ephemeral port and re-injected **untouched without checksum recalculation** (preserving NIC hardware checksum offload).
-- All configured upstream proxy endpoints and `Subflow.exe`'s own PID are automatically excluded to avoid routing loops.
+| Capability | System Proxy / `HTTP_PROXY` | Global TUN (Virtual NIC) | Commercial Win32 Proxifiers | **Subflow** |
+| :--- | :---: | :---: | :---: | :---: |
+| Captures raw TCP apps ignoring proxy env vars | No | Yes | Yes | **Yes** |
+| Zero virtual NIC / leaves OS routing table intact | Yes | No | Yes | **Yes** (WinDivert driver) |
+| Automatic child-process tree inheritance | Partial | Global | Manual rules | **Up to 6 ancestor levels** |
+| Inline visual process tree &amp; 1-click child exemption | No | No | No | **Yes (with 60s CLI history)** |
+| Dual-stack IPv4 &amp; IPv6 TCP redirection | App-dependent | Config-dependent | Yes | **Yes** |
+| Multi-segment TLS 1.3 SNI hostname forwarding (no MITM) | No | Usually Fake-IP DNS | DNS hook | **Yes** |
+| Outbound UDP / QUIC proxying | No | Yes | Partial / SOCKS5 | **Not yet (TCP only)** |
+| License | Built-in | Varies | Proprietary (\$39.95+) | **MIT Open Source** |
 
 ---
 
-## Architecture
+## FAQ &amp; Known Limitations
+
+- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams of matched rules are redirected. Outbound UDP/QUIC datagrams pass through directly (most browsers, IDEs, and HTTPS APIs automatically fall back from QUIC UDP 443 to HTTP/2 over TCP 443 when UDP is not proxied; inbound UDP port 53 DNS responses are passively observed for display telemetry only).
+- **Pre-existing connections**: TCP sockets opened before enabling a rule are not retroactively rerouted; trigger a new request or restart the target app once after enabling rules.
+- **Detached background services**: Daemons spawned by Windows `services.exe`, Task Scheduler, WSL, or an already-running parent instance outside your target app's process ancestry require their own rule.
+- **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the loopback relay firewall rule require Administrator privileges. Pause or exit Subflow from the system tray before launching games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).
+- **Windows SmartScreen**: Until Authenticode code signing approval completes, Windows SmartScreen may display an unrecognized-publisher prompt; verify downloads against the SHA-256 checksums published on each GitHub Release.
+
+---
+
+## Security, Privacy &amp; Acceptable Use
+
+> [!IMPORTANT]
+> - **Zero Telemetry &amp; DPAPI Secret Encryption**: Subflow makes **no** unrequested background network connections (auto-update checks default to **OFF**). Proxy passwords are encrypted at rest via **Windows DPAPI (`CurrentUser`)** inside atomic `.tmp → settings.json` transactions with non-destructive `.bak` recovery.
+> - **Acceptable Use &amp; Compliance**: Subflow is a general-purpose local RFC 7231 / RFC 1928 proxy routing utility intended solely for lawful enterprise gateway access, multi-network software development, and local protocol debugging. Users are responsible for complying with all applicable local laws and organizational network policies.
+
+### Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(pending program approval; official signed binaries will be built reproducibly via GitHub Actions)*.
+
+- **Committers and reviewers**: [@Zia6](https://github.com/Zia6)
+- **Approvers**: [@Zia6](https://github.com/Zia6)
+
+### Privacy Policy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+
+---
+
+## Architecture &amp; Building from Source
 
 ```mermaid
 flowchart TD
@@ -126,24 +181,12 @@ flowchart TD
     Net -->|"Block"| Drop
     Net -->|"Proxy: Swap Addr & Inject Inbound"| Relay
     Relay --> Sniff
-    Sniff -->|"Recovered Domain : Port"| Upstream
+    Sniff -->|"Target Hostname : Port"| Upstream
 ```
 
----
+### Build Prerequisites &amp; Commands
 
-## Getting Started
-
-### Option A — Standard Windows Installer (Recommended)
-
-1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest):
-   - **Installer (`Subflow-Setup-v0.3.4-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, skips locked-driver overwrites when `WinDivert64.sys` SHA-256 already matches, and supports 1-click in-app SHA-256-verified self-upgrades.
-   - **Portable (`Subflow-Portable-v0.3.4-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
-2. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
-3. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch.
-
-### Option B — Build from Source
-
-Prerequisites: **Windows 10 / 11 (x64)**, **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional if passing `-SkipInstaller`).
+Requires **Windows 10 / 11 (x64)**, **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional with `-SkipInstaller`):
 
 ```powershell
 git clone https://github.com/Zia6/subflow.git
@@ -151,101 +194,11 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 24-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.4-x64.exe` and `Subflow-Portable-v0.3.4-x64.zip` into `artifacts\release\`.
+`build-release.ps1` verifies pinned SHA-256 digests of official Microsoft-signed `WinDivert 2.2.2` binaries, publishes the single-file `Subflow.exe`, executes the automated `--selftest` regression suite, and packages both `Subflow-Setup-vX.Y.Z-x64.exe` and `Subflow-Portable-vX.Y.Z-x64.zip` under `artifacts\release\`.
 
 ---
 
-## Repository Structure
+## License &amp; Third-Party Notices
 
-```text
-subflow/
-├── assets/branding/          # Vector brand mark (logo.svg) & multi-size Windows icon (subflow.ico)
-├── docs/                     # Official product & 1-click download website (GitHub Pages)
-├── installer/                # Inno Setup 6 Windows installer script & localization (.iss / .isl)
-├── scripts/                  # SHA-256 driver verification, single-file publish & installer packaging
-├── src/Subflow/
-│   ├── Core/
-│   │   ├── Diagnostics/      # Automated loopback & boundary regression suite (--selftest)
-│   │   ├── Driver/           # WinDivert dual-stack engine, pre-SYN PID attribution & flow GC
-│   │   ├── Routing/          # IRuleMatcher (ExactPath / Directory / ProcessName) & policy integrity
-│   │   ├── Security/         # ICredentialProtector & Windows CurrentUser DPAPI secret encryption
-│   │   ├── Storage/          # Atomic temp-verify-replace JSON store & non-destructive recovery
-│   │   └── Transport/        # IProxyConnector (HTTP CONNECT / SOCKS5), TLS SNI, TTL DNS & relay
-│   ├── UI/                   # Embedded dark-mode desktop frontend (compiled into Subflow.exe)
-│   ├── MainForm.cs           # Win11 DWM Mica frameless window & WebView2 RPC bridge
-│   └── Program.cs            # Entrypoint & CLI harness
-├── Directory.Build.props     # Centralized version & deterministic build metadata
-└── Subflow.sln               # Visual Studio / .NET solution
-```
-
----
-
-## Security &amp; Privacy
-
-> [!IMPORTANT]
-> - **Zero Telemetry &amp; DPAPI Credential Protection**: Subflow makes **no** background network calls of its own (the only outbound probe is an on-demand `HEAD /generate_204` over TLS when you click **Ping**). Settings are written atomically to `%APPDATA%\Subflow\settings.json`, and proxy authentication passwords are encrypted at rest via **Windows DPAPI (`CurrentUser`)**—never persisted in plaintext or echoed to the UI DOM.
-> - **Explicit TCP Protocol Scope**: Subflow transparently diverts outbound **IPv4 and IPv6 TCP** streams belonging to matched rules (plus passive inbound UDP port 53 DNS snooping for display telemetry). Outbound UDP/QUIC datagrams and packets whose owning process exited prior to kernel PID attribution pass through directly and are counted via `unknownPidFlows`.
-> - **No TLS MITM / No Root CA**: Subflow only peeks the plaintext TLS `ClientHello` SNI extension before forwarding the raw byte stream verbatim. End-to-end TLS encryption and certificate verification remain 100% intact.
-> - **Official Microsoft-Signed Driver**: Uses unmodified `WinDivert 2.2.2` binaries (`WinDivert.dll` + WHQL-signed `WinDivert64.sys`, verified by pinned SHA-256 digests at build time), compatible with Windows 10/11 Secure Boot out of the box.
-
----
-
-## Code Signing Policy
-
-Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(pending program approval; official signed binaries will be built reproducibly via GitHub Actions)*.
-
-- **Committers and reviewers**: [@Zia6](https://github.com/Zia6)
-- **Approvers**: [@Zia6](https://github.com/Zia6)
-
-### Privacy Policy
-
-This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-
----
-
-## Known Limitations
-
-- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams are redirected. Outbound UDP/QUIC datagrams pass through directly (inbound UDP port 53 DNS responses are passively observed for display telemetry only, not intercepted as a DNS proxy).
-- **Pre-existing connections**: TCP sockets established before Subflow starts are not retroactively hijacked; trigger a new request or restart the target app after enabling rules.
-- **Short-lived &amp; detached processes**: Processes that exit before kernel PID attribution completes are left direct and counted via `unknownPidFlows`. Independent daemons launched via Windows services, scheduled tasks, WSL, or pre-existing background instances may not share the GUI process's ancestor chain.
-- **Administrator &amp; driver requirement**: Even without a TUN adapter, Subflow loads the Microsoft-signed `WinDivert64.sys` kernel driver and requires Administrator privileges. Pause or quit Subflow before running strict kernel-level anti-cheat games.
-- **Code signing**: Early release binaries are not yet Authenticode-signed, so Windows SmartScreen may show an unrecognized-app prompt; verify the SHA-256 digest shown on the release page if desired.
-
----
-
-## FAQ &amp; Troubleshooting
-
-<details>
-<summary><strong>Why does Subflow ask for Administrator privileges when starting the engine?</strong></summary>
-<p>Windows requires Administrator privileges to open a Windows Filtering Platform (WFP) packet callout driver (<code>WinDivert64.sys</code>) and to register the local inbound firewall allow rule for redirected loopback sockets. You can browse and edit rules without elevation, and click <strong>Activate Driver as Admin</strong> when ready.</p>
-</details>
-
-<details>
-<summary><strong>Does it conflict with kernel anti-cheat games (e.g., Valorant Vanguard / EAC)?</strong></summary>
-<p>Some strict kernel-level anti-cheat drivers flag active packet-diversion drivers like <code>WinDivert64.sys</code> while a protected game is running. Because Subflow leaves zero virtual adapters behind, simply pause or quit Subflow from the system tray before launching strict kernel anti-cheat titles.</p>
-</details>
-
-<details>
-<summary><strong>Does Subflow proxy UDP traffic (QUIC / HTTP/3)?</strong></summary>
-<p>Subflow currently focuses on dual-stack IPv4/IPv6 TCP redirection (plus passive inbound UDP port 53 DNS observation). Most desktop apps, IDEs, browsers, and APIs automatically fall back from QUIC (UDP 443) to HTTP/2 over TCP 443 when UDP is not proxied. Full SOCKS5 <code>UDP ASSOCIATE</code> support is on the roadmap.</p>
-</details>
-
----
-
-## Roadmap
-
-- [x] Dual-stack IPv4 &amp; IPv6 zero-TUN TCP transparent redirection
-- [x] 6-level subprocess tree inheritance with creation-time PID guard
-- [x] Multi-proxy pool (`HTTP CONNECT` &amp; `SOCKS5`), per-app proxy binding &amp; multiple profiles
-- [x] Multi-segment Post-Quantum TLS 1.3 SNI &amp; HTTP `Host` sniffing + Unified-Delay RTT testing
-- [ ] SOCKS5 `UDP ASSOCIATE` transparent UDP relay
-- [ ] Domain / CIDR / Port wildcard conditions per application rule
-- [ ] Automatic profile switching by active Wi-Fi SSID / network adapter
-- [ ] Export / Import shareable JSON profile bundles
-
----
-
-## License &amp; Acknowledgements
-
-- **Subflow** source code is distributed under the **[MIT License](./LICENSE)**.
-- Packet interception is powered by unmodified official **[WinDivert 2.2.2](https://github.com/basil00/WinDivert)** binaries by *basil00*, dual-licensed under LGPLv3 / GPLv2.
+- **Subflow** is licensed under the **[MIT License](./LICENSE)**.
+- Third-party component licenses (including unmodified official **[WinDivert 2.2.2](https://github.com/basil00/WinDivert)** under LGPL-3.0 / GPL-2.0 dynamic linking) are documented in **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**.

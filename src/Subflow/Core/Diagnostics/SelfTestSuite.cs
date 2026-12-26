@@ -916,19 +916,19 @@ public static class SelfTestSuite
         // Fragmented 204 status line -> OK
         byte[] ok204 = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nDate: Sat\r\n\r\n");
         using var frag204 = new DuplexMockStream(ok204, chunkSize: 4);
-        var (okGood, rttGood, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(frag204, "www.gstatic.com", CancellationToken.None)
+        var (okGood, rttGood, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(frag204, "cp.cloudflare.com", CancellationToken.None)
             .ConfigureAwait(false);
 
         // HTTP 502 error response -> must NOT pass!
         byte[] bad502 = Encoding.ASCII.GetBytes("HTTP/1.1 502 Bad Gateway\r\n\r\n");
         using var stream502 = new DuplexMockStream(bad502, chunkSize: bad502.Length);
-        var (okBad, _, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(stream502, "www.gstatic.com", CancellationToken.None)
+        var (okBad, _, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(stream502, "cp.cloudflare.com", CancellationToken.None)
             .ConfigureAwait(false);
 
-        byte[] sampleHello = BuildMinimalClientHello("www.googleapis.com");
+        byte[] sampleHello = BuildMinimalClientHello("api.github.com");
         string? sni = ProtocolSniffer.TryExtractTlsSni(sampleHello);
 
-        check(okGood && rttGood >= 1 && !okBad && sni == "www.googleapis.com",
+        check(okGood && rttGood >= 1 && !okBad && sni == "api.github.com",
             "Latency prober validates fragmented HTTP 204, rejects HTTP 502, and TLS SNI parser extracts hostname");
     }
 

@@ -1761,7 +1761,7 @@
           <div class="list-row" style="padding:15px 18px;">
             <div>
               <div id="lblSniTitle" style="font-size:13px;font-weight:600;">TLS SNI &amp; HTTP Host 域名嗅探</div>
-              <div id="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">从握手首包提取真实域名交由代理远端解析，防止本地 DNS 污染与 IPv6 超时</div>
+              <div id="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">从握手首包提取目标主机名交由上游代理远端解析，避免本地 DNS 缓存差异与双栈连接超时</div>
             </div>
             <div id="sniSwitch" class="switch" onclick="toggleGlobalSetting('sniffTlsSni')"></div>
           </div>
@@ -1824,7 +1824,7 @@
       <div class="modal-content">
         <div class="field">
           <label>节点名称</label>
-          <input id="pxName" type="text" placeholder="例如: Clash Mixed / US SOCKS5 / Office Gateway" />
+          <input id="pxName" type="text" placeholder="例如: Local HTTP Proxy / SSH SOCKS5 / Corp Gateway" />
         </div>
         <div class="field">
           <label>代理协议</label>
@@ -1967,7 +1967,7 @@
   <div id="discoverModal" class="modal-overlay" onclick="if(event.target===this)closeModal('discoverModal')">
     <div class="modal-dialog" style="width:540px;">
       <div class="modal-head">
-        <span>选择正在运行的应用</span>
+        <span id="discoverModalTitle">选择正在运行的应用</span>
         <button class="quiet-icon-btn" onclick="closeModal('discoverModal')">
           <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
         </button>
@@ -2109,7 +2109,13 @@
       nodeIdle: '无网络活动',
       exemptDirectBtn: '单独直连',
       procsUnit: '进程',
-      recentUnit: '瞬时留痕'
+      recentUnit: '瞬时留痕',
+      discoverTitle: '选择正在运行的应用',
+      discoverSearch: '搜索应用或进程...',
+      discoverScanning: '正在扫描运行中的应用...',
+      discoverEmpty: '无匹配应用',
+      discoverAdded: '已添加',
+      discoverAdd: '添加'
     },
     en: {
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
@@ -2136,7 +2142,13 @@
       nodeIdle: 'Idle',
       exemptDirectBtn: 'Exempt Direct',
       procsUnit: 'procs',
-      recentUnit: 'recent'
+      recentUnit: 'recent',
+      discoverTitle: 'Select Running Application',
+      discoverSearch: 'Search running apps or processes...',
+      discoverScanning: 'Scanning running applications...',
+      discoverEmpty: 'No matching applications',
+      discoverAdded: 'Added',
+      discoverAdd: 'Add'
     }
   };
 
@@ -2369,6 +2381,8 @@
     document.getElementById('titleLive').textContent = t('titleLive');
     document.getElementById('descLive').textContent = t('descLive');
     document.getElementById('btnClearConn').textContent = t('clearBtn');
+    document.getElementById('discoverModalTitle').textContent = t('discoverTitle');
+    document.getElementById('discoverSearch').placeholder = t('discoverSearch');
     updateBreadcrumb();
   }
 
@@ -3565,7 +3579,7 @@
   async function openDiscoverModal() {
     document.getElementById('discoverProxySelect').innerHTML = buildSelectProxyOptionsHtml('default');
     document.getElementById('discoverModal').classList.add('open');
-    document.getElementById('discoverList').innerHTML = `<div class="empty-state" style="padding:28px;">正在扫描运行中的应用...</div>`;
+    document.getElementById('discoverList').innerHTML = `<div class="empty-state" style="padding:28px;">${escapeHtml(t('discoverScanning'))}</div>`;
     const res = await rpc('discoverApps');
     discoveredApps = res.apps || [];
     renderDiscoveredList();
@@ -3576,7 +3590,7 @@
     const box = document.getElementById('discoverList');
     const existingPaths = new Set((getActiveProfile().rules || []).map(r => (r.executablePath || '').toLowerCase()));
     const filtered = discoveredApps.filter(a => !q || a.displayName.toLowerCase().includes(q) || a.processName.toLowerCase().includes(q));
-    if (filtered.length === 0) { box.innerHTML = `<div class="empty-state" style="padding:28px;">无匹配应用</div>`; return; }
+    if (filtered.length === 0) { box.innerHTML = `<div class="empty-state" style="padding:28px;">${escapeHtml(t('discoverEmpty'))}</div>`; return; }
 
     box.innerHTML = `<div class="inset-surface">` + filtered.map((a, i) => {
       const added = existingPaths.has((a.executablePath || '').toLowerCase());
@@ -3591,7 +3605,7 @@
             </div>
           </div>
           <button class="btn btn-sm ${added ? '' : 'btn-primary'}" ${added ? 'disabled' : ''} onclick="addDiscoveredApp(${i})">
-            ${added ? '已添加' : '添加'}
+            ${escapeHtml(added ? t('discoverAdded') : t('discoverAdd'))}
           </button>
         </div>
       `;

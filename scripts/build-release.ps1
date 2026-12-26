@@ -56,7 +56,7 @@ if ($LASTEXITCODE -ne 0) { throw "Self-test suite failed with code $LASTEXITCODE
 $PortableStage = Join-Path $RepoRoot "artifacts\portable_stage\Subflow"
 if (Test-Path (Split-Path $PortableStage)) { Remove-Item (Split-Path $PortableStage) -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PortableStage | Out-Null
-Copy-Item "$PublishDir\Subflow.exe", "$PublishDir\WinDivert.dll", "$PublishDir\WinDivert64.sys" -Destination $PortableStage
+Copy-Item "$PublishDir\Subflow.exe", "$PublishDir\WinDivert.dll", "$PublishDir\WinDivert64.sys", "$RepoRoot\LICENSE", "$RepoRoot\THIRD_PARTY_NOTICES.md" -Destination $PortableStage
 $PortableZip = Join-Path $ReleaseDir "Subflow-Portable-v$Version-x64.zip"
 Compress-Archive -Path $PortableStage -DestinationPath $PortableZip -CompressionLevel Optimal
 Remove-Item (Split-Path $PortableStage) -Recurse -Force

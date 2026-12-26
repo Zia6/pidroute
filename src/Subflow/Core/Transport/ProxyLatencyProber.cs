@@ -16,7 +16,7 @@ public static class ProxyLatencyProber
 
     public static async Task<(bool Ok, int LatencyMs, string Message)> ProbeAsync(
         ProxyServerConfig cfg,
-        string testHost = "www.gstatic.com",
+        string testHost = "cp.cloudflare.com",
         ushort testPort = 443,
         ProxyConnectorRegistry? registry = null)
     {
@@ -34,7 +34,7 @@ public static class ProxyLatencyProber
                 new ProxyConnectRequest(testHost, IPAddress.None, testPort, cfg),
                 cts.Token).ConfigureAwait(false);
 
-            // Complete full TLS handshake first so local proxy clients (Clash/Mihomo/Sing-box) dial the remote node
+            // Complete full TLS handshake first so chained or local proxy gateways establish the upstream circuit
             await using var ssl = new SslStream(netStream, leaveInnerStreamOpen: true);
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
@@ -101,13 +101,15 @@ public static class ProxyLatencyProber
     {
         (int Port, ProxyProtocol Proto, string Label)[] candidates =
         [
-            (7897, ProxyProtocol.Http, "Clash Verge / Mihomo (7897)"),
-            (7890, ProxyProtocol.Http, "Clash Mixed (7890)"),
-            (7891, ProxyProtocol.Socks5, "Clash SOCKS5 (7891)"),
-            (10808, ProxyProtocol.Socks5, "v2rayN SOCKS5 (10808)"),
-            (10809, ProxyProtocol.Http, "v2rayN HTTP (10809)"),
-            (2080, ProxyProtocol.Socks5, "Sing-box / NekoRay (2080)"),
-            (1080, ProxyProtocol.Socks5, "Local SOCKS5 (1080)")
+            (7897, ProxyProtocol.Http, "Local HTTP Proxy (7897)"),
+            (7890, ProxyProtocol.Http, "Local HTTP Proxy (7890)"),
+            (7891, ProxyProtocol.Socks5, "Local SOCKS5 Proxy (7891)"),
+            (10808, ProxyProtocol.Socks5, "Local SOCKS5 Proxy (10808)"),
+            (10809, ProxyProtocol.Http, "Local HTTP Proxy (10809)"),
+            (2080, ProxyProtocol.Socks5, "Local SOCKS5 Proxy (2080)"),
+            (1080, ProxyProtocol.Socks5, "Local SOCKS5 Proxy (1080)"),
+            (8080, ProxyProtocol.Http, "Local HTTP / Debug Proxy (8080)"),
+            (8888, ProxyProtocol.Http, "Local Debug Proxy (8888)")
         ];
 
         var tasks = candidates.Select(async c =>
