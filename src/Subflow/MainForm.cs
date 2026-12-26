@@ -5,6 +5,7 @@ using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Subflow.Core;
+using Subflow.Core.Diagnostics;
 using Subflow.Core.Driver;
 using Subflow.Core.Routing;
 using Subflow.Core.Storage;
@@ -101,7 +102,9 @@ public sealed class MainForm : Form
             }
         }
 
-        _engine = new WinDivertEngine(_settings);
+        _engine = demoMode || screenshotDir is not null
+            ? new WinDivertEngine(_settings, new AppLogger(Path.Combine(Path.GetTempPath(), "Subflow_DemoLogs")))
+            : new WinDivertEngine(_settings, AppLogger.Shared);
         if (!string.IsNullOrEmpty(_storageWarning))
             _engine.AddLog($"[Storage] {_storageWarning}");
         if (!demoMode)
@@ -787,6 +790,47 @@ public sealed class MainForm : Form
                 SendReply(reqId, new { ok = true });
                 break;
 
+            case "openLogFolder":
+            {
+                try
+                {
+                    Directory.CreateDirectory(AppLogger.Shared.LogDirectory);
+                    string logFile = AppLogger.Shared.ActiveLogFilePath;
+                    if (File.Exists(logFile))
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{logFile}\"") { UseShellExecute = true });
+                    }
+                    else
+                    {
+                        Process.Start(new ProcessStartInfo("explorer.exe", $"\"{AppLogger.Shared.LogDirectory}\"") { UseShellExecute = true });
+                    }
+                    SendReply(reqId, new { ok = true, path = AppLogger.Shared.ActiveLogFilePath });
+                }
+                catch (Exception ex)
+                {
+                    SendReply(reqId, new { ok = false, error = ex.Message });
+                }
+                break;
+            }
+
+            case "exportDiagnostics":
+            {
+                try
+                {
+                    string report = AppLogger.Shared.ExportDiagnosticBundle(
+                        UpdateService.GetCurrentVersionString(),
+                        WinDivertEngine.IsAdministrator(),
+                        _engine.IsRunning);
+                    Clipboard.SetText(report);
+                    SendReply(reqId, new { ok = true });
+                }
+                catch (Exception ex)
+                {
+                    SendReply(reqId, new { ok = false, error = ex.Message });
+                }
+                break;
+            }
+
             case "checkUpdate":
             {
                 var res = await CheckAndNotifyUpdateAsync(manualTrigger: true);
@@ -874,6 +918,7 @@ public sealed class MainForm : Form
     private object BuildFullState() => new
     {
         appVersion = UpdateService.GetCurrentVersionString(),
+        logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
         isRunning = _engine.IsRunning,
         isAdmin = WinDivertEngine.IsAdministrator(),

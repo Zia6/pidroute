@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Subflow.Core.Diagnostics;
 using Subflow.Core.Routing;
 using Subflow.Core.Transport;
 
@@ -38,7 +39,7 @@ public sealed class WinDivertEngine : IDisposable
     private readonly RuleProcessTreeService _processTreeService = new();
     private readonly DnsSnooper _dnsSnooper = new();
     private readonly LocalRelayServer _relay;
-    private readonly ConcurrentQueue<string> _logs = new();
+    private readonly AppLogger _logger;
     private readonly ConcurrentQueue<ConnectionRecord> _recentConnections = new();
     private readonly object _treeSnapshotLock = new();
     private Dictionary<string, RuleProcessTreeSummary> _cachedRuleTrees = new();
@@ -81,9 +82,10 @@ public sealed class WinDivertEngine : IDisposable
         return principal.IsInRole(WindowsBuiltInRole.Administrator);
     }
 
-    public WinDivertEngine(AppSettings initialSettings)
+    public WinDivertEngine(AppSettings initialSettings, AppLogger? logger = null)
     {
         _settings = initialSettings;
+        _logger = logger ?? AppLogger.Shared;
         _processTracker = new ProcessTreeTracker();
         _relay = new LocalRelayServer(LookupTrackedFlow, () => _settings, AddLog);
         RefreshProxyEndpointsCache(initialSettings);
@@ -1001,14 +1003,9 @@ public sealed class WinDivertEngine : IDisposable
         Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
     }
 
-    public List<string> GetRecentLogs() => _logs.Reverse().Take(80).ToList();
+    public List<string> GetRecentLogs() => _logger.GetRecentMemoryLines(100);
 
-    public void AddLog(string msg)
-    {
-        _logs.Enqueue($"[{DateTime.Now:HH:mm:ss}] {msg}");
-        while (_logs.Count > 120)
-            _logs.TryDequeue(out _);
-    }
+    public void AddLog(string msg) => _logger.LogAuto(msg);
 
     private void EnsureFirewallInboundRule(ushort relayPort)
     {

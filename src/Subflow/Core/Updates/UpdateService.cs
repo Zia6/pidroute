@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Subflow.Core.Diagnostics;
 
 namespace Subflow.Core.Updates;
 
@@ -164,6 +165,8 @@ public static class UpdateService
         // Reuse already downloaded package if its SHA-256 already matches
         if (File.Exists(finalPath) && VerifyFileSha256(finalPath, update.ExpectedSha256))
         {
+            if (customStageDir is null)
+                AppLogger.Shared.Info($"[Updater] Reusing cached SHA-256 verified package: {finalPath}");
             ReportProgressSafe(onProgressPercent, 100);
             return finalPath;
         }
@@ -174,7 +177,8 @@ public static class UpdateService
             update.AssetSizeBytes,
             preferredProxy,
             onProgressPercent,
-            ct).ConfigureAwait(false);
+            ct,
+            customStageDir).ConfigureAwait(false);
 
         if (!VerifyFileSha256(partPath, update.ExpectedSha256))
         {
@@ -183,6 +187,8 @@ public static class UpdateService
         }
 
         File.Move(partPath, finalPath, overwrite: true);
+        if (customStageDir is null)
+            AppLogger.Shared.Info($"[Updater] SHA-256 verified ({update.ExpectedSha256[..12]}...): {finalPath}");
         ReportProgressSafe(onProgressPercent, 100);
         return finalPath;
     }
@@ -410,7 +416,8 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
         long expectedBytes,
         ProxyServerConfig? preferredProxy,
         Action<int>? onProgressPercent,
-        CancellationToken ct)
+        CancellationToken ct,
+        string? customStageDir = null)
     {
         var errors = new List<string>();
 
@@ -434,10 +441,14 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
                         expectedBytes,
                         onProgressPercent,
                         ct).ConfigureAwait(false);
+                    if (customStageDir is null)
+                        AppLogger.Shared.Info($"[Updater] Downloaded release asset via proxy {preferredProxy.Host}:{preferredProxy.Port} (attempt {attempt})");
                     return;
                 }
                 catch (Exception ex) when (!ct.IsCancellationRequested)
                 {
+                    if (customStageDir is null)
+                        AppLogger.Shared.Warn($"[Updater] Proxy download attempt {attempt}/3 ({preferredProxy.Host}:{preferredProxy.Port}) failed: {ex.Message}");
                     if (attempt == 3)
                         errors.Add($"Proxy {preferredProxy.Host}:{preferredProxy.Port}: {ex.Message}");
                     else

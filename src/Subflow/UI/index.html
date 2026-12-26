@@ -1292,18 +1292,35 @@
   .field select option { background: #141418; color: #f4f4f5; }
   .grid-2 { display: grid; grid-template-columns: 1fr 125px; gap: 12px; }
 
-  .log-console {
+  .log-panel {
     margin-top: 14px;
     background: #0b0b0e;
     border: 1px solid var(--border-hairline);
     border-radius: var(--radius-lg);
-    padding: 11px 14px;
+    overflow: hidden;
+  }
+  .log-panel-head {
+    padding: 8px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.045);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
     font-size: 11px;
     color: var(--text-muted);
-    max-height: 150px;
-    overflow-y: auto;
-    line-height: 1.6;
+    background: rgba(255, 255, 255, 0.015);
   }
+  .log-console {
+    padding: 10px 14px;
+    font-size: 11px;
+    color: var(--text-muted);
+    max-height: 165px;
+    overflow-y: auto;
+    line-height: 1.65;
+  }
+  .log-line-err { color: #fca5a5; }
+  .log-line-warn { color: #fcd34d; }
+  .log-line-info { color: var(--text-muted); }
 
   /* ================= REFINED UPDATE CARD & NATIVE TOASTS ================= */
   .update-card-dialog {
@@ -1701,7 +1718,16 @@
           </table>
           <div id="connEmpty" class="empty-state">暂无活动连接记录</div>
         </div>
-        <div id="logBox" class="log-console mono" style="display:none;"></div>
+        <div id="logPanel" class="log-panel">
+          <div class="log-panel-head">
+            <span id="lblLogConsoleTitle" style="font-weight:550;color:var(--text-secondary);">内核与诊断日志 (自动落盘 · 账密已脱敏)</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button class="ghost-chip" style="padding:2px 8px;font-size:10.5px;" onclick="copyDiagnosticLogs()" id="btnCopyLogsLive">复制诊断日志</button>
+              <button class="ghost-chip" style="padding:2px 8px;font-size:10.5px;" onclick="openLogFolder()" id="btnOpenLogsLive">打开日志目录</button>
+            </div>
+          </div>
+          <div id="logBox" class="log-console mono"></div>
+        </div>
       </div>
     </section>
 
@@ -1749,6 +1775,17 @@
             </div>
             <input id="relayPortInput" class="mono" type="number" value="34010" onchange="updateRelayPort(this.value)"
               style="width:96px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--border-hairline);background:#0b0b0e;color:var(--text-primary);text-align:right;outline:none;user-select:text;" />
+          </div>
+
+          <div class="list-row" style="padding:15px 18px;">
+            <div style="min-width:0;flex:1;">
+              <div id="lblDiagLogsTitle" style="font-size:13px;font-weight:600;">运行与故障诊断日志</div>
+              <div id="lblDiagLogsDesc" class="mono" style="font-size:11px;color:var(--text-muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">%LOCALAPPDATA%\Subflow\logs\subflow.log（2 MB × 3 自动轮转）</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+              <button id="btnCopyLogsPref" class="btn btn-sm" onclick="copyDiagnosticLogs()">复制诊断日志</button>
+              <button id="btnOpenLogsPref" class="btn btn-sm" onclick="openLogFolder()">打开日志目录</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2877,8 +2914,34 @@
 
     const logs = appState.logs || [];
     const logBox = document.getElementById('logBox');
-    logBox.style.display = logs.length > 0 ? 'block' : 'none';
-    logBox.innerHTML = logs.map(l => `<div>${escapeHtml(l)}</div>`).join('');
+    if (logs.length === 0) {
+      const isEn = appState.settings && appState.settings.language === 'en';
+      logBox.innerHTML = `<div style="color:var(--text-faint);">${isEn ? 'No engine log entries yet.' : '暂无日志记录'}</div>`;
+    } else {
+      logBox.innerHTML = logs.map(l => {
+        let cls = 'log-line-info';
+        if (l.includes('[ERROR]')) cls = 'log-line-err';
+        else if (l.includes('[WARN]')) cls = 'log-line-warn';
+        return `<div class="${cls}">${escapeHtml(l)}</div>`;
+      }).join('');
+    }
+  }
+
+  async function openLogFolder() {
+    const res = await rpc('openLogFolder');
+    if (res && res.ok === false && res.error) {
+      showToast(res.error, 'error');
+    }
+  }
+
+  async function copyDiagnosticLogs() {
+    const res = await rpc('exportDiagnostics');
+    const isEn = appState.settings && appState.settings.language === 'en';
+    if (res && res.ok) {
+      showToast(isEn ? 'Sanitized diagnostic logs copied to clipboard' : '脱敏诊断日志已复制到剪贴板', 'success');
+    } else {
+      showToast((res && res.error) || 'Copy failed', 'error');
+    }
   }
 
   function syncSettingsTab() {
@@ -2886,6 +2949,23 @@
     document.getElementById('autoStartSwitch').classList.toggle('on', !!appState.settings.autoStartEngine);
     document.getElementById('autoUpdateSwitch').classList.toggle('on', !!appState.settings.autoCheckUpdates);
     document.getElementById('relayPortInput').value = appState.settings.localRelayPort || 34010;
+    const isEn = appState.settings && appState.settings.language === 'en';
+    const pathDesc = document.getElementById('lblDiagLogsDesc');
+    if (pathDesc && appState.logFilePath) {
+      pathDesc.textContent = `${appState.logFilePath} (${isEn ? '2 MB × 3 rolling' : '2 MB × 3 自动轮转'})`;
+    }
+    document.getElementById('lblLogConsoleTitle').textContent = isEn
+      ? 'Engine & Diagnostic Logs (Persistent · Credentials Redacted)'
+      : '内核与诊断日志 (自动落盘 · 账密已脱敏)';
+    document.getElementById('lblDiagLogsTitle').textContent = isEn ? 'Diagnostic & Crash Logs' : '运行与故障诊断日志';
+    for (const id of ['btnCopyLogsLive', 'btnCopyLogsPref']) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = isEn ? 'Copy Logs' : '复制诊断日志';
+    }
+    for (const id of ['btnOpenLogsLive', 'btnOpenLogsPref']) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = isEn ? 'Open Folder' : '打开日志目录';
+    }
     renderUpdateIndicators();
   }
 

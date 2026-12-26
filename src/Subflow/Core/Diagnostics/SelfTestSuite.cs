@@ -85,6 +85,9 @@ public static class SelfTestSuite
         // 13. Frameless window Win32 WS_MINIMIZEBOX taskbar click-to-minimize style & pure client bounds
         TestFramelessWindowTaskbarMinimizeStyle(Check);
 
+        // 14. Persistent rolling AppLogger rotation & automatic credential redaction
+        TestRollingAppLoggerAndSecretRedaction(Check);
+
         // Live local port scanner (+ real proxy probe outside headless CI)
         var detected = await ProxyLatencyProber.DetectLocalProxiesAsync().ConfigureAwait(false);
         Check(detected is not null, $"Local proxy port scanner completed ({detected?.Count ?? 0} active port(s))");
@@ -179,6 +182,40 @@ public static class SelfTestSuite
 
         check(hasMinAndSysMenu && pureClientArea && minimizedViaSysCommand && backgroundSendReplySafe,
             "Frameless MainForm supports Win32 taskbar SC_MINIMIZE and thread-safe background SendReply");
+    }
+
+    private static void TestRollingAppLoggerAndSecretRedaction(Action<bool, string> check)
+    {
+        string logDir = Path.Combine(Path.GetTempPath(), "Subflow_LogTest_" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            var logger = new AppLogger(logDir, maxFileBytes: 4096, maxArchiveCount: 2);
+            logger.Warn("Auth test http://alice:superSecret123@10.0.0.5:8080 and Proxy-Authorization: Basic dXNlcjpwYXNz and dpapi:AQAAANCMnd8BFdER");
+
+            string bundle = logger.ExportDiagnosticBundle("0.4.3", isAdmin: false, isEngineRunning: false);
+            bool redactedOk = !bundle.Contains("superSecret123", StringComparison.Ordinal) &&
+                              !bundle.Contains("dXNlcjpwYXNz", StringComparison.Ordinal) &&
+                              !bundle.Contains("AQAAANCMnd8BFdER", StringComparison.Ordinal) &&
+                              bundle.Contains("http://alice:***@", StringComparison.Ordinal) &&
+                              bundle.Contains("dpapi:***", StringComparison.Ordinal);
+
+            // Write > 12 KB to trigger rotation across subflow.log, subflow.1.log, subflow.2.log (and cap subflow.3.log)
+            string payloadLine = new string('x', 420);
+            for (int i = 0; i < 35; i++)
+                logger.Info($"Rolling entry #{i} {payloadLine}");
+
+            bool activeExists = File.Exists(Path.Combine(logDir, "subflow.log"));
+            bool arch1Exists = File.Exists(Path.Combine(logDir, "subflow.1.log"));
+            bool arch2Exists = File.Exists(Path.Combine(logDir, "subflow.2.log"));
+            bool arch3Absent = !File.Exists(Path.Combine(logDir, "subflow.3.log"));
+
+            check(redactedOk && activeExists && arch1Exists && arch2Exists && arch3Absent,
+                "AppLogger redacts proxy credentials/DPAPI tokens and rotates bounded rolling log files");
+        }
+        finally
+        {
+            try { if (Directory.Exists(logDir)) Directory.Delete(logDir, recursive: true); } catch { }
+        }
     }
 
     private static async Task TestUpdateResumableRangeDownloadAsync(Action<bool, string> check)

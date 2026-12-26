@@ -86,9 +86,21 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
+        Application.ThreadException += (_, e) =>
+            AppLogger.Shared.Error($"[Unhandled UI ThreadException] {e.Exception}");
+        AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            AppLogger.Shared.Error($"[Unhandled AppDomain Exception] {e.ExceptionObject}");
+        TaskScheduler.UnobservedTaskException += (_, e) =>
+        {
+            AppLogger.Shared.Error($"[Unobserved Task Exception] {e.Exception.Flatten().InnerException?.Message ?? e.Exception.Message}");
+            e.SetObserved();
+        };
+
         bool forceAutoStart = args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
         bool startMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         bool enableUpdateCheck = args.Contains("--enable-update-check", StringComparer.OrdinalIgnoreCase);
+        AppLogger.Shared.Info($"Subflow starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={startMinimized})");
         Application.Run(new MainForm(forceAutoStart, startMinimized, enableUpdateCheck: enableUpdateCheck));
         return 0;
     }
