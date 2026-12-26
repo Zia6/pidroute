@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Subflow.Core;
+namespace Subflow.Core.Driver;
 
 internal static unsafe class WinDivertNative
 {
@@ -9,6 +9,7 @@ internal static unsafe class WinDivertNative
 
     public const byte WINDIVERT_EVENT_NETWORK_PACKET = 0;
     public const byte WINDIVERT_EVENT_SOCKET_CONNECT = 4;
+    public const byte WINDIVERT_EVENT_SOCKET_CLOSE = 7;
 
     public const ulong WINDIVERT_FLAG_SNIFF = 0x0001;
     public const ulong WINDIVERT_FLAG_RECV_ONLY = 0x0004;
@@ -39,6 +40,8 @@ internal static unsafe class WinDivertNative
         [FieldOffset(16)] public ulong SocketEndpointId;
         [FieldOffset(24)] public ulong SocketParentEndpointId;
         [FieldOffset(32)] public uint SocketProcessId;
+        [FieldOffset(36)] public fixed uint SocketLocalAddr[4];
+        [FieldOffset(52)] public fixed uint SocketRemoteAddr[4];
         [FieldOffset(68)] public ushort SocketLocalPort;
         [FieldOffset(70)] public ushort SocketRemotePort;
         [FieldOffset(72)] public byte SocketProtocol;

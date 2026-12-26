@@ -5,6 +5,10 @@ using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Subflow.Core;
+using Subflow.Core.Driver;
+using Subflow.Core.Routing;
+using Subflow.Core.Storage;
+using Subflow.Core.Transport;
 
 namespace Subflow;
 
@@ -13,9 +17,11 @@ public sealed class MainForm : Form
     private readonly WebView2 _webView;
     private readonly NotifyIcon _trayIcon;
     private readonly ToolStripMenuItem _trayToggleItem;
+    private readonly ISettingsStore _settingsStore;
     private readonly WinDivertEngine _engine;
     private readonly EventWaitHandle? _shutdownEvent;
     private AppSettings _settings;
+    private string? _storageWarning;
     private readonly bool _forceAutoStart;
     private readonly bool _startMinimized;
     private readonly string? _screenshotDir;
@@ -44,9 +50,24 @@ public sealed class MainForm : Form
         _screenshotDir = screenshotDir;
         _demoMode = demoMode;
         _demoLang = demoLang;
-        _settings = demoMode ? BuildDemoSettings(demoLang) : AppSettings.Load();
+        _settingsStore = new JsonSettingsStore();
+
+        if (demoMode)
+        {
+            _settings = BuildDemoSettings(demoLang);
+        }
+        else
+        {
+            var loadRes = _settingsStore.Load(() => ProxyLatencyProber.DetectLocalProxiesAsync().GetAwaiter().GetResult());
+            _settings = loadRes.Settings;
+            _storageWarning = loadRes.WarningMessage;
+        }
+
         _engine = new WinDivertEngine(_settings);
-        if (!demoMode) HydrateAllProfileRuleIcons();
+        if (!string.IsNullOrEmpty(_storageWarning))
+            _engine.AddLog($"[Storage] {_storageWarning}");
+        if (!demoMode)
+            HydrateAllProfileRuleIcons();
 
         Text = "Subflow";
         FormBorderStyle = FormBorderStyle.None;
@@ -125,11 +146,11 @@ public sealed class MainForm : Form
         {
             int dark = 1;
             DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
-            int cornerPref = 2; // DWMWCP_ROUND
+            int cornerPref = 2;
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
             int borderColor = 0x00242220;
             DwmSetWindowAttribute(hwnd, 34, ref borderColor, sizeof(int));
-            int backdrop = 2; // Mica
+            int backdrop = 2;
             DwmSetWindowAttribute(hwnd, 38, ref backdrop, sizeof(int));
         }
         catch { }
@@ -266,6 +287,7 @@ public sealed class MainForm : Form
                 {
                     isRunning = _engine.IsRunning,
                     isAdmin = WinDivertEngine.IsAdministrator(),
+                    unknownPidFlows = _engine.UnknownPidFlowCount,
                     connections = _engine.GetRecentConnectionsSnapshot(),
                     logs = _engine.GetRecentLogs()
                 });
@@ -297,16 +319,133 @@ public sealed class MainForm : Form
             {
                 var settingsJson = msg.GetProperty("settings").GetRawText();
                 var parsed = JsonSerializer.Deserialize<AppSettings>(settingsJson, JsonOpts);
-                if (parsed is not null)
+                if (parsed is null)
                 {
-                    parsed.EnsureValidStructure();
-                    _settings = parsed;
-                    HydrateAllProfileRuleIcons();
-                    _settings.Save();
-                    _engine.UpdateSettings(_settings);
-                    UpdateTrayState();
+                    SendReply(reqId, new { ok = false, error = "Failed to deserialize settings payload.", state = BuildFullState() });
+                    break;
                 }
-                SendReply(reqId, new { ok = true, state = BuildFullState() });
+
+                // Reattach in-memory decrypted DPAPI secrets by proxy ID so UI round-trips never erase stored credentials
+                var existingSecrets = _settings.Proxies.ToDictionary(p => p.Id, p => (p.Password, p.EncryptedPassword));
+                foreach (var px in parsed.Proxies)
+                {
+                    if (existingSecrets.TryGetValue(px.Id, out var sec))
+                    {
+                        px.Password = sec.Password;
+                        px.EncryptedPassword = sec.EncryptedPassword;
+                    }
+                }
+
+                parsed.EnsureValidStructure();
+                var saveRes = _settingsStore.Save(parsed);
+                if (!saveRes.Ok)
+                {
+                    _engine.AddLog($"[Storage Error] Failed to save settings: {saveRes.ErrorMessage}");
+                    SendReply(reqId, new { ok = false, error = saveRes.ErrorMessage, state = BuildFullState() });
+                    break;
+                }
+
+                _storageWarning = null;
+                _settings = parsed;
+                HydrateAllProfileRuleIcons();
+                _engine.UpdateSettings(_settings);
+                UpdateTrayState();
+                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
+                break;
+            }
+
+            case "upsertProxy":
+            {
+                var proxyJson = msg.GetProperty("proxy").GetRawText();
+                var incoming = JsonSerializer.Deserialize<ProxyServerConfig>(proxyJson, JsonOpts);
+                if (incoming is null)
+                {
+                    SendReply(reqId, new { ok = false, error = "Invalid proxy configuration." });
+                    break;
+                }
+
+                string? newPass = msg.TryGetProperty("newPassword", out var np) ? np.GetString() : null;
+                bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
+
+                var existing = _settings.Proxies.FirstOrDefault(p => p.Id == incoming.Id);
+                if (clearPass || string.IsNullOrEmpty(incoming.Username))
+                {
+                    incoming.Password = null;
+                    incoming.EncryptedPassword = null;
+                }
+                else if (!string.IsNullOrEmpty(newPass))
+                {
+                    incoming.Password = newPass;
+                }
+                else if (existing is not null)
+                {
+                    incoming.Password = existing.Password;
+                    incoming.EncryptedPassword = existing.EncryptedPassword;
+                }
+
+                if (existing is not null)
+                {
+                    incoming.LastLatencyMs = existing.LastLatencyMs;
+                    int idx = _settings.Proxies.IndexOf(existing);
+                    _settings.Proxies[idx] = incoming;
+                }
+                else
+                {
+                    _settings.Proxies.Add(incoming);
+                }
+
+                if (string.IsNullOrWhiteSpace(_settings.DefaultProxyId))
+                    _settings.DefaultProxyId = incoming.Id;
+
+                var saveRes = _settingsStore.Save(_settings);
+                if (!saveRes.Ok)
+                {
+                    SendReply(reqId, new { ok = false, error = saveRes.ErrorMessage, state = BuildFullState() });
+                    break;
+                }
+
+                _storageWarning = null;
+                _engine.UpdateSettings(_settings);
+                UpdateTrayState();
+                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
+                break;
+            }
+
+            case "analyzeDeleteProxy":
+            {
+                string pxId = msg.GetProperty("proxyId").GetString() ?? "";
+                var impact = RoutingPolicyService.AnalyzeProxyDeletionImpact(_settings, pxId);
+                SendReply(reqId, new { impact });
+                break;
+            }
+
+            case "confirmDeleteProxy":
+            {
+                string pxId = msg.GetProperty("proxyId").GetString() ?? "";
+                string stratRaw = msg.TryGetProperty("strategy", out var sp) ? (sp.GetString() ?? "") : "";
+                string? replacementId = msg.TryGetProperty("replacementProxyId", out var rp) ? rp.GetString() : null;
+
+                var strategy = Enum.TryParse<ProxyRemovalStrategy>(stratRaw, ignoreCase: true, out var parsedStrat)
+                    ? parsedStrat
+                    : ProxyRemovalStrategy.RebindToReplacement;
+
+                var (removedOk, err) = RoutingPolicyService.RemoveProxy(_settings, pxId, strategy, replacementId);
+                if (!removedOk)
+                {
+                    SendReply(reqId, new { ok = false, error = err, state = BuildFullState() });
+                    break;
+                }
+
+                var saveRes = _settingsStore.Save(_settings);
+                if (!saveRes.Ok)
+                {
+                    SendReply(reqId, new { ok = false, error = saveRes.ErrorMessage, state = BuildFullState() });
+                    break;
+                }
+
+                _engine.UpdateSettings(_settings);
+                UpdateTrayState();
+                SendReply(reqId, new { ok = true, error = (string?)null, state = BuildFullState() });
                 break;
             }
 
@@ -319,12 +458,23 @@ public sealed class MainForm : Form
                     SendReply(reqId, new { ok = false, latencyMs = -1, message = "Invalid proxy config" });
                     break;
                 }
-                var (ok, ms, message) = await LocalRelayServer.TestProxyAsync(proxyCfg);
+
+                string? modalNewPass = msg.TryGetProperty("newPassword", out var np) ? np.GetString() : null;
+                bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
                 var existing = _settings.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
+
+                if (clearPass || string.IsNullOrEmpty(proxyCfg.Username))
+                    proxyCfg.Password = null;
+                else if (!string.IsNullOrEmpty(modalNewPass))
+                    proxyCfg.Password = modalNewPass;
+                else if (existing is not null)
+                    proxyCfg.Password = existing.Password;
+
+                var (ok, ms, message) = await ProxyLatencyProber.ProbeAsync(proxyCfg);
                 if (existing is not null)
                 {
                     existing.LastLatencyMs = ok ? Math.Max(1, ms) : -1;
-                    _settings.Save();
+                    _settingsStore.Save(_settings);
                 }
                 SendReply(reqId, new { ok, latencyMs = ok ? Math.Max(1, ms) : -1, message, state = BuildFullState() });
                 break;
@@ -334,18 +484,18 @@ public sealed class MainForm : Form
             {
                 var tasks = _settings.Proxies.Select(async px =>
                 {
-                    var (ok, ms, _) = await LocalRelayServer.TestProxyAsync(px);
+                    var (ok, ms, _) = await ProxyLatencyProber.ProbeAsync(px);
                     px.LastLatencyMs = ok ? ms : -1;
                 });
                 await Task.WhenAll(tasks);
-                _settings.Save();
+                _settingsStore.Save(_settings);
                 SendReply(reqId, new { ok = true, state = BuildFullState() });
                 break;
             }
 
             case "detectLocalProxies":
             {
-                var found = await LocalRelayServer.DetectLocalProxiesAsync();
+                var found = await ProxyLatencyProber.DetectLocalProxiesAsync();
                 SendReply(reqId, new { proxies = found });
                 break;
             }
@@ -430,11 +580,38 @@ public sealed class MainForm : Form
         }
     }
 
+    /// <summary>
+    /// Projects application state for WebView2 while stripping all raw/encrypted credential secrets.
+    /// </summary>
     private object BuildFullState() => new
     {
         isRunning = _engine.IsRunning,
         isAdmin = WinDivertEngine.IsAdministrator(),
-        settings = _settings,
+        storageWarning = _storageWarning,
+        unknownPidFlows = _engine.UnknownPidFlowCount,
+        settings = new
+        {
+            _settings.SchemaVersion,
+            _settings.Language,
+            _settings.LocalRelayPort,
+            _settings.SniffTlsSni,
+            _settings.UseDnsFallbackForTarget,
+            _settings.AutoStartEngine,
+            _settings.DefaultProxyId,
+            _settings.ActiveProfileId,
+            proxies = _settings.Proxies.Select(p => new
+            {
+                p.Id,
+                p.Name,
+                Protocol = p.Protocol.ToString(),
+                p.Host,
+                p.Port,
+                p.Username,
+                hasPassword = p.HasPassword,
+                p.LastLatencyMs
+            }).ToList(),
+            profiles = _settings.Profiles
+        },
         connections = _engine.GetRecentConnectionsSnapshot(),
         logs = _engine.GetRecentLogs()
     };
@@ -449,7 +626,7 @@ public sealed class MainForm : Form
         [
             new ProxyServerConfig { Id = "px-clash", Name = "Clash Mixed", Protocol = ProxyProtocol.Http, Host = "127.0.0.1", Port = 7890, LastLatencyMs = 46 },
             new ProxyServerConfig { Id = "px-us", Name = "US Dev SOCKS5", Protocol = ProxyProtocol.Socks5, Host = "127.0.0.1", Port = 10808, LastLatencyMs = 134 },
-            new ProxyServerConfig { Id = "px-corp", Name = "Corp Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", LastLatencyMs = 18 }
+            new ProxyServerConfig { Id = "px-corp", Name = "Corp Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", Password = "redacted", LastLatencyMs = 18 }
         ],
         DefaultProxyId = "px-clash",
         ActiveProfileId = "prof-dev",
@@ -462,10 +639,10 @@ public sealed class MainForm : Form
                 DefaultProxyId = "px-clash",
                 Rules =
                 [
-                    new AppRule { Id = "r1", DisplayName = "AI Coding IDE", ProcessName = "Code.exe", DirectoryPrefix = @"C:\Program Files\IDE", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true },
-                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", ProcessName = "git.exe; node.exe", DirectoryPrefix = @"C:\Program Files\nodejs", Action = RuleAction.Proxy, ProxyId = "px-us", IncludeSpawned = true, Enabled = true },
-                    new AppRule { Id = "r3", DisplayName = "Internal DB Client", ProcessName = "datagrip64.exe", DirectoryPrefix = @"C:\Program Files\JetBrains", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true },
-                    new AppRule { Id = "r4", DisplayName = "Telemetry Updater", ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true }
+                    new AppRule { Id = "r1", DisplayName = "AI Coding IDE", MatchScope = RuleMatchScope.ExactPath, ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true },
+                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-us", IncludeSpawned = true, Enabled = true },
+                    new AppRule { Id = "r3", DisplayName = "Internal DB Client", MatchScope = RuleMatchScope.ExactPath, ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true },
+                    new AppRule { Id = "r4", DisplayName = "Telemetry Updater", MatchScope = RuleMatchScope.ProcessName, ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true }
                 ]
             }
         ]
@@ -475,7 +652,31 @@ public sealed class MainForm : Form
     {
         isRunning = true,
         isAdmin = true,
-        settings = _settings,
+        storageWarning = (string?)null,
+        unknownPidFlows = 0L,
+        settings = new
+        {
+            _settings.SchemaVersion,
+            _settings.Language,
+            _settings.LocalRelayPort,
+            _settings.SniffTlsSni,
+            _settings.UseDnsFallbackForTarget,
+            _settings.AutoStartEngine,
+            _settings.DefaultProxyId,
+            _settings.ActiveProfileId,
+            proxies = _settings.Proxies.Select(p => new
+            {
+                p.Id,
+                p.Name,
+                Protocol = p.Protocol.ToString(),
+                p.Host,
+                p.Port,
+                p.Username,
+                hasPassword = p.HasPassword,
+                p.LastLatencyMs
+            }).ToList(),
+            profiles = _settings.Profiles
+        },
         connections = BuildDemoConnections(),
         logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
     };
@@ -484,6 +685,7 @@ public sealed class MainForm : Form
     {
         isRunning = true,
         isAdmin = true,
+        unknownPidFlows = 0L,
         connections = BuildDemoConnections(),
         logs = new[] { "[11:40:02] Engine started (local relay :34010, default proxy: Clash Mixed)" }
     };
@@ -551,7 +753,7 @@ public sealed class MainForm : Form
     private void UpdateTrayState()
     {
         bool active = _engine.IsRunning;
-        var defPx = _settings.ResolveProxyForRule(null);
+        var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
         var newIcon = CreateDynamicIcon(active);
         Icon = newIcon;
         _trayIcon.Icon = newIcon;
@@ -612,7 +814,6 @@ public sealed class MainForm : Form
             using var borderSpec = new Pen(Color.FromArgb(75, 255, 255, 255), 1f);
             g.DrawPath(borderSpec, path);
 
-            // Stylized 'S' flow glyph
             using var pen = new Pen(Color.FromArgb(244, 244, 245), 2.5f)
             {
                 StartCap = LineCap.Round,

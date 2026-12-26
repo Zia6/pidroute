@@ -1,0 +1,577 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Subflow.Core.Driver;
+using Subflow.Core.Routing;
+using Subflow.Core.Security;
+using Subflow.Core.Storage;
+using Subflow.Core.Transport;
+
+namespace Subflow.Core.Diagnostics;
+
+/// <summary>
+/// Comprehensive deterministic &amp; loopback regression test suite covering WinDivert ABI layout,
+/// process-tree rule boundaries, referential integrity, atomic DPAPI storage, HTTP CONNECT
+/// coalesced payload framing, dual-stack socket attribution, DNS TTL bounds, staged bind rollback,
+/// half-close vs fault status, and HTTP 204 probe status validation.
+/// </summary>
+public static class SelfTestSuite
+{
+    public static async Task<int> RunAllAsync(bool isCi)
+    {
+        var lines = new List<string>();
+        int failures = 0;
+
+        void Check(bool cond, string label)
+        {
+            lines.Add($"{(cond ? "[PASS]" : "[FAIL]")} {label}");
+            if (!cond) failures++;
+        }
+
+        // 0. WinDivert ABI & Kernel Filter Compilation
+        var (sAddr, sIp4, sIp6, sTcp, sUdp) = GetStructSizes();
+        Check(sAddr == 80 && sIp4 == 20 && sIp6 == 40 && sTcp == 20 && sUdp == 8,
+            $"WinDivert ABI struct layout ({sAddr}/{sIp4}/{sIp6}/{sTcp}/{sUdp})");
+
+        bool sockFilterOk = WinDivertNative.WinDivertHelperCompileFilter(
+            "event == CONNECT", WinDivertNative.WINDIVERT_LAYER_SOCKET, IntPtr.Zero, 0, out _, out uint sockErr);
+        int rp = 34010;
+        string netFilter =
+            $"not impostor and (" +
+            $"(tcp and (outbound or loopback or tcp.DstPort == {rp} or tcp.SrcPort == {rp})) or " +
+            $"(ipv6 and tcp and (outbound or loopback or tcp.DstPort == {rp} or tcp.SrcPort == {rp})) or " +
+            $"(udp and not outbound and udp.SrcPort == 53) or " +
+            $"(ipv6 and udp and not outbound and udp.SrcPort == 53))";
+        bool netFilterOk = WinDivertNative.WinDivertHelperCompileFilter(
+            netFilter, WinDivertNative.WINDIVERT_LAYER_NETWORK, IntPtr.Zero, 0, out _, out uint netErr);
+        Check(sockFilterOk && netFilterOk, $"WinDivert SOCKET & NETWORK filter compilation (err={sockErr}/{netErr})");
+
+        // 1. Issue #1: ExactPath single-EXE rule boundaries & anti-PID-reuse ancestor walk
+        TestRuleMatchBoundaries(Check);
+
+        // 2. Issue #2: Proxy deletion impact & fail-closed missing bound proxy
+        TestProxyReferentialIntegrity(Check);
+
+        // 3 & 4. Issue #3 & #4: Corrupt file preservation, atomic .bak save & DPAPI credential encryption
+        TestAtomicStorageAndDpapiSecrets(Check);
+
+        // 5. Issue #5: HTTP CONNECT coalesced server-first bytes & fragmented headers over live loopback relay
+        await TestHttpConnectCoalescedAndLoopbackRelayAsync(Check).ConfigureAwait(false);
+
+        // 6. Issue #6: Dual-stack separate socket attribution & remote-port verification
+        TestDualStackSocketAttribution(Check);
+
+        // 7. Issue #7: DNS TTL expiration, bounded capacity & shared-IP target safety
+        TestDnsTtlAndSharedIpSafety(Check);
+
+        // 8. Issue #8: LocalRelayServer staged rollback when second listener fails to bind
+        TestRelayStagedBindRollback(Check);
+
+        // 9. Issue #9: Bidirectional pump half-close EOF ("Closed") vs mid-stream fault ("Error")
+        await TestBidirectionalPumpHalfCloseAndFaultAsync(Check).ConfigureAwait(false);
+
+        // 10. Issue #10: Latency prober fragmented HTTP 204 acceptance vs HTTP 502 rejection + TLS SNI
+        await TestProbeStatusFramingAndTlsSniAsync(Check).ConfigureAwait(false);
+
+        // Live local port scanner (+ real proxy probe outside headless CI)
+        var detected = await ProxyLatencyProber.DetectLocalProxiesAsync().ConfigureAwait(false);
+        Check(detected is not null, $"Local proxy port scanner completed ({detected?.Count ?? 0} active port(s))");
+
+        if (!isCi && detected is { Count: > 0 })
+        {
+            var px = new ProxyServerConfig
+            {
+                Host = detected[0].Host,
+                Port = detected[0].Port,
+                Protocol = detected[0].SuggestedProtocol
+            };
+            var (ok, ms, msg) = await ProxyLatencyProber.ProbeAsync(px).ConfigureAwait(false);
+            Check(ok && ms >= 1, $"Live post-TLS HTTP 204 probe via {px.Host}:{px.Port} -> {msg}");
+        }
+
+        Console.WriteLine(string.Join(Environment.NewLine, lines));
+        return failures == 0 ? 0 : 1;
+    }
+
+    private static unsafe (int Addr, int Ip4, int Ip6, int Tcp, int Udp) GetStructSizes() => (
+        sizeof(WinDivertNative.WINDIVERT_ADDRESS),
+        sizeof(WinDivertNative.WINDIVERT_IPHDR),
+        sizeof(WinDivertNative.WINDIVERT_IPV6HDR),
+        sizeof(WinDivertNative.WINDIVERT_TCPHDR),
+        sizeof(WinDivertNative.WINDIVERT_UDPHDR)
+    );
+
+    private static void TestRuleMatchBoundaries(Action<bool, string> check)
+    {
+        var matcher = new ProcessRuleMatcher();
+        var rule = new AppRule
+        {
+            DisplayName = "Target IDE",
+            MatchScope = RuleMatchScope.ExactPath,
+            ProcessName = "ide.exe",
+            ExecutablePath = @"C:\Apps\Suite\ide.exe",
+            DirectoryPrefix = @"C:\Apps\Suite", // Even if populated from legacy JSON, ExactPath must ignore folder/name!
+            Action = RuleAction.Proxy,
+            IncludeSpawned = true,
+            Enabled = true
+        };
+
+        var table = new Dictionary<uint, ProcessMetadata>
+        {
+            [100] = new() { Pid = 100, ParentPid = 4, CreationFileTime = 1000, FullPath = @"C:\Apps\Suite\ide.exe", ProcessName = "ide.exe" },
+            [101] = new() { Pid = 101, ParentPid = 100, CreationFileTime = 1500, FullPath = @"C:\Windows\System32\curl.exe", ProcessName = "curl.exe" },
+            [102] = new() { Pid = 102, ParentPid = 4, CreationFileTime = 1200, FullPath = @"C:\Apps\Suite\sibling_tool.exe", ProcessName = "sibling_tool.exe" },
+            [103] = new() { Pid = 103, ParentPid = 4, CreationFileTime = 1300, FullPath = @"D:\Other\ide.exe", ProcessName = "ide.exe" },
+            // PID 200 created AFTER child 201 (simulates recycled parent PID)
+            [200] = new() { Pid = 200, ParentPid = 4, CreationFileTime = 9000, FullPath = @"C:\Apps\Suite\ide.exe", ProcessName = "ide.exe" },
+            [201] = new() { Pid = 201, ParentPid = 200, CreationFileTime = 5000, FullPath = @"C:\Temp\orphan.exe", ProcessName = "orphan.exe" }
+        };
+
+        ProcessMetadata? Lookup(uint pid) => table.GetValueOrDefault(pid);
+
+        var rTarget = matcher.Evaluate(100, [rule], Lookup);
+        var rChild = matcher.Evaluate(101, [rule], Lookup);
+        var rSibling = matcher.Evaluate(102, [rule], Lookup);
+        var rSameNameOtherDir = matcher.Evaluate(103, [rule], Lookup);
+        var rRecycledParent = matcher.Evaluate(201, [rule], Lookup);
+
+        check(rTarget.Action == RuleAction.Proxy && rChild.Action == RuleAction.Proxy,
+            "ExactPath matches target EXE and authentic spawned child process");
+        check(rSibling.Action == RuleAction.Direct && rSameNameOtherDir.Action == RuleAction.Direct && rRecycledParent.Action == RuleAction.Direct,
+            "ExactPath rejects same-folder unrelated EXE, other-folder same-name EXE, and recycled parent PID");
+    }
+
+    private static void TestProxyReferentialIntegrity(Action<bool, string> check)
+    {
+        var settings = new AppSettings
+        {
+            Proxies =
+            [
+                new ProxyServerConfig { Id = "px-a", Name = "Node A", Port = 7890 },
+                new ProxyServerConfig { Id = "px-b", Name = "Node B", Port = 10808, Protocol = ProxyProtocol.Socks5 }
+            ],
+            DefaultProxyId = "px-a",
+            ActiveProfileId = "p1",
+            Profiles =
+            [
+                new RoutingProfile
+                {
+                    Id = "p1",
+                    Name = "Dev",
+                    DefaultProxyId = "px-b",
+                    Rules =
+                    [
+                        new AppRule { Id = "r-bound", DisplayName = "Bound App", ProxyId = "px-b", Enabled = true },
+                        new AppRule { Id = "r-dangling", DisplayName = "Dangling App", ProxyId = "px-ghost", Enabled = true }
+                    ]
+                }
+            ]
+        };
+
+        var danglingRes = RoutingPolicyService.ResolveProxy(settings, settings.Profiles[0].Rules[1]);
+        check(danglingRes.Status == ProxyResolutionStatus.MissingBoundProxy && danglingRes.Proxy is null,
+            "Missing explicitly-bound proxy fails closed instead of silently routing to another proxy");
+
+        var impact = RoutingPolicyService.AnalyzeProxyDeletionImpact(settings, "px-b");
+        check(impact.HasImpact && impact.AffectedRules.Count == 1 && impact.AffectedProfileNames.Contains("Dev"),
+            "Proxy deletion impact analyzer identifies all referencing profiles and rules");
+
+        var (ok, _) = RoutingPolicyService.RemoveProxy(settings, "px-b", ProxyRemovalStrategy.DisableAffectedRules);
+        check(ok && !settings.Profiles[0].Rules[0].Enabled && settings.Profiles[0].DefaultProxyId == "px-a",
+            "RemoveProxy synchronizes profile defaults and disables affected rules when requested");
+    }
+
+    private static void TestAtomicStorageAndDpapiSecrets(Action<bool, string> check)
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "Subflow_SelfTest_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            string cfgPath = Path.Combine(tempDir, "settings.json");
+            var store = new JsonSettingsStore(cfgPath, new DpapiCredentialProtector());
+
+            var s1 = JsonSettingsStore.CreateCleanDefaults();
+            s1.Proxies[0].Username = "corp_user";
+            s1.Proxies[0].Password = "UltraSecret#9921!";
+
+            var save1 = store.Save(s1);
+            string rawDiskJson = File.ReadAllText(cfgPath, Encoding.UTF8);
+            bool noPlaintextOnDisk = !rawDiskJson.Contains("UltraSecret#9921!", StringComparison.Ordinal) &&
+                                     rawDiskJson.Contains("\"dpapi:", StringComparison.Ordinal);
+
+            var reload1 = store.Load();
+            check(save1.Ok && noPlaintextOnDisk && reload1.Settings.Proxies[0].Password == "UltraSecret#9921!",
+                "DPAPI encrypts proxy password at rest (zero plaintext in settings.json) and round-trips cleanly");
+
+            // Trigger a second save so settings.json.bak is created atomically
+            reload1.Settings.Language = "en";
+            var save2 = store.Save(reload1.Settings);
+            bool bakCreated = File.Exists(cfgPath + ".bak");
+
+            // Corrupt primary settings.json and verify original corrupt bytes are preserved (never clobbered!)
+            string corruptPayload = "{ \"schemaVersion\": 3, \"broken_json\": ";
+            File.WriteAllText(cfgPath, corruptPayload, Encoding.UTF8);
+
+            var recoveredLoad = store.Load();
+            string[] corruptBackups = Directory.GetFiles(tempDir, "settings.json.corrupt.*");
+            bool corruptPreserved = corruptBackups.Length == 1 &&
+                                    File.ReadAllText(corruptBackups[0], Encoding.UTF8) == corruptPayload &&
+                                    File.ReadAllText(cfgPath, Encoding.UTF8) == corruptPayload;
+
+            check(save2.Ok && bakCreated && recoveredLoad.WasCorruptOrRecovered && corruptPreserved,
+                "Corrupt settings.json is preserved intact without destructive overwrite and recovers from .bak");
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private static async Task TestHttpConnectCoalescedAndLoopbackRelayAsync(Action<bool, string> check)
+    {
+        // 5a. Direct connector unit test with coalesced 200 header + server-first SSH banner
+        string sshBanner = "SSH-2.0-OpenSSH_9.9_SubflowTest\r\n";
+        byte[] coalesced = Encoding.ASCII.GetBytes(
+            "HTTP/1.1 200 Connection established\r\nProxy-Agent: Mock\r\n\r\n" + sshBanner);
+
+        using var fakeStream = new DuplexMockStream(coalesced, chunkSize: coalesced.Length);
+        var httpConn = new HttpConnectConnector();
+        var hs = await httpConn.HandshakeAsync(
+            fakeStream,
+            new ProxyConnectRequest("git.example.com", IPAddress.Loopback, 22, new ProxyServerConfig()),
+            CancellationToken.None).ConfigureAwait(false);
+
+        string preservedBanner = Encoding.ASCII.GetString(hs.InitialDownstreamBytes);
+
+        // 5b. Fragmented 3-byte-per-read HTTP CONNECT header + trailing bytes:
+        // InitialDownstreamBytes (the 2 bytes crossing \r\n\r\n) + subsequent stream reads must reconstruct sshBanner 100% verbatim
+        using var fragStream = new DuplexMockStream(coalesced, chunkSize: 3);
+        var hsFrag = await httpConn.HandshakeAsync(
+            fragStream,
+            new ProxyConnectRequest("git.example.com", IPAddress.Loopback, 22, new ProxyServerConfig()),
+            CancellationToken.None).ConfigureAwait(false);
+
+        using var reconstructed = new MemoryStream();
+        reconstructed.Write(hsFrag.InitialDownstreamBytes);
+        await fragStream.CopyToAsync(reconstructed).ConfigureAwait(false);
+        string fragFullBanner = Encoding.ASCII.GetString(reconstructed.ToArray());
+
+        check(preservedBanner == sshBanner && hsFrag.InitialDownstreamBytes.Length > 0 && fragFullBanner == sshBanner,
+            "HTTP CONNECT preserves coalesced server-first tunnel bytes across single & fragmented reads");
+
+        // 5c. Full LocalRelayServer end-to-end loopback test
+        using var mockProxyListener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        mockProxyListener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        mockProxyListener.Listen(4);
+        int mockProxyPort = ((IPEndPoint)mockProxyListener.LocalEndPoint!).Port;
+
+        var proxyTask = Task.Run(async () =>
+        {
+            using var accepted = await mockProxyListener.AcceptAsync().ConfigureAwait(false);
+            await using var ns = new NetworkStream(accepted, ownsSocket: false);
+            byte[] reqBuf = new byte[1024];
+            _ = await ns.ReadAsync(reqBuf).ConfigureAwait(false);
+            // Send 200 header AND server greeting in one single TCP send, then half-close write
+            byte[] combined = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\n\r\nHELLO-FROM-TUNNEL");
+            await ns.WriteAsync(combined).ConfigureAwait(false);
+            accepted.Shutdown(SocketShutdown.Send);
+        });
+
+        TrackedFlow? activeFlow = null;
+        var testSettings = new AppSettings
+        {
+            SniffTlsSni = false,
+            Proxies = [new ProxyServerConfig { Id = "px-loop", Host = "127.0.0.1", Port = mockProxyPort, Protocol = ProxyProtocol.Http }]
+        };
+        var connRec = new ConnectionRecord { Id = 1, Action = RuleAction.Proxy };
+
+        using var relay = new LocalRelayServer((_, _) => activeFlow, () => testSettings, _ => { });
+        relay.Start(0, IPAddress.Loopback, IPAddress.IPv6Loopback);
+
+        using var clientSock = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        clientSock.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        ushort clientLocalPort = (ushort)((IPEndPoint)clientSock.LocalEndPoint!).Port;
+
+        activeFlow = new TrackedFlow
+        {
+            IsIpv6 = false,
+            ClientPort = clientLocalPort,
+            OrigDstIp = IPAddress.Parse("198.51.100.10"),
+            OrigDstPort = 22,
+            ProcessName = "ssh.exe",
+            Proxy = testSettings.Proxies[0],
+            Record = connRec
+        };
+
+        await clientSock.ConnectAsync(IPAddress.Loopback, relay.Port).ConfigureAwait(false);
+        await using var clientNs = new NetworkStream(clientSock, ownsSocket: false);
+        clientSock.Shutdown(SocketShutdown.Send);
+
+        using var ms = new MemoryStream();
+        await clientNs.CopyToAsync(ms).ConfigureAwait(false);
+        await proxyTask.ConfigureAwait(false);
+
+        string clientReceived = Encoding.ASCII.GetString(ms.ToArray());
+        check(clientReceived == "HELLO-FROM-TUNNEL" && connRec.Received == "HELLO-FROM-TUNNEL".Length,
+            "LocalRelayServer delivers coalesced post-CONNECT downstream bytes end-to-end and counts telemetry");
+    }
+
+    private static void TestDualStackSocketAttribution(Action<bool, string> check)
+    {
+        using var engine = new WinDivertEngine(new AppSettings());
+        engine.RecordSocketConnectAttribution(isIpv6: false, localPort: 55100, remotePort: 443, pid: 4100, tickMs: 1000);
+        engine.RecordSocketConnectAttribution(isIpv6: true, localPort: 55100, remotePort: 443, pid: 6200, tickMs: 1000);
+
+        uint v4Pid = engine.ResolveSocketPid(55100, 443, isIpv6: false, nowTickMs: 1500);
+        uint v6Pid = engine.ResolveSocketPid(55100, 443, isIpv6: true, nowTickMs: 1500);
+        uint wrongRemotePid = engine.ResolveSocketPid(55100, 8443, isIpv6: false, nowTickMs: 1500);
+
+        check(v4Pid == 4100 && v6Pid == 6200 && wrongRemotePid != 4100,
+            "IPv4 & IPv6 socket attribution tables are isolated and verify remote target port");
+    }
+
+    private static void TestDnsTtlAndSharedIpSafety(Action<bool, string> check)
+    {
+        long fakeClock = 10_000;
+        var dns = new DnsSnooper(maxEntries: 16, clockMs: () => fakeClock);
+        var cdnIp = IPAddress.Parse("104.16.10.20");
+
+        dns.RecordMapping(cdnIp, "alpha.cdn.example", ttlSeconds: 60);
+        var singleHit = dns.Lookup(cdnIp);
+
+        dns.RecordMapping(cdnIp, "beta.cdn.example", ttlSeconds: 60);
+        var sharedHit = dns.Lookup(cdnIp);
+
+        var flow = new TrackedFlow
+        {
+            OrigDstIp = cdnIp,
+            OrigDstPort = 443,
+            DnsHint = sharedHit
+        };
+
+        // Even if UseDnsFallbackForTarget were enabled, shared multi-domain IP must NOT substitute domain!
+        string targetDefault = LocalRelayServer.ResolveConnectTarget(sniffedHost: null, flow, allowDnsFallback: false);
+        string targetOptInShared = LocalRelayServer.ResolveConnectTarget(sniffedHost: null, flow, allowDnsFallback: true);
+
+        // Advance clock past 60s TTL
+        fakeClock += 65_000;
+        var expiredHit = dns.Lookup(cdnIp);
+
+        for (int i = 0; i < 40; i++)
+            dns.RecordMapping(IPAddress.Parse($"192.0.2.{i + 1}"), $"host{i}.example", 120);
+
+        check(singleHit is { IsSharedMultiDomainIp: false } &&
+              sharedHit is { IsSharedMultiDomainIp: true } &&
+              targetDefault == "104.16.10.20" &&
+              targetOptInShared == "104.16.10.20" &&
+              expiredHit is null &&
+              dns.Count <= 16,
+            "DnsSnooper enforces TTL expiry, capacity cap, and prevents multi-domain CDN IP target hijacking");
+    }
+
+    private static void TestRelayStagedBindRollback(Action<bool, string> check)
+    {
+        // Occupy IPv6 loopback on an ephemeral port while leaving IPv4 loopback free on that port
+        using var blockerV6 = new Socket(AddressFamily.InterNetworkV6, SocketType.Stream, ProtocolType.Tcp);
+        blockerV6.DualMode = false;
+        blockerV6.ExclusiveAddressUse = true;
+        blockerV6.Bind(new IPEndPoint(IPAddress.IPv6Loopback, 0));
+        blockerV6.Listen(1);
+        int contestedPort = ((IPEndPoint)blockerV6.LocalEndPoint!).Port;
+
+        using var relay = new LocalRelayServer((_, _) => null, () => new AppSettings(), _ => { });
+        bool secondBindFailedAsExpected = false;
+        try
+        {
+            relay.Start(contestedPort, IPAddress.Loopback, IPAddress.IPv6Loopback);
+        }
+        catch (SocketException)
+        {
+            secondBindFailedAsExpected = true;
+        }
+
+        // Verify IPv4 socket was rolled back and released immediately so another socket can bind right away
+        bool canRebindIpv4Immediately = false;
+        try
+        {
+            using var verifyV4 = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            verifyV4.ExclusiveAddressUse = true;
+            verifyV4.Bind(new IPEndPoint(IPAddress.Loopback, contestedPort));
+            canRebindIpv4Immediately = true;
+        }
+        catch
+        {
+            canRebindIpv4Immediately = false;
+        }
+
+        check(secondBindFailedAsExpected && canRebindIpv4Immediately && relay.Port == 0,
+            "LocalRelayServer rolls back IPv4 listener immediately when IPv6 listener bind fails");
+    }
+
+    private static async Task TestBidirectionalPumpHalfCloseAndFaultAsync(Action<bool, string> check)
+    {
+        // Clean EOF half-close -> Status == "Closed"
+        var cleanRec = new ConnectionRecord { Status = "Connected" };
+        using var clientIn = new MemoryStream(Encoding.ASCII.GetBytes("PING"));
+        using var upstreamOut = new MemoryStream();
+        await LocalRelayServer.PumpBidirectionalAsync(
+            new CompositeDuplexStream(clientIn, new MemoryStream()),
+            new CompositeDuplexStream(new MemoryStream(Encoding.ASCII.GetBytes("PONG-AFTER-HALF-CLOSE")), upstreamOut),
+            null, null, cleanRec, CancellationToken.None).ConfigureAwait(false);
+
+        // Mid-stream IOException -> propagates fault instead of silently marking "Closed"
+        bool faultCaught = false;
+        try
+        {
+            await LocalRelayServer.PumpBidirectionalAsync(
+                new FaultingStream(),
+                new CompositeDuplexStream(new BlockingReadStream(), new MemoryStream()),
+                null, null, new ConnectionRecord { Status = "Connected" }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            faultCaught = true;
+        }
+
+        check(cleanRec.Status == "Closed" && cleanRec.Sent == 4 && cleanRec.Received == 21 && faultCaught,
+            "Bidirectional pump preserves half-close EOF transfers and cancels sibling stream on IO fault");
+    }
+
+    private static async Task TestProbeStatusFramingAndTlsSniAsync(Action<bool, string> check)
+    {
+        // Fragmented 204 status line -> OK
+        byte[] ok204 = Encoding.ASCII.GetBytes("HTTP/1.1 204 No Content\r\nDate: Sat\r\n\r\n");
+        using var frag204 = new DuplexMockStream(ok204, chunkSize: 4);
+        var (okGood, rttGood, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(frag204, "www.gstatic.com", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        // HTTP 502 error response -> must NOT pass!
+        byte[] bad502 = Encoding.ASCII.GetBytes("HTTP/1.1 502 Bad Gateway\r\n\r\n");
+        using var stream502 = new DuplexMockStream(bad502, chunkSize: bad502.Length);
+        var (okBad, _, _) = await ProxyLatencyProber.MeasureHttp204RoundTripAsync(stream502, "www.gstatic.com", CancellationToken.None)
+            .ConfigureAwait(false);
+
+        byte[] sampleHello = BuildMinimalClientHello("www.googleapis.com");
+        string? sni = ProtocolSniffer.TryExtractTlsSni(sampleHello);
+
+        check(okGood && rttGood >= 1 && !okBad && sni == "www.googleapis.com",
+            "Latency prober validates fragmented HTTP 204, rejects HTTP 502, and TLS SNI parser extracts hostname");
+    }
+
+    private static byte[] BuildMinimalClientHello(string hostname)
+    {
+        byte[] hostBytes = Encoding.ASCII.GetBytes(hostname);
+        int sniExtPayloadLen = 2 + 1 + 2 + hostBytes.Length;
+        int extsTotalLen = 4 + sniExtPayloadLen;
+        int chBodyLen = 2 + 32 + 1 + 2 + 2 + 1 + 1 + 2 + extsTotalLen;
+        int recordPayloadLen = 4 + chBodyLen;
+
+        var buf = new List<byte>();
+        buf.AddRange([0x16, 0x03, 0x01, (byte)(recordPayloadLen >> 8), (byte)(recordPayloadLen & 0xFF)]);
+        buf.AddRange([0x01, 0x00, (byte)(chBodyLen >> 8), (byte)(chBodyLen & 0xFF)]);
+        buf.AddRange([0x03, 0x03]);
+        buf.AddRange(new byte[32]);
+        buf.Add(0x00);
+        buf.AddRange([0x00, 0x02, 0x13, 0x01]);
+        buf.AddRange([0x01, 0x00]);
+        buf.AddRange([(byte)(extsTotalLen >> 8), (byte)(extsTotalLen & 0xFF)]);
+        buf.AddRange([0x00, 0x00, (byte)(sniExtPayloadLen >> 8), (byte)(sniExtPayloadLen & 0xFF)]);
+        int listLen = 1 + 2 + hostBytes.Length;
+        buf.AddRange([(byte)(listLen >> 8), (byte)(listLen & 0xFF), 0x00, (byte)(hostBytes.Length >> 8), (byte)(hostBytes.Length & 0xFF)]);
+        buf.AddRange(hostBytes);
+        return [.. buf];
+    }
+
+    private sealed class DuplexMockStream(byte[] readPayload, int chunkSize) : Stream
+    {
+        private int _readPos;
+        public MemoryStream Written { get; } = new();
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => readPayload.Length;
+        public override long Position { get => _readPos; set => throw new NotSupportedException(); }
+
+        public override void Flush() { }
+
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (_readPos >= readPayload.Length) return 0;
+            int n = Math.Min(Math.Min(count, chunkSize), readPayload.Length - _readPos);
+            Buffer.BlockCopy(readPayload, _readPos, buffer, offset, n);
+            _readPos += n;
+            return n;
+        }
+
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (_readPos >= readPayload.Length) return ValueTask.FromResult(0);
+            int n = Math.Min(Math.Min(buffer.Length, chunkSize), readPayload.Length - _readPos);
+            readPayload.AsMemory(_readPos, n).CopyTo(buffer);
+            _readPos += n;
+            return ValueTask.FromResult(n);
+        }
+
+        public override void Write(byte[] buffer, int offset, int count) => Written.Write(buffer, offset, count);
+
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            Written.Write(buffer.Span);
+            return ValueTask.CompletedTask;
+        }
+
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    private sealed class CompositeDuplexStream(Stream reader, Stream writer) : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() => writer.Flush();
+        public override int Read(byte[] buffer, int offset, int count) => reader.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => reader.ReadAsync(buffer, ct);
+        public override void Write(byte[] buffer, int offset, int count) => writer.Write(buffer, offset, count);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken ct = default) => writer.WriteAsync(buffer, ct);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    private sealed class FaultingStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new IOException("Simulated reset");
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default) => ValueTask.FromException<int>(new IOException("Simulated reset"));
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+
+    private sealed class BlockingReadStream : Stream
+    {
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => 0;
+        public override long Position { get => 0; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => 0;
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+        {
+            await Task.Delay(5000, ct).ConfigureAwait(false);
+            return 0;
+        }
+        public override void Write(byte[] buffer, int offset, int count) { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+}

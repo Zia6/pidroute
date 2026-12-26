@@ -3,18 +3,14 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
+using Subflow.Core.Routing;
 
-namespace Subflow.Core;
+namespace Subflow.Core.Driver;
 
-public sealed class ProcessMetadata
-{
-    public uint Pid { get; init; }
-    public uint ParentPid { get; init; }
-    public long CreationFileTime { get; init; }
-    public string FullPath { get; init; } = "";
-    public string ProcessName { get; init; } = "";
-}
-
+/// <summary>
+/// Queries Windows kernel process metadata, parent PID ancestry, TCP table socket ownership,
+/// and executable icons while delegating rule evaluation to <see cref="IRuleMatcher"/>.
+/// </summary>
 public sealed class ProcessTreeTracker
 {
     private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
@@ -22,10 +18,16 @@ public sealed class ProcessTreeTracker
     private const int AF_INET6 = 23;
     private const int TCP_TABLE_OWNER_PID_ALL = 5;
 
+    private readonly IRuleMatcher _matcher;
     private readonly ConcurrentDictionary<uint, ProcessMetadata> _procCache = new();
     private readonly ConcurrentDictionary<string, string?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
     public uint CurrentPid { get; } = (uint)Environment.ProcessId;
+
+    public ProcessTreeTracker(IRuleMatcher? matcher = null)
+    {
+        _matcher = matcher ?? new ProcessRuleMatcher();
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct PROCESS_BASIC_INFORMATION
@@ -88,8 +90,7 @@ public sealed class ProcessTreeTracker
 
         try
         {
-            long creation = 0;
-            GetProcessTimes(hProc, out creation, out _, out _, out _);
+            GetProcessTimes(hProc, out long creation, out _, out _, out _);
 
             if (_procCache.TryGetValue(pid, out var cached) &&
                 cached.CreationFileTime == creation &&
@@ -130,90 +131,14 @@ public sealed class ProcessTreeTracker
         }
     }
 
+    public RuleEvaluationResult EvaluatePid(uint pid, IReadOnlyList<AppRule> rules)
+        => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid);
+
     /// <summary>
-    /// Evaluates active rules against a PID, walking parent ancestors up to 6 levels when IncludeSpawned is true.
+    /// Resolves socket owning PID from the Windows kernel TCP table by address family, local port,
+    /// and expected remote port (disambiguating rapid ephemeral port reuse).
     /// </summary>
-    public (RuleAction Action, AppRule? MatchedRule, ProcessMetadata? LeafProcess) EvaluatePid(uint pid, IReadOnlyList<AppRule> rules)
-    {
-        if (pid == 0 || pid == CurrentPid)
-            return (RuleAction.Direct, null, null);
-
-        var leaf = GetProcessInfo(pid);
-        if (leaf is null)
-            return (RuleAction.Direct, null, null);
-
-        // 1. Direct match on the process itself first
-        foreach (var rule in rules)
-        {
-            if (!rule.Enabled) continue;
-            if (MatchesSingleProcess(leaf, rule))
-                return (rule.Action, rule, leaf);
-        }
-
-        // 2. Walk ancestor chain for rules with IncludeSpawned == true (subprocess tree inheritance)
-        uint curParent = leaf.ParentPid;
-        long childCreation = leaf.CreationFileTime;
-        for (int depth = 0; depth < 6 && curParent > 4 && curParent != pid; depth++)
-        {
-            var parentMeta = GetProcessInfo(curParent);
-            if (parentMeta is null)
-                break;
-
-            // Guard against recycled PIDs: parent must not have been created after child
-            if (childCreation > 0 && parentMeta.CreationFileTime > childCreation)
-                break;
-
-            foreach (var rule in rules)
-            {
-                if (!rule.Enabled || !rule.IncludeSpawned) continue;
-                if (MatchesSingleProcess(parentMeta, rule))
-                    return (rule.Action, rule, leaf);
-            }
-
-            if (parentMeta.ParentPid == curParent)
-                break;
-            childCreation = parentMeta.CreationFileTime;
-            curParent = parentMeta.ParentPid;
-        }
-
-        return (RuleAction.Direct, null, leaf);
-    }
-
-    private static bool MatchesSingleProcess(ProcessMetadata proc, AppRule rule)
-    {
-        if (!string.IsNullOrWhiteSpace(rule.ExecutablePath) &&
-            !string.IsNullOrEmpty(proc.FullPath) &&
-            string.Equals(proc.FullPath, rule.ExecutablePath, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        if (!string.IsNullOrWhiteSpace(rule.DirectoryPrefix) &&
-            !string.IsNullOrEmpty(proc.FullPath))
-        {
-            var prefix = rule.DirectoryPrefix.TrimEnd('\\', '/') + "\\";
-            if (proc.FullPath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-
-        if (!string.IsNullOrWhiteSpace(rule.ProcessName) &&
-            !string.IsNullOrEmpty(proc.ProcessName))
-        {
-            var names = rule.ProcessName.Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            foreach (var n in names)
-            {
-                if (string.Equals(proc.ProcessName, n, StringComparison.OrdinalIgnoreCase) ||
-                    string.Equals(Path.GetFileNameWithoutExtension(proc.ProcessName), n, StringComparison.OrdinalIgnoreCase))
-                {
-                    return true;
-                }
-            }
-        }
-
-        return false;
-    }
-
-    public unsafe uint LookupTcpOwnerPid(ushort localPortHostOrder, bool isIpv6)
+    public unsafe uint LookupTcpOwnerPid(ushort localPortHostOrder, ushort expectedRemotePortHostOrder, bool isIpv6)
     {
         int size = 0;
         int af = isIpv6 ? AF_INET6 : AF_INET;
@@ -229,7 +154,12 @@ public sealed class ProcessTreeTracker
 
             byte* ptr = (byte*)buf;
             uint numEntries = *(uint*)ptr;
-            ushort targetNetPort = WinDivertNative.Htons(localPortHostOrder);
+            ushort targetLocalNet = WinDivertNative.Htons(localPortHostOrder);
+            ushort targetRemoteNet = expectedRemotePortHostOrder != 0
+                ? WinDivertNative.Htons(expectedRemotePortHostOrder)
+                : (ushort)0;
+
+            uint fallbackLocalOnlyPid = 0;
 
             if (!isIpv6)
             {
@@ -237,9 +167,15 @@ public sealed class ProcessTreeTracker
                 byte* row = ptr + 4;
                 for (uint i = 0; i < numEntries; i++, row += 24)
                 {
-                    ushort portNet = *(ushort*)(row + 8);
-                    if (portNet == targetNetPort)
-                        return *(uint*)(row + 20);
+                    ushort localNet = *(ushort*)(row + 8);
+                    if (localNet != targetLocalNet) continue;
+
+                    ushort remoteNet = *(ushort*)(row + 16);
+                    uint pid = *(uint*)(row + 20);
+                    if (targetRemoteNet == 0 || remoteNet == targetRemoteNet)
+                        return pid;
+                    if (fallbackLocalOnlyPid == 0)
+                        fallbackLocalOnlyPid = pid;
                 }
             }
             else
@@ -248,17 +184,24 @@ public sealed class ProcessTreeTracker
                 byte* row = ptr + 4;
                 for (uint i = 0; i < numEntries; i++, row += 56)
                 {
-                    ushort portNet = *(ushort*)(row + 20);
-                    if (portNet == targetNetPort)
-                        return *(uint*)(row + 52);
+                    ushort localNet = *(ushort*)(row + 20);
+                    if (localNet != targetLocalNet) continue;
+
+                    ushort remoteNet = *(ushort*)(row + 44);
+                    uint pid = *(uint*)(row + 52);
+                    if (targetRemoteNet == 0 || remoteNet == targetRemoteNet)
+                        return pid;
+                    if (fallbackLocalOnlyPid == 0)
+                        fallbackLocalOnlyPid = pid;
                 }
             }
+
+            return fallbackLocalOnlyPid;
         }
         finally
         {
             Marshal.FreeHGlobal(buf);
         }
-        return 0;
     }
 
     public string? GetIconDataUrl(string? exePath)
@@ -299,7 +242,6 @@ public sealed class ProcessTreeTracker
                 var meta = GetProcessInfo(pid);
                 if (meta is null || string.IsNullOrEmpty(meta.FullPath)) continue;
 
-                // Skip noisy OS core background binaries unless they have a visible window
                 bool hasWin = false;
                 try { hasWin = proc.MainWindowHandle != IntPtr.Zero; } catch { }
 
@@ -336,7 +278,7 @@ public sealed class ProcessTreeTracker
             }
             catch
             {
-                // Ignore exited processes
+                // Ignore transient exited processes
             }
             finally
             {

@@ -1,19 +1,38 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using Subflow.Core.Routing;
+using Subflow.Core.Transport;
 
-namespace Subflow.Core;
+namespace Subflow.Core.Driver;
 
+/// <summary>
+/// Dual-stack Windows Filtering Platform (WinDivert 2.2) packet interception engine.
+/// Maintains separate IPv4 and IPv6 socket attribution tables, two-way FIN + idle TTL flow GC,
+/// fail-closed proxy resolution, and unknown-PID telemetry counters.
+/// </summary>
 public sealed class WinDivertEngine : IDisposable
 {
     private const int NUM_PACKET_THREADS = 4;
     private const int MAX_PACKET_SIZE = 65535;
+
     private const byte DECISION_UNKNOWN = 0;
     private const byte DECISION_DIRECT = 1;
-    private const byte DECISION_DIVERT_OR_BLOCK = 2;
+    private const byte DECISION_DIVERT = 2;
     private const byte DECISION_BLOCK = 3;
+
+    private const long SocketAttributionTtlMs = 8_000;
+    private const long FinGraceWindowMs = 15_000;
+    private const long IdleFlowTimeoutMs = 600_000; // 10 minutes
+    private const string FirewallRuleName = "Subflow Local Transparent Relay";
+
+    internal sealed record SocketConnectAttribution(
+        uint Pid,
+        ushort RemotePort,
+        long RecordedTickMs);
 
     private readonly ProcessTreeTracker _processTracker;
     private readonly DnsSnooper _dnsSnooper = new();
@@ -23,16 +42,20 @@ public sealed class WinDivertEngine : IDisposable
 
     private volatile AppSettings _settings;
     private volatile (uint IpNetOrder, ushort Port)[] _proxyEndpointsV4 = [];
+    private volatile (byte[] IpBytes, ushort Port)[] _proxyEndpointsV6 = [];
     private volatile bool _running;
     private long _nextConnId;
+    private long _unknownPidFlowCount;
 
     private IntPtr _netHandle = IntPtr.Zero;
     private IntPtr _sockHandle = IntPtr.Zero;
     private Thread? _sockThread;
     private readonly List<Thread> _packetThreads = [];
+    private System.Threading.Timer? _gcTimer;
 
-    private readonly uint[] _sockPidByPort = new uint[65536];
-    private readonly long[] _sockTickByPort = new long[65536];
+    // Separate IPv4 and IPv6 socket connect attribution tables so shared port numbers never collide across address families
+    private readonly SocketConnectAttribution?[] _sockAttrV4 = new SocketConnectAttribution?[65536];
+    private readonly SocketConnectAttribution?[] _sockAttrV6 = new SocketConnectAttribution?[65536];
 
     private readonly byte[] _decisionV4 = new byte[65536];
     private readonly byte[] _decisionV6 = new byte[65536];
@@ -42,6 +65,7 @@ public sealed class WinDivertEngine : IDisposable
     private ushort _relayPortHostOrder;
 
     public bool IsRunning => _running;
+    public long UnknownPidFlowCount => Interlocked.Read(ref _unknownPidFlowCount);
     public ProcessTreeTracker ProcessTracker => _processTracker;
 
     public static bool IsAdministrator()
@@ -67,28 +91,42 @@ public sealed class WinDivertEngine : IDisposable
         Array.Clear(_decisionV6);
         for (int p = 1; p < 65536; p++)
         {
-            if (_flowsV4[p] is not null) _decisionV4[p] = DECISION_DIVERT_OR_BLOCK;
-            if (_flowsV6[p] is not null) _decisionV6[p] = DECISION_DIVERT_OR_BLOCK;
+            if (_flowsV4[p] is not null) _decisionV4[p] = DECISION_DIVERT;
+            if (_flowsV6[p] is not null) _decisionV6[p] = DECISION_DIVERT;
         }
         AddLog($"Updated routing profile '{updated.GetActiveProfile().Name}' ({updated.Proxies.Count} proxies, {updated.ActiveRules.Count} rules)");
     }
 
     private void RefreshProxyEndpointsCache(AppSettings s)
     {
-        var list = new List<(uint, ushort)>();
+        var listV4 = new List<(uint, ushort)>();
+        var listV6 = new List<(byte[], ushort)>();
+
         foreach (var px in s.Proxies)
         {
             ushort port = (ushort)px.Port;
-            if (IPAddress.TryParse(px.Host, out var ip) && ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork)
+            if (IPAddress.TryParse(px.Host, out var ip))
             {
-                list.Add((BitConverter.ToUInt32(ip.GetAddressBytes(), 0), port));
+                if (ip.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    listV4.Add((BitConverter.ToUInt32(ip.GetAddressBytes(), 0), port));
+                }
+                else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+                {
+                    listV6.Add((ip.GetAddressBytes(), port));
+                }
             }
             else if (string.Equals(px.Host, "localhost", StringComparison.OrdinalIgnoreCase))
             {
-                list.Add((BitConverter.ToUInt32([127, 0, 0, 1], 0), port));
+                listV4.Add((BitConverter.ToUInt32([127, 0, 0, 1], 0), port));
+                byte[] v6Loop = new byte[16];
+                v6Loop[15] = 1;
+                listV6.Add((v6Loop, port));
             }
         }
-        _proxyEndpointsV4 = [.. list];
+
+        _proxyEndpointsV4 = [.. listV4];
+        _proxyEndpointsV6 = [.. listV6];
     }
 
     private bool IsConfiguredProxyEndpointV4(uint dstIpNetOrder, ushort dstPortHostOrder)
@@ -98,6 +136,23 @@ public sealed class WinDivertEngine : IDisposable
         {
             if (endpoints[i].Port == dstPortHostOrder && endpoints[i].IpNetOrder == dstIpNetOrder)
                 return true;
+        }
+        return false;
+    }
+
+    private unsafe bool IsConfiguredProxyEndpointV6(byte* dstAddr6, ushort dstPortHostOrder)
+    {
+        var endpoints = _proxyEndpointsV6;
+        for (int i = 0; i < endpoints.Length; i++)
+        {
+            if (endpoints[i].Port != dstPortHostOrder) continue;
+            byte[] candidate = endpoints[i].IpBytes;
+            bool match = true;
+            for (int b = 0; b < 16; b++)
+            {
+                if (dstAddr6[b] != candidate[b]) { match = false; break; }
+            }
+            if (match) return true;
         }
         return false;
     }
@@ -122,13 +177,13 @@ public sealed class WinDivertEngine : IDisposable
             Array.Clear(_decisionV6);
             Array.Clear(_flowsV4);
             Array.Clear(_flowsV6);
-            Array.Clear(_sockPidByPort);
-            Array.Clear(_sockTickByPort);
+            Array.Clear(_sockAttrV4);
+            Array.Clear(_sockAttrV6);
 
             RefreshProxyEndpointsCache(_settings);
             _relayPortHostOrder = (ushort)_settings.LocalRelayPort;
 
-            EnsureFirewallInboundRule();
+            EnsureFirewallInboundRule(_relayPortHostOrder);
             _relay.Start(_relayPortHostOrder);
 
             _sockHandle = WinDivertNative.WinDivertOpen(
@@ -190,7 +245,9 @@ public sealed class WinDivertEngine : IDisposable
                 t.Start();
             }
 
-            var defPx = _settings.ResolveProxyForRule(null);
+            _gcTimer = new System.Threading.Timer(_ => SweepExpiredFlows(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
+
+            var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
             AddLog($"Engine started (local relay :{_relayPortHostOrder}, default proxy: {defPx?.Name ?? "none"})");
             return (true, "");
         }
@@ -207,6 +264,9 @@ public sealed class WinDivertEngine : IDisposable
             return;
 
         _running = false;
+
+        try { _gcTimer?.Dispose(); } catch { }
+        _gcTimer = null;
 
         if (_sockHandle != IntPtr.Zero)
         {
@@ -251,22 +311,85 @@ public sealed class WinDivertEngine : IDisposable
                 addr.SocketLocalPort != 0 &&
                 addr.SocketProcessId != 0)
             {
-                ushort port = addr.SocketLocalPort;
-                Volatile.Write(ref _sockTickByPort[port], 0);
-                Volatile.Write(ref _sockPidByPort[port], addr.SocketProcessId);
-                Volatile.Write(ref _sockTickByPort[port], Environment.TickCount64);
+                RecordSocketConnectAttribution(
+                    addr.IPv6,
+                    addr.SocketLocalPort,
+                    addr.SocketRemotePort,
+                    addr.SocketProcessId,
+                    Environment.TickCount64);
             }
         }
     }
 
-    private uint ResolveSocketPid(ushort srcPortHostOrder, bool isIpv6)
+    internal void RecordSocketConnectAttribution(bool isIpv6, ushort localPort, ushort remotePort, uint pid, long tickMs)
     {
-        long tick = Volatile.Read(ref _sockTickByPort[srcPortHostOrder]);
-        uint pid = Volatile.Read(ref _sockPidByPort[srcPortHostOrder]);
-        if (tick != 0 && pid != 0 && (Environment.TickCount64 - tick) <= 8000)
-            return pid;
+        var entry = new SocketConnectAttribution(pid, remotePort, tickMs);
+        if (isIpv6)
+            Volatile.Write(ref _sockAttrV6[localPort], entry);
+        else
+            Volatile.Write(ref _sockAttrV4[localPort], entry);
+    }
 
-        return _processTracker.LookupTcpOwnerPid(srcPortHostOrder, isIpv6);
+    internal uint ResolveSocketPid(ushort srcPortHostOrder, ushort dstPortHostOrder, bool isIpv6, long nowTickMs)
+    {
+        var cached = isIpv6
+            ? Volatile.Read(ref _sockAttrV6[srcPortHostOrder])
+            : Volatile.Read(ref _sockAttrV4[srcPortHostOrder]);
+
+        if (cached is not null &&
+            cached.Pid != 0 &&
+            (nowTickMs - cached.RecordedTickMs) <= SocketAttributionTtlMs &&
+            (cached.RemotePort == 0 || cached.RemotePort == dstPortHostOrder))
+        {
+            return cached.Pid;
+        }
+
+        return _processTracker.LookupTcpOwnerPid(srcPortHostOrder, dstPortHostOrder, isIpv6);
+    }
+
+    internal void SweepExpiredFlows(long? nowOverrideMs = null)
+    {
+        long now = nowOverrideMs ?? Environment.TickCount64;
+        SweepFamily(_flowsV4, _decisionV4, now);
+        SweepFamily(_flowsV6, _decisionV6, now);
+
+        static void SweepFamily(TrackedFlow?[] flows, byte[] decisions, long nowMs)
+        {
+            for (int port = 1; port < 65536; port++)
+            {
+                var flow = Volatile.Read(ref flows[port]);
+                if (flow is null) continue;
+
+                long finDone = Volatile.Read(ref flow.FinCompleteTick);
+                long lastSeen = Volatile.Read(ref flow.LastSeenTick);
+                if (lastSeen == 0) lastSeen = flow.CreatedTick;
+
+                bool expiredAfterTwoWayFin = finDone > 0 && (nowMs - finDone) >= FinGraceWindowMs;
+                bool expiredIdle = (nowMs - lastSeen) >= IdleFlowTimeoutMs;
+
+                if (expiredAfterTwoWayFin || expiredIdle)
+                {
+                    if (Interlocked.CompareExchange(ref flows[port], null, flow) == flow)
+                    {
+                        Volatile.Write(ref decisions[port], DECISION_UNKNOWN);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void MarkFlowActivityAndFin(TrackedFlow flow, bool isFromClient, bool isFin, long nowMs)
+    {
+        Volatile.Write(ref flow.LastSeenTick, nowMs);
+        if (!isFin) return;
+
+        if (isFromClient) flow.ClientFinSeen = true;
+        else flow.ServerFinSeen = true;
+
+        if (flow.ClientFinSeen && flow.ServerFinSeen && Volatile.Read(ref flow.FinCompleteTick) == 0)
+        {
+            Volatile.Write(ref flow.FinCompleteTick, nowMs);
+        }
     }
 
     private unsafe void PacketLoop()
@@ -346,12 +469,14 @@ public sealed class WinDivertEngine : IDisposable
         ushort sp = WinDivertNative.Ntohs(tcp->SrcPort);
         ushort dp = WinDivertNative.Ntohs(tcp->DstPort);
         ushort relayPort = _relayPortHostOrder;
+        long now = Environment.TickCount64;
 
         if (sp == relayPort)
         {
             var flow = Volatile.Read(ref _flowsV4[dp]);
             if (flow is not null)
             {
+                MarkFlowActivityAndFin(flow, isFromClient: false, isFin: tcp->Fin, now);
                 tcp->SrcPort = WinDivertNative.Htons(flow.OrigDstPort);
                 bool bothLoopback = ((ip4->SrcAddr & 0xFF) == 127) && ((ip4->DstAddr & 0xFF) == 127);
                 if (!bothLoopback)
@@ -374,7 +499,6 @@ public sealed class WinDivertEngine : IDisposable
             return;
         }
 
-        // Bypass ALL configured upstream proxy endpoints so traffic to any proxy server never loops
         if (IsConfiguredProxyEndpointV4(ip4->DstAddr, dp))
         {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -405,6 +529,7 @@ public sealed class WinDivertEngine : IDisposable
         var tracked = Volatile.Read(ref _flowsV4[sp]);
         if (tracked is not null)
         {
+            MarkFlowActivityAndFin(tracked, isFromClient: true, isFin: tcp->Fin, now);
             if (tcp->Rst)
             {
                 Volatile.Write(ref _flowsV4[sp], null);
@@ -428,7 +553,10 @@ public sealed class WinDivertEngine : IDisposable
             return;
         }
 
-        uint pid = ResolveSocketPid(sp, isIpv6: false);
+        uint pid = ResolveSocketPid(sp, dp, isIpv6: false, now);
+        if (pid == 0)
+            Interlocked.Increment(ref _unknownPidFlowCount);
+
         if (pid == _processTracker.CurrentPid)
         {
             Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
@@ -437,42 +565,50 @@ public sealed class WinDivertEngine : IDisposable
         }
 
         var curSettings = _settings;
-        var (action, matchedRule, leafProc) = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
-        var dstIpObj = new IPAddress(ip4->DstAddr);
-        string? dnsDom = _dnsSnooper.LookupDomain(dstIpObj);
+        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
+        if (eval.IsUnknownProcess && pid != 0)
+            Interlocked.Increment(ref _unknownPidFlowCount);
 
-        if (action == RuleAction.Direct)
+        if (eval.Action == RuleAction.Direct)
         {
             Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
         }
 
-        var targetProxy = curSettings.ResolveProxyForRule(matchedRule);
-        if (action == RuleAction.Proxy && targetProxy is null)
+        var dstIpObj = new IPAddress(ip4->DstAddr);
+        var dnsHint = _dnsSnooper.Lookup(dstIpObj);
+        string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
+
+        if (eval.Action == RuleAction.Block)
         {
-            Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
-            WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
+            var blockRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
+            blockRec.Status = "Blocked";
+            Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
+            return;
+        }
+
+        var proxyRes = RoutingPolicyService.ResolveProxy(curSettings, eval.MatchedRule);
+        if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
+        {
+            // Fail closed if a rule explicitly points to a missing proxy rather than silently leaking
+            var failRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
+            failRec.Status = "Blocked (Missing Proxy)";
+            AddLog($"[Policy] Blocked {procLabel} -> {dstIpObj}:{dp}: {proxyRes.DiagnosticMessage}");
+            Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
             return;
         }
 
         var rec = RecordConnection(
             pid,
-            leafProc?.ProcessName ?? $"pid-{pid}",
-            matchedRule?.DisplayName,
-            action == RuleAction.Proxy ? targetProxy?.Name : null,
-            dnsDom,
+            procLabel,
+            eval.MatchedRule?.DisplayName,
+            proxyRes.Proxy.Name,
+            dnsHint?.Domain,
             dstIpObj,
             dp,
             "IPv4",
-            action);
-
-        if (action == RuleAction.Block)
-        {
-            rec.Status = "Blocked";
-            Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
-            return;
-        }
+            RuleAction.Proxy);
 
         var newFlow = new TrackedFlow
         {
@@ -482,14 +618,15 @@ public sealed class WinDivertEngine : IDisposable
             OrigDstIp = dstIpObj,
             OrigDstPort = dp,
             Pid = pid,
-            ProcessName = leafProc?.ProcessName ?? $"pid-{pid}",
-            MatchedRuleName = matchedRule?.DisplayName,
-            Proxy = targetProxy!,
-            DnsDomain = dnsDom,
-            Record = rec
+            ProcessName = procLabel,
+            MatchedRuleName = eval.MatchedRule?.DisplayName,
+            Proxy = proxyRes.Proxy,
+            DnsHint = dnsHint,
+            Record = rec,
+            LastSeenTick = now
         };
         Volatile.Write(ref _flowsV4[sp], newFlow);
-        Volatile.Write(ref _decisionV4[sp], DECISION_DIVERT_OR_BLOCK);
+        Volatile.Write(ref _decisionV4[sp], DECISION_DIVERT);
 
         RedirectOutboundIpv4ToRelay(handle, pkt, pktLen, ref addr, ip4, tcp, relayPort);
     }
@@ -531,12 +668,14 @@ public sealed class WinDivertEngine : IDisposable
         ushort sp = WinDivertNative.Ntohs(tcp->SrcPort);
         ushort dp = WinDivertNative.Ntohs(tcp->DstPort);
         ushort relayPort = _relayPortHostOrder;
+        long now = Environment.TickCount64;
 
         if (sp == relayPort)
         {
             var flow = Volatile.Read(ref _flowsV6[dp]);
             if (flow is not null)
             {
+                MarkFlowActivityAndFin(flow, isFromClient: false, isFin: tcp->Fin, now);
                 tcp->SrcPort = WinDivertNative.Htons(flow.OrigDstPort);
                 if (!IsBothIpv6Loopback(ip6))
                 {
@@ -554,6 +693,12 @@ public sealed class WinDivertEngine : IDisposable
                 WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
                 return;
             }
+            WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
+            return;
+        }
+
+        if (IsConfiguredProxyEndpointV6(ip6->DstAddr, dp))
+        {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
         }
@@ -582,6 +727,7 @@ public sealed class WinDivertEngine : IDisposable
         var tracked = Volatile.Read(ref _flowsV6[sp]);
         if (tracked is not null)
         {
+            MarkFlowActivityAndFin(tracked, isFromClient: true, isFin: tcp->Fin, now);
             if (tcp->Rst)
             {
                 Volatile.Write(ref _flowsV6[sp], null);
@@ -604,7 +750,10 @@ public sealed class WinDivertEngine : IDisposable
             return;
         }
 
-        uint pid = ResolveSocketPid(sp, isIpv6: true);
+        uint pid = ResolveSocketPid(sp, dp, isIpv6: true, now);
+        if (pid == 0)
+            Interlocked.Increment(ref _unknownPidFlowCount);
+
         if (pid == _processTracker.CurrentPid)
         {
             Volatile.Write(ref _decisionV6[sp], DECISION_DIRECT);
@@ -613,44 +762,51 @@ public sealed class WinDivertEngine : IDisposable
         }
 
         var curSettings = _settings;
-        var (action, matchedRule, leafProc) = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
-        byte[] dst6Bytes = new byte[16];
-        Marshal.Copy((IntPtr)ip6->DstAddr, dst6Bytes, 0, 16);
-        var dstIpObj = new IPAddress(dst6Bytes);
-        string? dnsDom = _dnsSnooper.LookupDomain(dstIpObj);
+        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
+        if (eval.IsUnknownProcess && pid != 0)
+            Interlocked.Increment(ref _unknownPidFlowCount);
 
-        if (action == RuleAction.Direct)
+        if (eval.Action == RuleAction.Direct)
         {
             Volatile.Write(ref _decisionV6[sp], DECISION_DIRECT);
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
         }
 
-        var targetProxy = curSettings.ResolveProxyForRule(matchedRule);
-        if (action == RuleAction.Proxy && targetProxy is null)
+        byte[] dst6Bytes = new byte[16];
+        Marshal.Copy((IntPtr)ip6->DstAddr, dst6Bytes, 0, 16);
+        var dstIpObj = new IPAddress(dst6Bytes);
+        var dnsHint = _dnsSnooper.Lookup(dstIpObj);
+        string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
+
+        if (eval.Action == RuleAction.Block)
         {
-            Volatile.Write(ref _decisionV6[sp], DECISION_DIRECT);
-            WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
+            var blockRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
+            blockRec.Status = "Blocked";
+            Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
+            return;
+        }
+
+        var proxyRes = RoutingPolicyService.ResolveProxy(curSettings, eval.MatchedRule);
+        if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
+        {
+            var failRec = RecordConnection(pid, procLabel, eval.MatchedRule?.DisplayName, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
+            failRec.Status = "Blocked (Missing Proxy)";
+            AddLog($"[Policy] Blocked {procLabel} -> [{dstIpObj}]:{dp}: {proxyRes.DiagnosticMessage}");
+            Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
             return;
         }
 
         var rec = RecordConnection(
             pid,
-            leafProc?.ProcessName ?? $"pid-{pid}",
-            matchedRule?.DisplayName,
-            action == RuleAction.Proxy ? targetProxy?.Name : null,
-            dnsDom,
+            procLabel,
+            eval.MatchedRule?.DisplayName,
+            proxyRes.Proxy.Name,
+            dnsHint?.Domain,
             dstIpObj,
             dp,
             "IPv6",
-            action);
-
-        if (action == RuleAction.Block)
-        {
-            rec.Status = "Blocked";
-            Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
-            return;
-        }
+            RuleAction.Proxy);
 
         var newFlow = new TrackedFlow
         {
@@ -660,14 +816,15 @@ public sealed class WinDivertEngine : IDisposable
             OrigDstIp = dstIpObj,
             OrigDstPort = dp,
             Pid = pid,
-            ProcessName = leafProc?.ProcessName ?? $"pid-{pid}",
-            MatchedRuleName = matchedRule?.DisplayName,
-            Proxy = targetProxy!,
-            DnsDomain = dnsDom,
-            Record = rec
+            ProcessName = procLabel,
+            MatchedRuleName = eval.MatchedRule?.DisplayName,
+            Proxy = proxyRes.Proxy,
+            DnsHint = dnsHint,
+            Record = rec,
+            LastSeenTick = now
         };
         Volatile.Write(ref _flowsV6[sp], newFlow);
-        Volatile.Write(ref _decisionV6[sp], DECISION_DIVERT_OR_BLOCK);
+        Volatile.Write(ref _decisionV6[sp], DECISION_DIVERT);
 
         RedirectOutboundIpv6ToRelay(handle, pkt, pktLen, ref addr, ip6, tcp, relayPort);
     }
@@ -742,7 +899,7 @@ public sealed class WinDivertEngine : IDisposable
             ProcessName = procName,
             MatchedRule = ruleName,
             ProxyName = proxyName,
-            Host = !string.IsNullOrEmpty(dnsDom) ? dnsDom : dstIp.ToString(),
+            Host = !string.IsNullOrEmpty(dnsDom) ? $"{dnsDom} ({dstIp})" : dstIp.ToString(),
             DestinationIp = dstIp.ToString(),
             DestinationPort = dstPort,
             IpVersion = ipVer,
@@ -778,7 +935,8 @@ public sealed class WinDivertEngine : IDisposable
                 Sent = c.Sent,
                 Received = c.Received,
                 c.LatencyMs,
-                c.Status
+                c.Status,
+                c.ErrorDetail
             })
             .ToList();
     }
@@ -797,42 +955,50 @@ public sealed class WinDivertEngine : IDisposable
             _logs.TryDequeue(out _);
     }
 
-    private void EnsureFirewallInboundRule()
+    private void EnsureFirewallInboundRule(ushort relayPort)
     {
+        string? exePath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(exePath)) return;
+
         try
         {
-            string exePath = Environment.ProcessPath ?? "";
-            if (string.IsNullOrEmpty(exePath)) return;
-
-            const string ruleName = "Subflow Transparent Relay";
-            var checkPsi = new ProcessStartInfo("netsh.exe", $"advfirewall firewall show rule name=\"{ruleName}\"")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
-            using var checkProc = Process.Start(checkPsi);
-            checkProc?.WaitForExit(4000);
-            if (checkProc?.ExitCode == 0) return;
-
-            var addPsi = new ProcessStartInfo(
-                "netsh.exe",
-                $"advfirewall firewall add rule name=\"{ruleName}\" dir=in action=allow program=\"{exePath}\" enable=yes profile=any")
-            {
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true
-            };
-            using var addProc = Process.Start(addPsi);
-            addProc?.WaitForExit(6000);
-            if (addProc?.ExitCode == 0)
-                AddLog("Added Windows Firewall inbound allow rule for local transparent relay.");
+            RunNetsh($"advfirewall firewall delete rule name=\"{FirewallRuleName}\"");
+            // Restrict firewall allow rule strictly to Subflow.exe + TCP + the active local relay port
+            RunNetsh($"advfirewall firewall add rule name=\"{FirewallRuleName}\" dir=in action=allow program=\"{exePath}\" enable=yes profile=any protocol=TCP localport={relayPort}");
         }
-        catch
+        catch (Exception ex)
         {
-            // Best effort
+            AddLog($"[Firewall] Auto-allow warning: {ex.Message}");
         }
     }
 
-    public void Dispose() => Stop();
+    private static void RemoveFirewallInboundRule()
+    {
+        try
+        {
+            RunNetsh($"advfirewall firewall delete rule name=\"{FirewallRuleName}\"");
+        }
+        catch { }
+    }
+
+    private static void RunNetsh(string arguments)
+    {
+        using var proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = "netsh.exe",
+            Arguments = arguments,
+            CreateNoWindow = true,
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        });
+        proc?.WaitForExit(3000);
+    }
+
+    public void Dispose()
+    {
+        Stop();
+        if (IsAdministrator())
+            RemoveFirewallInboundRule();
+    }
 }

@@ -133,8 +133,8 @@ flowchart TD
 ### Option A — Standard Windows Installer (Recommended)
 
 1. Visit **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** or [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest):
-   - **Installer (`Subflow-Setup-v0.2.0-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
-   - **Portable (`Subflow-Portable-v0.2.0-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
+   - **Installer (`Subflow-Setup-v0.3.0-x64.exe`)**: Standard Windows 10/11 setup wizard—installs cleanly to `C:\Program Files\Subflow`, registers Start Menu &amp; Desktop shortcuts, integrates with Windows **Installed Apps** uninstaller, and offers optional UAC-free system-tray autostart.
+   - **Portable (`Subflow-Portable-v0.3.0-x64.zip`)**: Ultra-clean 3-file single-binary archive (`Subflow.exe`, `WinDivert.dll`, `WinDivert64.sys`) with zero `.dll` clutter and no `.NET` runtime prerequisites.
 2. Open **Proxies** → click **Scan Local Ports** (or **New Proxy** to add a custom `HTTP CONNECT` / `SOCKS5` endpoint) → click **Ping** to verify real end-to-end RTT.
 3. Open **Rules** → click **Running Apps** or **Add App** to pick an application → toggle the top-left engine switch.
 
@@ -148,7 +148,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-The build pipeline automatically verifies `WinDivert 2.2.2` signed binaries, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 12-point `--selftest` suite, and emits both `Subflow-Setup-v0.2.0-x64.exe` and `Subflow-Portable-v0.2.0-x64.zip` into `artifacts\release\`.
+The build pipeline automatically verifies `WinDivert 2.2.2` SHA-256 binary digests, compiles the single-file `Subflow.exe` with embedded UI &amp; icons, runs the 15-point `--selftest` regression suite, and emits both `Subflow-Setup-v0.3.0-x64.exe` and `Subflow-Portable-v0.3.0-x64.zip` into `artifacts\release\`.
 
 ---
 
@@ -159,13 +159,18 @@ subflow/
 ├── assets/branding/          # Vector brand mark (logo.svg) & multi-size Windows icon (subflow.ico)
 ├── docs/                     # Official product & 1-click download website (GitHub Pages)
 ├── installer/                # Inno Setup 6 Windows installer script & localization (.iss / .isl)
-├── scripts/                  # Automated single-file publish, self-test & installer packaging
+├── scripts/                  # SHA-256 driver verification, single-file publish & installer packaging
 ├── src/Subflow/
-│   ├── Core/                 # WinDivert packet engine, process-tree tracker, TLS SNI sniffer & relay
+│   ├── Core/
+│   │   ├── Diagnostics/      # Automated loopback & boundary regression suite (--selftest)
+│   │   ├── Driver/           # WinDivert dual-stack engine, pre-SYN PID attribution & flow GC
+│   │   ├── Routing/          # IRuleMatcher (ExactPath / Directory / ProcessName) & policy integrity
+│   │   ├── Security/         # ICredentialProtector & Windows CurrentUser DPAPI secret encryption
+│   │   ├── Storage/          # Atomic temp-verify-replace JSON store & non-destructive recovery
+│   │   └── Transport/        # IProxyConnector (HTTP CONNECT / SOCKS5), TLS SNI, TTL DNS & relay
 │   ├── UI/                   # Embedded dark-mode desktop frontend (compiled into Subflow.exe)
 │   ├── MainForm.cs           # Win11 DWM Mica frameless window & WebView2 RPC bridge
-│   ├── Program.cs            # Entrypoint, auto-elevation & CLI self-test harness
-│   └── Subflow.csproj        # Single-file WinExe target
+│   └── Program.cs            # Entrypoint & CLI harness
 ├── Directory.Build.props     # Centralized version & deterministic build metadata
 └── Subflow.sln               # Visual Studio / .NET solution
 ```
@@ -175,9 +180,10 @@ subflow/
 ## Security &amp; Privacy
 
 > [!IMPORTANT]
-> - **Zero Telemetry &amp; Zero Accounts**: Subflow makes **no** background network calls of its own (the only outbound probe is an on-demand `HEAD /generate_204` to `www.gstatic.com` when you explicitly click **Ping**). All settings live locally in `%APPDATA%\Subflow\settings.json`.
+> - **Zero Telemetry &amp; DPAPI Credential Protection**: Subflow makes **no** background network calls of its own (the only outbound probe is an on-demand `HEAD /generate_204` over TLS when you click **Ping**). Settings are written atomically to `%APPDATA%\Subflow\settings.json`, and proxy authentication passwords are encrypted at rest via **Windows DPAPI (`CurrentUser`)**—never persisted in plaintext or echoed to the UI DOM.
+> - **Explicit TCP Protocol Scope**: Subflow transparently diverts outbound **IPv4 and IPv6 TCP** streams belonging to matched rules (plus passive inbound UDP port 53 DNS snooping for display telemetry). Outbound UDP/QUIC datagrams and packets whose owning process exited prior to kernel PID attribution pass through directly and are counted via `unknownPidFlows`.
 > - **No TLS MITM / No Root CA**: Subflow only peeks the plaintext TLS `ClientHello` SNI extension before forwarding the raw byte stream verbatim. End-to-end TLS encryption and certificate verification remain 100% intact.
-> - **Official Microsoft-Signed Driver**: Uses unmodified `WinDivert 2.2.2` binaries (`WinDivert.dll` + WHQL-signed `WinDivert64.sys`), compatible with Windows 10/11 Secure Boot out of the box.
+> - **Official Microsoft-Signed Driver**: Uses unmodified `WinDivert 2.2.2` binaries (`WinDivert.dll` + WHQL-signed `WinDivert64.sys`, verified by pinned SHA-256 digests at build time), compatible with Windows 10/11 Secure Boot out of the box.
 
 ---
 

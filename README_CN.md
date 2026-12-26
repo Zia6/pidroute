@@ -133,8 +133,8 @@ flowchart TD
 ### 方式一：标准 Windows 安装程序（推荐）
 
 1. 访问 **[zia6.github.io/subflow](https://zia6.github.io/subflow/)** 或前往 [**GitHub Releases**](https://github.com/Zia6/subflow/releases/latest) 下载：
-   - **标准安装版（`Subflow-Setup-v0.2.0-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
-   - **纯净便携版（`Subflow-Portable-v0.2.0-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
+   - **标准安装版（`Subflow-Setup-v0.3.0-x64.exe`）**：标准 Windows 10/11 安装向导，自动安装至 `C:\Program Files\Subflow`，注册系统「开始菜单」、桌面快捷方式、「设置 → 已安装的应用」一键卸载，并支持可选的开机免 UAC 弹窗后台自启。
+   - **纯净便携版（`Subflow-Portable-v0.3.0-x64.zip`）**：单文件内嵌打包，解压后整个文件夹**仅有 3 个核心文件**（`Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys`），彻底告别数百个零散 `.dll` 文件，无需安装 `.NET` 运行时。
 2. 进入 **「代理节点」** → 点击 **「扫描本机端口」**（或点击 **「新建节点」** 手动填入代理地址）→ 点击 **「测速」** 确认端到端延迟正常。
 3. 进入 **「应用规则」** → 点击 **「运行中应用」** 或 **「添加应用」** 勾选需要接管的程序 → 打开左上角引擎总开关即可透明接管。
 
@@ -148,7 +148,7 @@ cd subflow
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 驱动、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 12 项 `--selftest` 自检，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.2.0-x64.exe` 安装包与 `Subflow-Portable-v0.2.0-x64.zip` 便携包。
+构建流水线会自动校验微软签名版 `WinDivert 2.2.2` 固定 SHA-256 摘要、编译内嵌前端与多尺寸图标的单文件 `Subflow.exe`、运行 15 项 `--selftest` 自动化回归套件，并在 `artifacts\release\` 下同时输出 `Subflow-Setup-v0.3.0-x64.exe` 安装包与 `Subflow-Portable-v0.3.0-x64.zip` 便携包。
 
 ---
 
@@ -159,13 +159,18 @@ subflow/
 ├── assets/branding/          # 品牌矢量图标 (logo.svg) 与多尺寸高清 Windows 应用图标 (subflow.ico)
 ├── docs/                     # 官方产品落地页与一键下载站点 (GitHub Pages)
 ├── installer/                # Inno Setup 6 标准 Windows 安装向导脚本与简体中文语言包 (.iss / .isl)
-├── scripts/                  # 单文件编译、自动化自检与安装包一体化构建脚本
+├── scripts/                  # SHA-256 驱动摘要校验、单文件编译、自动化回归自检与安装包构建脚本
 ├── src/Subflow/
-│   ├── Core/                 # WinDivert 内核包拦截引擎、6 层进程树追踪、TLS SNI 嗅探与透明中继
+│   ├── Core/
+│   │   ├── Diagnostics/      # 15 项回环传输、存储容错与规则边界自动化回归套件 (--selftest)
+│   │   ├── Driver/           # WinDivert 双栈包拦截引擎、IPv4/IPv6 独立归属表与双向 FIN 流回收
+│   │   ├── Routing/          # IRuleMatcher (精准路径 / 目录 / 进程名) 与代理引用一致性服务
+│   │   ├── Security/         # ICredentialProtector 与 Windows CurrentUser DPAPI 凭据加密
+│   │   ├── Storage/          # 原子化临时文件替换、.bak 回滚与损坏配置无损保留存储
+│   │   └── Transport/        # 可扩展 IProxyConnector (HTTP CONNECT / SOCKS5)、TLS SNI、TTL DNS 与双栈中继
 │   ├── UI/                   # 内嵌黑曜石桌面前端资源（编译期内嵌至 Subflow.exe 单文件内部）
 │   ├── MainForm.cs           # Win11 DWM Mica 无边框原生宿主窗口与 WebView2 RPC 桥接
-│   ├── Program.cs            # 应用入口、自动提权引导与 CLI 自检套件
-│   └── Subflow.csproj        # 单文件 WinExe 工程配置
+│   └── Program.cs            # 应用入口、自动提权引导与 CLI 自检入口
 ├── Directory.Build.props     # 全局统一版本号与确定性构建元数据
 └── Subflow.sln               # 标准 Visual Studio / .NET 解决方案
 ```
@@ -175,9 +180,10 @@ subflow/
 ## 安全与隐私承诺
 
 > [!IMPORTANT]
-> - **零遥测、零账号、纯本地运行**：Subflow 自身没有任何后台联网或数据上报行为（仅在你主动点击「测速」按钮时通过代理向 `www.gstatic.com` 发送一次 `HEAD /generate_204` 测速请求）。所有配置仅保存在本机 `%APPDATA%\Subflow\settings.json`。
-> - **非中间人解密（No MITM）**：仅读取明文握手阶段的目标域名扩展并原样透传字节流，不安装系统根证书，不破坏任何应用的端到端 TLS 加密与证书校验。
-> - **微软官方签名驱动**：动态加载原版未修改的 `WinDivert 2.2.2`（`WinDivert64.sys` 带微软 WHQL 内核签名），在开启 Secure Boot 的正常 Windows 10/11 系统上直接运行。
+> - **零遥测与 DPAPI 凭据加密保护**：Subflow 自身无任何后台联网上报（仅在手动点击「测速」时经代理隧道发起 `HEAD /generate_204` 请求）。配置通过原子替换写入 `%APPDATA%\Subflow\settings.json`（配置异常时自动保留损坏原件不覆盖），代理鉴权密码全程采用 **Windows DPAPI（`CurrentUser`）** 加密落盘，绝不明文落盘或回填至前端界面。
+> - **明确的协议接管边界（TCP 范围说明）**：当前版本专注于接管命中规则进程的 **IPv4 与 IPv6 出站 TCP** 连接（辅以入站 UDP 53 DNS 响应嗅探用于界面域名展示，默认不覆盖无 SNI 连接的真实目标 IP）。UDP / QUIC 数据报及极少数在内核查表前已退出的短命连接保持原包直连（通过 `unknownPidFlows` 计数可观测），不虚报为已代理。
+> - **非中间人解密（No MITM）**：仅读取明文握手阶段的目标域名扩展并原样透传字节流，不安装系统根证书，不破坏端到端 TLS 加密。
+> - **微软官方签名驱动与摘要锁定**：动态加载原版 `WinDivert 2.2.2`（`WinDivert64.sys` 带微软 WHQL 内核签名，构建脚本强制校验固定 SHA-256 哈希摘要），原生兼容 Secure Boot。
 
 ---
 

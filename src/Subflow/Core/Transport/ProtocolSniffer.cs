@@ -1,12 +1,16 @@
 using System.Net.Sockets;
 using System.Text;
 
-namespace Subflow.Core;
+namespace Subflow.Core.Transport;
 
+/// <summary>
+/// Non-intrusive initial payload peeker that extracts TLS 1.2/1.3 ClientHello SNI
+/// (including multi-segment Post-Quantum key-share handshakes) or HTTP/1.x Host headers.
+/// </summary>
 public static class ProtocolSniffer
 {
     public static async Task<(byte[] InitialBytes, int Length, string? SniffedHost)> PeekInitialClientHelloAsync(
-        NetworkStream clientStream,
+        Stream clientStream,
         bool enableSniff,
         CancellationToken ct)
     {
@@ -24,14 +28,12 @@ public static class ProtocolSniffer
                 return (buffer, 0, null);
             totalRead = n;
 
-            // TLS record check (0x16 = Handshake, 0x03 = SSL3/TLS1.x)
             if (totalRead >= 5 && buffer[0] == 0x16 && buffer[1] == 0x03)
             {
                 string? sni = TryExtractTlsSni(buffer.AsSpan(0, totalRead));
                 if (!string.IsNullOrEmpty(sni))
                     return (buffer, totalRead, sni);
 
-                // Post-quantum TLS 1.3 ClientHello (e.g. X25519MLKEM768) often spans 2 TCP segments (~2 KB)
                 int recordLen = 5 + ((buffer[3] << 8) | buffer[4]);
                 int targetLen = Math.Min(recordLen, buffer.Length);
                 if (totalRead < targetLen)
@@ -57,7 +59,6 @@ public static class ProtocolSniffer
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            // Server-speaks-first protocol (e.g. SSH/SMTP) or delayed client payload: proceed immediately
             string? partialHost = totalRead > 0
                 ? (TryExtractTlsSni(buffer.AsSpan(0, totalRead)) ?? TryExtractHttpHost(buffer.AsSpan(0, totalRead)))
                 : null;
@@ -70,12 +71,11 @@ public static class ProtocolSniffer
         if (data.Length < 44 || data[0] != 0x16 || data[1] != 0x03)
             return null;
 
-        // Handshake message type 0x01 = ClientHello
         if (data[5] != 0x01)
             return null;
 
-        int pos = 9; // Skip TLS record hdr (5) + Handshake hdr (4)
-        pos += 2 + 32; // client_version (2) + random (32)
+        int pos = 9;
+        pos += 2 + 32;
         if (pos >= data.Length) return null;
 
         int sessionIdLen = data[pos];
@@ -100,7 +100,7 @@ public static class ProtocolSniffer
             int extLen = (data[pos + 2] << 8) | data[pos + 3];
             pos += 4;
 
-            if (extType == 0x0000) // server_name
+            if (extType == 0x0000)
             {
                 if (pos + 5 > extEnd) return null;
                 int listLen = (data[pos] << 8) | data[pos + 1];
@@ -133,7 +133,6 @@ public static class ProtocolSniffer
     {
         if (data.Length < 16) return null;
 
-        // Quick check for ASCII HTTP method start
         char c0 = (char)data[0];
         if (c0 is not ('G' or 'P' or 'H' or 'D' or 'O' or 'C' or 'T'))
             return null;
@@ -149,7 +148,6 @@ public static class ProtocolSniffer
             {
                 var rawHost = line[5..].Trim();
                 if (string.IsNullOrEmpty(rawHost)) return null;
-                // Strip optional :port (careful with IPv6 brackets)
                 if (rawHost.StartsWith('['))
                 {
                     int close = rawHost.IndexOf(']');

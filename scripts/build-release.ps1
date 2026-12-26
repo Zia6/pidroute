@@ -8,49 +8,56 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $RepoRoot
 
-# Read centralized version from Directory.Build.props
+# Pinned SHA-256 digests of official Microsoft-signed WinDivert 2.2.2-A x64 binaries
+$ExpectedWinDivertDllSha256 = "C1E060EE19444A259B2162F8AF0F3FE8C4428A1C6F694DCE20DE194AC8D7D9A2"
+$ExpectedWinDivertSysSha256 = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B03CD2323A90DDC2"
+
 [xml]$Props = Get-Content (Join-Path $RepoRoot "Directory.Build.props")
 $Version = $Props.Project.PropertyGroup.Version.Trim()
 Write-Host "=== Building Subflow v$Version ==="
 
 $WinDivertDll = Join-Path $RepoRoot "third_party\WinDivert\WinDivert-2.2.2-A\x64\WinDivert.dll"
-if (-not (Test-Path $WinDivertDll)) {
+$WinDivertSys = Join-Path $RepoRoot "third_party\WinDivert\WinDivert-2.2.2-A\x64\WinDivert64.sys"
+if (-not (Test-Path $WinDivertDll) -or -not (Test-Path $WinDivertSys)) {
     Write-Host "[1/4] Downloading official Microsoft-signed WinDivert 2.2.2 binaries..."
     $zip = Join-Path $env:TEMP "WinDivert-2.2.2-A.zip"
     Invoke-WebRequest -Uri "https://github.com/basil00/WinDivert/releases/download/v2.2.2/WinDivert-2.2.2-A.zip" -OutFile $zip
     $dest = Join-Path $RepoRoot "third_party\WinDivert"
     New-Item -ItemType Directory -Force -Path $dest | Out-Null
     Expand-Archive -Path $zip -DestinationPath $dest -Force
-} else {
-    Write-Host "[1/4] WinDivert 2.2.2 signed driver verified."
 }
+
+$actualDllHash = (Get-FileHash $WinDivertDll -Algorithm SHA256).Hash.ToUpperInvariant()
+$actualSysHash = (Get-FileHash $WinDivertSys -Algorithm SHA256).Hash.ToUpperInvariant()
+if ($actualDllHash -ne $ExpectedWinDivertDllSha256 -or $actualSysHash -ne $ExpectedWinDivertSysSha256) {
+    throw "WinDivert 2.2.2 SHA-256 verification failed! DLL=$actualDllHash SYS=$actualSysHash"
+}
+Write-Host "[1/4] WinDivert 2.2.2 SHA-256 integrity verified."
 
 $PublishDir = Join-Path $RepoRoot "artifacts\publish\win-x64"
 $ReleaseDir = Join-Path $RepoRoot "artifacts\release"
 if (Test-Path $PublishDir) { Remove-Item $PublishDir -Recurse -Force }
+if (Test-Path $ReleaseDir) { Remove-Item $ReleaseDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PublishDir, $ReleaseDir | Out-Null
 
 Write-Host "[2/4] Publishing single-file self-contained Windows x64 binary..."
 & $DotnetPath publish "src\Subflow\Subflow.csproj" -c Release -r win-x64 --self-contained true -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with code $LASTEXITCODE" }
 
-# Remove XML documentation / PDB files so the portable folder has ONLY Subflow.exe + WinDivert.dll + WinDivert64.sys
 Get-ChildItem $PublishDir -Include "*.xml","*.pdb" -Recurse | Remove-Item -Force
 
-Write-Host "[3/4] Running automated self-tests on single-file executable..."
+Write-Host "[3/4] Running automated regression & self-test suite..."
 $Exe = Join-Path $PublishDir "Subflow.exe"
 $testArgs = @("--selftest")
 if ($Ci) { $testArgs += "--ci" }
 & $Exe @testArgs | Out-Host
-if ($LASTEXITCODE -ne 0) { throw "Self-test failed with code $LASTEXITCODE" }
+if ($LASTEXITCODE -ne 0) { throw "Self-test suite failed with code $LASTEXITCODE" }
 
-# Package clean Portable ZIP (with a clean top-level Subflow/ folder containing only 3 files)
 $PortableStage = Join-Path $RepoRoot "artifacts\portable_stage\Subflow"
 if (Test-Path (Split-Path $PortableStage)) { Remove-Item (Split-Path $PortableStage) -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PortableStage | Out-Null
 Copy-Item "$PublishDir\Subflow.exe", "$PublishDir\WinDivert.dll", "$PublishDir\WinDivert64.sys" -Destination $PortableStage
 $PortableZip = Join-Path $ReleaseDir "Subflow-Portable-v$Version-x64.zip"
-if (Test-Path $PortableZip) { Remove-Item $PortableZip -Force }
 Compress-Archive -Path $PortableStage -DestinationPath $PortableZip -CompressionLevel Optimal
 Remove-Item (Split-Path $PortableStage) -Recurse -Force
 Write-Host "  -> Portable package: $PortableZip"
