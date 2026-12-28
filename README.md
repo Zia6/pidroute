@@ -4,8 +4,8 @@
   <h1>Subflow</h1>
 
   <p>
-    <strong>Proxy the app. Its children follow.</strong><br/>
-    <sub>A free, open-source Proxifier alternative for Windows 10 / 11.<br/>Per-app TCP proxy · Visual process tree · Automatic subprocess inheritance · Zero TUN adapter</sub>
+    <strong>See and control which network path your AI coding tools' child processes take.</strong><br/>
+    <sub>A free, open-source per-app proxy for Windows 10 / 11 — a Proxifier alternative.<br/>Per-app TCP proxy · Visual process tree · Subprocess inheritance · Zero TUN adapter</sub>
   </p>
 
   <p>
@@ -35,7 +35,9 @@
 
 ## Why Subflow?
 
-Many Windows desktop applications, IDE language servers, background Go/Rust daemons, and CLI toolchains **ignore both Windows System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY` environment variables**, opening direct IPv4 or IPv6 TCP sockets instead.
+When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? Subflow lets you inspect the process tree, route selected apps and their descendants, and exempt individual children. These are example workflows, **not a tested compatibility matrix**.
+
+Windows applications and CLI toolchains can ignore System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY`, opening direct IPv4 or IPv6 TCP sockets instead.
 
 - **Pick an app** — Route selected Windows executables through your existing `HTTP CONNECT` or `SOCKS5` proxy server.
 - **Follow child processes** — Automatically inherit routing rules up to **6 ancestor levels** (`IDE → shell → language_server / python / git`), verified with process creation timestamps against Windows PID reuse.
@@ -96,6 +98,8 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 - **60-Second Ephemeral ("Ghost") Nodes**: Short-lived CLI subprocesses such as `git-remote-https.exe` or `curl.exe` that exit in under a second remain inspectable in the tree for 60 seconds after termination.
 - **1-Click Child Exemption**: Click **Exempt Direct** on any inherited subprocess to atomically create a top-priority `ExactPath → Direct` bypass rule.
 - **Strict Rule Scopes**: Explicit `ExactPath`, `Directory`, and `ProcessName` boundaries prevent a single-EXE rule from accidentally capturing unrelated executables in the same directory.
+- **Exited-parent inheritance**: Observed `IDE → cmd → git` chains can still inherit after `cmd` exits. Metadata is keyed by PID and creation time; lookups reject newer reused PIDs and known lifetime gaps. Referenced ancestors remain available to routing and the tree beyond the display's 60-second ghost window, with a 60-second unreferenced grace period and a hard **4,096-tombstone cap** (capacity pressure can discard ancestry).
+- **Polling limit**: A synchronous startup snapshot and non-overlapping polls about every **250 ms** collect parents even without network activity. An intermediate that starts and exits entirely between polls can still be missed; this is not complete process-lifecycle tracking. Add a direct rule for important child executables when needed.
 
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
@@ -114,27 +118,28 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 
 ## How Subflow Compares
 
-Subflow focuses on a low-friction Windows per-app TCP workflow with visual subprocess trees. Other tools offer different trade-offs (such as UDP/QUIC support, cross-platform builds, or launcher-based injection)—choose the tool that best fits your environment.
+**As of 2026-12-28.** Other projects' cells below summarize their current linked READMEs, not our runtime tests. “Not documented” means the README does not state it, not that the feature is absent.
 
-| Capability | System Proxy / `HTTP_PROXY` | Global TUN (Virtual NIC) | Commercial Win32 Proxifiers | **Subflow** |
-| :--- | :---: | :---: | :---: | :---: |
-| Captures raw TCP apps ignoring proxy env vars | No | Yes | Yes | **Yes** |
-| Zero virtual NIC / leaves OS routing table intact | Yes | No | Yes | **Yes** (WinDivert driver) |
-| Automatic child-process tree inheritance | Partial | Global | Manual rules | **Up to 6 ancestor levels** |
-| Inline visual process tree &amp; 1-click child exemption | No | No | No | **Yes (with 60s CLI history)** |
-| Dual-stack IPv4 &amp; IPv6 TCP redirection | App-dependent | Config-dependent | Yes | **Yes** |
-| Multi-segment TLS 1.3 SNI hostname forwarding (no MITM) | No | Usually Fake-IP DNS | DNS hook | **Yes** |
-| Outbound UDP / QUIC proxying | No | Yes | Partial / SOCKS5 | **Not yet (TCP only)** |
-| License | Built-in | Varies | Proprietary (\$39.95+) | **MIT Open Source** |
+| Project / README source | Proxied traffic | Child inheritance | Focus / advantages over Subflow |
+| :--- | :--- | :--- | :--- |
+| **Subflow** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Inline tree, 1-click Direct exemption; Windows x64, no UDP |
+| [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
+| [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
+| [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |
+| [Clew](https://raw.githubusercontent.com/ymonster/clew-proxy/main/README.md) | TCP + UDP; SOCKS5 | Process trees including later-spawned children | UDP, command-line keyword rules, DNS forwarder, process-tree UI |
+| [Antlane](https://raw.githubusercontent.com/lprensoft/antlane/main/README.md) | TCP + UDP; SOCKS5 / HTTP CONNECT upstream options | Tombstones + nested Job Objects | UDP, persistent WFP kill switch, managed CLI commands, DNS interception |
+
+Subflow focuses on a small Windows per-app TCP workflow, not feature parity. All five alternatives document UDP support; upstream/protocol restrictions still apply (HTTP CONNECT is TCP, not UDP).
 
 ---
 
 ## FAQ &amp; Known Limitations
 
-- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams of matched rules are redirected. Outbound UDP/QUIC datagrams pass through directly (most browsers, IDEs, and HTTPS APIs automatically fall back from QUIC UDP 443 to HTTP/2 over TCP 443 when UDP is not proxied; inbound UDP port 53 DNS responses are passively observed for display telemetry only).
+- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams of matched rules are redirected. Outbound UDP/QUIC datagrams pass through directly; do not assume an application will fall back to TCP. Inbound UDP port 53 DNS responses are passively observed for display telemetry only.
+- **Fail-closed scope**: While the engine runs, a matched **Proxy** rule with a missing explicitly bound proxy or no configured proxy is blocked. An unavailable upstream or failed proxy handshake closes the relay connection without retrying direct. **Unidentified processes** (PID 0 or failed metadata lookup) and unmatched processes go **Direct** to avoid disrupting unrelated traffic. The UI reports unattributed TCP routing decisions, not unique connections (retries/concurrent packets can count again). This is **not a system-wide kill switch**; stopping the engine restores direct traffic.
 - **Pre-existing connections**: TCP sockets opened before enabling a rule are not retroactively rerouted; trigger a new request or restart the target app once after enabling rules.
 - **Detached background services**: Daemons spawned by Windows `services.exe`, Task Scheduler, WSL, or an already-running parent instance outside your target app's process ancestry require their own rule.
-- **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the loopback relay firewall rule require Administrator privileges. Pause or exit Subflow from the system tray before launching games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).
+- **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the local relay firewall rule require Administrator privileges. While the engine runs, TCP connections from other devices straight to the local relay port are dropped. Pause or exit Subflow before games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).
 - **Windows SmartScreen**: Until Authenticode code signing approval completes, Windows SmartScreen may display an unrecognized-publisher prompt; verify downloads against the SHA-256 checksums published on each GitHub Release.
 
 ---

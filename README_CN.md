@@ -4,8 +4,8 @@
   <h1>Subflow</h1>
 
   <p>
-    <strong>指定一个应用，派生子进程自动跟随。</strong><br/>
-    <sub>面向 Windows 10 / 11 的免费开源 Proxifier 替代方案。<br/>按应用 TCP 透明分流 · 实时可视化进程树 · 6 层子进程继承 · 零虚拟网卡（Zero-TUN）</sub>
+    <strong>看清并控制 AI 编程工具的每个子进程走哪条网络路径。</strong><br/>
+    <sub>面向 Windows 10 / 11 的免费开源按应用代理（per-app proxy for Windows），Proxifier 替代方案（Proxifier alternative）。<br/>按应用 TCP 透明分流 · 实时可视化进程树 · 子进程继承 · 零虚拟网卡（Zero-TUN）</sub>
   </p>
 
   <p>
@@ -35,7 +35,9 @@
 
 ## 为什么选择 Subflow？
 
-在 Windows 研发与办公环境中，许多现代桌面工具、IDE 内置的 Go / Rust 语言服务（`language_server.exe`）以及命令行子进程 **既不遵循系统代理设置，也不读取 `HTTP_PROXY` / `HTTPS_PROXY` 环境变量**，而是直接发起底层 IPv4 / IPv6 TCP 连接。
+当 Cursor、Claude Code 或 VS Code 拉起 `git`、`node`、`python` 时，子进程走哪条网络路径？Subflow 可以展示进程树、为选定应用及其后代分流，并单独豁免子进程。这些是使用场景示例，**不是已测试的兼容性清单**。
+
+Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTPS_PROXY`，直接发起底层 IPv4 / IPv6 TCP 连接。
 
 - **按应用精准路由** — 将选定的 Windows 可执行程序透明引导至你现有的 `HTTP CONNECT` 或 `SOCKS5` 代理服务器。
 - **派生子进程自动跟随** — 自动回溯最多 **6 层父子进程链**（`IDE → 终端 → language_server / python / git`），并校验进程创建时间戳防止 Windows PID 复用误匹配。
@@ -96,6 +98,8 @@
 - **60 秒瞬时子进程留痕**：针对 `git-remote-https.exe`、`curl.exe` 等仅存活零点几秒即退出的命令行子进程，拦截后自动在进程树中保留 60 秒灰态快照（`已退出 · Xs 前`），方便核验调用链命中情况。
 - **一键「单独直连」豁免**：在展开的任意子进程右侧点击 `单独直连`，即可通过原子事务自动提取图标并创建高优先级 `ExactPath → Direct` 直连豁免规则。
 - **严格作用域隔离**：显式区分 `ExactPath`（单程序完整路径）、`Directory`（目录范围）与 `ProcessName`（进程名），避免单程序规则误伤同目录下的其他可执行文件。
+- **父进程退出后继承**：已观测到的 `IDE → cmd → git` 链可在 `cmd` 退出后继续继承。元数据以 PID 和创建时间标识，查找时拒绝较新的复用 PID 与已知生命周期空档。仍被引用的祖先可超出界面 60 秒留痕窗口，继续用于路由及进程树；失去引用后有 60 秒宽限期，墓碑记录硬上限为 **4,096 条**（容量压力可能丢弃祖先信息）。
+- **轮询限制**：启动时同步快照，随后约每 **250 ms** 非重叠轮询，即使父进程没有联网也可记录。但完全在两次轮询之间启动并退出的中间进程仍可能漏采，不能保证完整追踪所有生命周期；重要子程序可按需单独添加规则。
 
 ### 2. 多代理节点池与单应用独立出口
 - 支持同时管理多个 `HTTP CONNECT` 与 `SOCKS5` 代理服务器，并按 **Profile（配置方案）** 一键热切换。
@@ -114,27 +118,28 @@
 
 ## 方案对比
 
-Subflow 专注于轻量直观的 Windows 按应用 TCP 路由与子进程树可视化体验；同类工具在协议覆盖（如 UDP）或跨平台支持上各有侧重，可按实际研发环境选用。
+**截至 2026-12-28（as of 2026-12-28）。** 以下其他项目的信息来自链接中的当前 README，非本项目实测。“未说明（not documented）”表示 README 未明确描述，不等于没有该功能。
 
-| 能力维度 | 系统代理 / `HTTP_PROXY` | 全局 TUN 虚拟网卡 | 传统商业 Proxifier | **Subflow** |
-| :--- | :---: | :---: | :---: | :---: |
-| 接管忽略代理环境变量的裸 TCP 进程 | 不支持 | 支持 | 支持 | **支持** |
-| 零虚拟网卡 / 不改动系统全局路由表 | 支持 | 不支持 | 支持 | **支持**（WinDivert 驱动） |
-| 派生子进程树自动继承 | 部分继承 | 全局接管 | 需手动逐个配规则 | **最多 6 层祖先回溯** |
-| 行内实时可视化进程树与子节点一键豁免 | 不支持 | 不支持 | 不支持 | **支持（含 60s 瞬时留痕）** |
-| IPv4 / IPv6 双栈 TCP 透明接管 | 视应用而定 | 视配置而定 | 支持 | **支持** |
-| 跨分片 TLS 1.3 SNI 主机名透传（非 MITM） | 不支持 | 通常依赖 Fake-IP DNS | DNS Hook | **支持** |
-| 出站 UDP / QUIC 转发 | 不支持 | 支持 | 部分支持 | **暂不支持（仅 TCP）** |
-| 授权许可 | 系统内置 | 视项目而定 | 商业闭源（\$39.95+） | **MIT 免费开源** |
+| 项目 / README 来源 | 代理流量 | 子进程继承 | 侧重点 / 优于 Subflow 的能力 |
+| :--- | :--- | :--- | :--- |
+| **Subflow** | TCP；HTTP CONNECT / SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 行内进程树、一键 Direct 豁免；Windows x64，不支持 UDP |
+| [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP；SOCKS5 / HTTP | 未说明（not documented） | UDP；Windows、macOS、Linux、iOS、Android |
+| [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP；SOCKS5 | 可选，最多 256 层 | UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务 |
+| [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP | 可选子进程规则 | UDP、代理链、流量录制；用户态注入而非内核驱动 |
+| [Clew](https://raw.githubusercontent.com/ymonster/clew-proxy/main/README.md) | TCP + UDP；SOCKS5 | 进程树，含后续派生子进程 | UDP、命令行关键词规则、DNS 转发器、进程树界面 |
+| [Antlane](https://raw.githubusercontent.com/lprensoft/antlane/main/README.md) | TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游 | 墓碑 + 嵌套 Job Objects | UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截 |
+
+Subflow 专注于简洁的 Windows 按应用 TCP 工作流，不追求功能对齐。这五个替代项目均在 README 中说明支持 UDP，但仍受上游与协议限制（HTTP CONNECT 代理 TCP，不代理 UDP）。
 
 ---
 
 ## 常见问题与已知限制
 
-- **仅接管 TCP 流量**：当前仅透明重定向命中规则进程的 **IPv4 与 IPv6 出站 TCP** 连接。出站 UDP / QUIC 数据报保持直连（绝大多数浏览器、IDE 与 HTTPS 接口在 UDP 443 未代理时会自动回退至标准 TCP 443；入站 UDP 53 DNS 响应仅做被动观测用于界面域名展示）。
+- **仅接管 TCP 流量**：当前仅透明重定向命中规则进程的 **IPv4 与 IPv6 出站 TCP** 连接。出站 UDP / QUIC 数据报保持直连，不能假设应用会回退到 TCP；入站 UDP 53 DNS 响应仅做被动观测用于界面域名展示。
+- **Fail-Closed 边界**：引擎运行时，命中 **Proxy** 规则但显式绑定的代理不存在或无任何已配置代理时会阻断；上游不可用或代理握手失败时关闭中继连接，不回退直连。**无法识别的进程**（PID 0 或元数据查询失败）及未匹配进程仍走 **Direct**，以免破坏无关流量。界面显示的是未归属的 TCP 路由判断次数，非独立连接数（重试/并发数据包可能重复计数）。这**不是系统级网络锁**；停止引擎后恢复直连。
 - **已建立的历史长连接**：启用规则前已打开的 TCP 连接不会被回溯重路由，启用后请在目标应用中触发一次新请求或重启该应用。
 - **脱离父子链的后台服务**：由 Windows 系统服务（`services.exe`）、计划任务、WSL 或原先已常驻后台的独立进程拉起的连接不在 GUI 主程序祖先链中，需为其单独添加规则。
-- **管理员权限与反作弊兼容性**：加载微软签名的 `WinDivert64.sys` 驱动与配置本地回环防火墙规则需要管理员权限；启动带强内核级反作弊的联机游戏（如 Vanguard / EAC）前，请从系统托盘暂停或退出 Subflow。
+- **管理员权限与反作弊兼容性**：加载微软签名的 `WinDivert64.sys` 驱动与配置本地中继防火墙规则需要管理员权限。引擎运行时，来自其他设备、直接访问本地中继端口的 TCP 连接会被丢弃。启动带强内核级反作弊的游戏（如 Vanguard / EAC）前，请暂停或退出 Subflow。
 - **SmartScreen 提示**：在开源代码签名证书审批完成前，Windows SmartScreen 可能提示「未知发布者」，可核对 GitHub Release 页面公布的 `SHA-256` 校验值确认安装包完整性。
 
 ---
