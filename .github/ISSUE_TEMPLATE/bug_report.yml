@@ -12,7 +12,7 @@ body:
     id: app_version
     attributes:
       label: PidRoute version / 版本
-      placeholder: e.g. v0.3.2 (Setup or Portable)
+      placeholder: e.g. v0.5.0 (Setup or Portable)
     validations:
       required: true
   - type: input

@@ -5,7 +5,8 @@ namespace PidRoute;
 
 internal static class Program
 {
-    private static Mutex? _singleInstanceMutex;
+    // Share the mutex with Subflow during upgrades.
+    private const string InstanceMutexName = @"Local\Subflow_SingleInstance_Mutex";
     // Keep the legacy event so --quit-existing works across old and new versions.
     public const string ShutdownEventName = @"Local\Subflow_Shutdown_Event";
 
@@ -39,15 +40,10 @@ internal static class Program
         }
 
         int ssIdx = Array.FindIndex(args, a => string.Equals(a, "--screenshot", StringComparison.OrdinalIgnoreCase));
-        if (ssIdx >= 0 && ssIdx + 1 < args.Length)
-        {
-            ApplicationConfiguration.Initialize();
-            Application.Run(new MainForm(forceAutoStart: false, startMinimized: false, screenshotDir: args[ssIdx + 1], demoMode: false));
-            return 0;
-        }
+        string? screenshotDir = ssIdx >= 0 && ssIdx + 1 < args.Length ? args[ssIdx + 1] : null;
 
         // Prompt UAC automatically on normal desktop launch so kernel packet diversion works out-of-the-box
-        if (!WinDivertEngine.IsAdministrator() &&
+        if (screenshotDir is null && !WinDivertEngine.IsAdministrator() &&
             !args.Contains("--no-elevate", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))
         {
@@ -74,11 +70,13 @@ internal static class Program
             }
         }
 
-        bool createdNew;
-        // Keep the legacy mutex so old and new versions cannot run concurrently.
-        _singleInstanceMutex = new Mutex(true, @"Local\Subflow_SingleInstance_Mutex", out createdNew);
-        if (!createdNew && !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))
+        // --relaunch suppresses a second UAC prompt. Only an in-app elevation
+        // handoff needs to wait for the outgoing UI thread to finish shutdown.
+        using var instance = SingleInstance.TryAcquire(InstanceMutexName,
+            args.Contains("--wait-for-instance", StringComparer.OrdinalIgnoreCase) ? 10_000 : 0);
+        if (instance is null)
         {
+            if (args.Contains("--minimized", StringComparer.OrdinalIgnoreCase)) return 0;
             MessageBox.Show(
                 "PidRoute is already running in the system tray.\nPidRoute 已经在系统托盘中运行。",
                 "PidRoute",
@@ -88,6 +86,11 @@ internal static class Program
         }
 
         ApplicationConfiguration.Initialize();
+        if (screenshotDir is not null)
+        {
+            Application.Run(new MainForm(forceAutoStart: false, startMinimized: false, screenshotDir: screenshotDir));
+            return 0;
+        }
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) =>
             AppLogger.Shared.Error($"[Unhandled UI ThreadException] {e.Exception}");

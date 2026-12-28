@@ -84,26 +84,46 @@ public sealed class JsonSettingsStore : ISettingsStore
         string newPath = Path.Combine(appDataRoot, "PidRoute", "settings.json");
         // Keep the legacy directory name only as a migration source/fallback for existing users.
         string legacyPath = Path.Combine(appDataRoot, "Subflow", "settings.json");
-        if (File.Exists(newPath) || File.Exists(newPath + ".bak") ||
-            (!File.Exists(legacyPath) && !File.Exists(legacyPath + ".bak")))
+        bool hasPrimary = File.Exists(legacyPath);
+        bool hasBackup = File.Exists(legacyPath + ".bak");
+        if (File.Exists(newPath) || (!hasPrimary && !hasBackup))
             return newPath;
+
+        bool resume = File.Exists(newPath + ".bak");
+        if (resume)
+        {
+            // A crash between the two moves leaves only the copied backup. Never
+            // replace an independent PidRoute backup or assume an unreadable one is ours.
+            if (!hasPrimary || !hasBackup) return newPath;
+            try
+            {
+                if (!File.ReadAllBytes(newPath + ".bak").AsSpan().SequenceEqual(File.ReadAllBytes(legacyPath + ".bak")))
+                    return newPath;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                logWarning($"[Storage Warning] Could not confirm an interrupted migration; keeping PidRoute backup: {ex.Message}");
+                return newPath;
+            }
+        }
 
         bool copiedBackup = false;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(newPath)!);
             // Publish the backup first and primary last; never replace an existing destination.
-            if (File.Exists(legacyPath + ".bak"))
+            if (hasBackup && !resume)
             {
                 CopyLegacyFileAtomically(legacyPath + ".bak", newPath + ".bak");
                 copiedBackup = true;
             }
-            if (File.Exists(legacyPath))
+            if (hasPrimary)
                 CopyLegacyFileAtomically(legacyPath, newPath);
             return newPath;
         }
         catch (Exception ex)
         {
+            if (File.Exists(newPath)) return newPath;
             // Roll back only our new backup so a failed primary copy can be retried next launch.
             if (copiedBackup)
             {

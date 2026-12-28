@@ -31,6 +31,7 @@ public sealed class MainForm : Form
     private readonly string? _screenshotDir;
     private readonly bool _demoMode;
     private readonly string _demoLang;
+    private Icon? _ownedAppIcon;
     private bool _allowExit;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -50,6 +51,9 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, int wParam, int lParam);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
 
     /// <summary>
     /// Restores <c>WS_MINIMIZEBOX | WS_SYSMENU</c> and <c>CS_DBLCLKS</c> on a borderless
@@ -82,7 +86,10 @@ public sealed class MainForm : Form
         _screenshotDir = screenshotDir;
         _demoMode = demoMode;
         _demoLang = demoLang;
-        _settingsStore = new JsonSettingsStore();
+        // Demo screenshots and UI self-tests must not trigger a real settings migration.
+        _settingsStore = demoMode
+            ? new JsonSettingsStore(Path.Combine(screenshotDir ?? Path.GetTempPath(), "PidRoute.demo.json"))
+            : new JsonSettingsStore();
 
         if (demoMode)
         {
@@ -120,7 +127,8 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         BackColor = Color.FromArgb(10, 10, 12);
         ForeColor = Color.White;
-        Icon = CreateDynamicIcon(active: false);
+        _ownedAppIcon = CreateDynamicIcon(active: false);
+        Icon = _ownedAppIcon;
         ApplyDpiAwareWindowBounds();
 
         _webView = new WebView2
@@ -1268,12 +1276,15 @@ public sealed class MainForm : Form
             var psi = new ProcessStartInfo
             {
                 FileName = exe,
-                Arguments = "--relaunch --autostart",
+                Arguments = "--relaunch --wait-for-instance --autostart",
                 UseShellExecute = true,
                 Verb = "runas"
             };
-            Process.Start(psi);
-            ExitApplication();
+            if (Process.Start(psi) is { } elevated)
+            {
+                elevated.Dispose();
+                ExitApplication();
+            }
         }
         catch (Exception ex)
         {
@@ -1304,9 +1315,12 @@ public sealed class MainForm : Form
     {
         bool active = _engine.IsRunning;
         var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
+        var prevIcon = _ownedAppIcon;
         var newIcon = CreateDynamicIcon(active);
+        _ownedAppIcon = newIcon;
         Icon = newIcon;
         _trayIcon.Icon = newIcon;
+        prevIcon?.Dispose();
         string pxDesc = defPx is not null ? $"{defPx.Host}:{defPx.Port}" : "No Proxy";
         _trayIcon.Text = active
             ? $"PidRoute ({pxDesc} · Active)"
@@ -1334,6 +1348,8 @@ public sealed class MainForm : Form
         _trayIcon.Visible = false;
         _shutdownEvent?.Dispose();
         _engine.Dispose();
+        _ownedAppIcon?.Dispose();
+        _ownedAppIcon = null;
     }
 
     private void ExitApplication()
@@ -1342,6 +1358,8 @@ public sealed class MainForm : Form
         _trayIcon.Visible = false;
         try { _shutdownEvent?.Dispose(); } catch { }
         _engine.Dispose();
+        _ownedAppIcon?.Dispose();
+        _ownedAppIcon = null;
         Application.Exit();
     }
 
@@ -1364,16 +1382,52 @@ public sealed class MainForm : Form
             using var borderSpec = new Pen(Color.FromArgb(75, 255, 255, 255), 1f);
             g.DrawPath(borderSpec, path);
 
-            using var pen = new Pen(Color.FromArgb(244, 244, 245), 2.5f)
+            // Secondary child Direct-bypass branch from lower parent trunk
+            using (var bypassPen = new Pen(Color.FromArgb(92, 92, 104), 1.5f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round,
+                LineJoin = LineJoin.Round
+            })
+            {
+                using var bypassPath = new GraphicsPath();
+                bypassPath.AddLine(9.8f, 19.5f, 15.2f, 19.5f);
+                bypassPath.AddBezier(15.2f, 19.5f, 17.5f, 19.5f, 18.5f, 22.0f, 21.0f, 22.0f);
+                g.DrawPath(bypassPen, bypassPath);
+            }
+
+            // Emerald proxy egress spur & node from P-loop apex
+            using (var egressPen = new Pen(Color.FromArgb(16, 185, 129), 1.9f)
+            {
+                StartCap = LineCap.Round,
+                EndCap = LineCap.Round
+            })
+            {
+                g.DrawLine(egressPen, 19.5f, 13.0f, 23.2f, 13.0f);
+            }
+            using (var egressBrush = new SolidBrush(Color.FromArgb(16, 185, 129)))
+            {
+                g.FillEllipse(egressBrush, 23.2f - 1.8f, 13.0f - 1.8f, 3.6f, 3.6f);
+            }
+
+            // Primary 'P' parent-process trunk & routing loop
+            using var pen = new Pen(Color.FromArgb(244, 244, 245), 2.3f)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
                 LineJoin = LineJoin.Round
             };
-            using var sPath = new GraphicsPath();
-            sPath.AddArc(10, 8, 11, 7, 270, -180);
-            sPath.AddArc(11, 15, 11, 8, 270, 180);
-            g.DrawPath(pen, sPath);
+            using var pPath = new GraphicsPath();
+            pPath.AddLine(9.8f, 22.5f, 9.8f, 9.2f);
+            pPath.AddLine(9.8f, 9.2f, 16.0f, 9.2f);
+            pPath.AddArc(12.2f, 9.2f, 7.6f, 7.6f, 270f, 180f);
+            pPath.AddLine(16.0f, 16.8f, 9.8f, 16.8f);
+            g.DrawPath(pen, pPath);
+
+            using (var rootBrush = new SolidBrush(Color.FromArgb(244, 244, 245)))
+            {
+                g.FillEllipse(rootBrush, 9.8f - 1.6f, 22.5f - 1.6f, 3.2f, 3.2f);
+            }
 
             if (active)
             {
@@ -1383,7 +1437,17 @@ public sealed class MainForm : Form
                 g.DrawEllipse(dotBorder, 21, 21, 9, 9);
             }
         }
-        return Icon.FromHandle(bmp.GetHicon());
+
+        IntPtr hIcon = bmp.GetHicon();
+        try
+        {
+            using var transient = Icon.FromHandle(hIcon);
+            return (Icon)transient.Clone();
+        }
+        finally
+        {
+            DestroyIcon(hIcon);
+        }
     }
 
     private static GraphicsPath RoundedRect(Rectangle bounds, int radius)

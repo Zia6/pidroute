@@ -8,7 +8,7 @@
       <stop offset="0%" stop-color="rgba(255,255,255,0.26)"/>
       <stop offset="100%" stop-color="rgba(255,255,255,0.06)"/>
     </linearGradient>
-    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+    <filter id="glow" x="-35%" y="-35%" width="170%" height="170%">
       <feGaussianBlur stdDeviation="3.5" result="blur"/>
       <feComposite in="SourceGraphic" in2="blur" operator="over"/>
     </filter>
@@ -16,19 +16,26 @@
 
   <!-- Obsidian Squircle Base -->
   <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)" stroke="url(#strokeGrad)" stroke-width="2"/>
-  <path d="M24 10 H104" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" stroke-linecap="round"/>
+  <path d="M36 9.5 H92" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" stroke-linecap="round"/>
 
   <!-- Subtle Background Routing Grid Lines -->
   <path d="M28 44 H100 M28 64 H100 M28 84 H100" stroke="rgba(255,255,255,0.035)" stroke-width="1.5"/>
 
-  <!-- Secondary Bypass Branch (Direct Fast-Path) -->
-  <path d="M40 86 H68 C78 86 82 78 88 78 H94" fill="none" stroke="#52525b" stroke-width="4.5" stroke-linecap="round" stroke-dasharray="1 0"/>
+  <!-- Secondary Child Direct-Bypass Fork Branch -->
+  <path d="M39 78 H63 C72 78 76 88 85 88 H90"
+        fill="none" stroke="#52525b" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="90" cy="88" r="4.2" fill="#71717a"/>
 
-  <!-- Primary Split-Stream 'S' Routing Curve -->
-  <path d="M88 40 H52 C41 40 41 64 52 64 H76 C87 64 87 88 76 88 H40"
+  <!-- Active Emerald Proxy Egress Spur & Node -->
+  <g filter="url(#glow)">
+    <path d="M79 52.5 H93" fill="none" stroke="#10b981" stroke-width="6.5" stroke-linecap="round"/>
+    <circle cx="93" cy="52.5" r="6.5" fill="#10b981"/>
+  </g>
+
+  <!-- Primary 'P' Parent-Process Trunk & Proxy Routing Loop -->
+  <path d="M39 90 V38 H64.5 A14.5 14.5 0 0 1 64.5 67 H39"
         fill="none" stroke="#f4f4f5" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
 
-  <!-- Ingress & Active Emerald Egress Nodes -->
-  <circle cx="88" cy="40" r="6.5" fill="#10b981" filter="url(#glow)"/>
-  <circle cx="40" cy="88" r="6" fill="#f4f4f5"/>
+  <!-- Parent Root Origin Node -->
+  <circle cx="39" cy="90" r="5.8" fill="#f4f4f5"/>
 </svg>

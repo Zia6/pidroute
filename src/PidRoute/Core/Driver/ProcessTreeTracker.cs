@@ -138,9 +138,10 @@ public sealed class ProcessTreeTracker
             {
                 if (exit != 0)
                 {
-                    _ancestry.Retire(pid, Environment.TickCount64, exit);
+                    _ancestry.Retire(pid, Environment.TickCount64, exit, exactExitTime: true);
                     return null;
                 }
+                _ancestry.TouchLive(pid, creation, DateTime.UtcNow.ToFileTimeUtc());
                 return cached;
             }
 
@@ -167,10 +168,10 @@ public sealed class ProcessTreeTracker
                 ProcessName = string.IsNullOrEmpty(fullPath) ? $"pid-{pid}" : Path.GetFileName(fullPath)
             };
 
-            _ancestry.Observe(meta, Environment.TickCount64);
+            _ancestry.Observe(meta, Environment.TickCount64, DateTime.UtcNow.ToFileTimeUtc());
             if (exit != 0)
             {
-                _ancestry.Retire(pid, Environment.TickCount64, exit);
+                _ancestry.Retire(pid, Environment.TickCount64, exit, exactExitTime: true);
                 return null;
             }
             return meta;

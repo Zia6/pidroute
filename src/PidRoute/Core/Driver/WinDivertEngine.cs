@@ -286,6 +286,9 @@ public sealed class WinDivertEngine : IDisposable
         _processPollTask = null;
         _processPollCancellation?.Dispose();
         _processPollCancellation = null;
+        // Record a final observation bound at pause time so exits during an idle/paused window
+        // do not inherit a much later resume timestamp.
+        try { _processTracker.SnapshotLiveProcesses(validateIdentities: false); } catch { }
 
         try { _gcTimer?.Dispose(); } catch { }
         _gcTimer = null;

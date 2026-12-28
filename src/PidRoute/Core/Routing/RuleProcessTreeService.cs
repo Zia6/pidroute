@@ -351,11 +351,10 @@ public sealed class RuleProcessTreeService
         }
 
         // 5. Evaluate effective winning rule for every node in the unified universe
-        // Build per-PID lookup preferring live nodes, while evaluating each specific UnifiedNode accurately
         var evalByKey = new Dictionary<ProcInstanceKey, RuleEvaluationResult>(unified.Count);
         foreach (var node in unified.Values)
         {
-            evalByKey[node.Key] = EvaluateNodeInUniverse(node, rules, unified, liveByPid, ghostByPidLatest, selfPid);
+            evalByKey[node.Key] = EvaluateNodeInUniverse(node, rules, unified, selfPid);
         }
 
         // 6. Build per-rule hierarchical trees
@@ -403,36 +402,25 @@ public sealed class RuleProcessTreeService
         UnifiedNode leaf,
         IReadOnlyList<AppRule> rules,
         Dictionary<ProcInstanceKey, UnifiedNode> unified,
-        Dictionary<uint, UnifiedNode> liveByPid,
-        Dictionary<uint, UnifiedNode> ghostByPidLatest,
         uint selfPid)
     {
-        // Build an exact ancestor map along this specific node's resolved ParentKey chain
-        // so historical exited PIDs evaluate faithfully even if the OS later reused a PID.
-        var chainByPid = new Dictionary<uint, ProcessMetadata> { [leaf.Meta.Pid] = leaf.Meta };
-        var cursor = leaf.ParentKey;
-        for (int d = 0; d < MaxTreeDepth && cursor.HasValue; d++)
+        // Keep the leaf separate from its ancestors. Follow the snapshot's exact
+        // (PID, creation time) links even when multiple generations share a PID.
+        ProcessMetadata? LookupParent(uint pid, long childCreation)
         {
-            if (!unified.TryGetValue(cursor.Value, out var pNode))
-                break;
-            chainByPid[pNode.Meta.Pid] = pNode.Meta;
-            cursor = pNode.ParentKey;
+            var child = leaf;
+            for (int d = 0; d < MaxTreeDepth && child.ParentKey is { } key; d++)
+            {
+                if (!unified.TryGetValue(key, out var parent)) break;
+                if (key.Pid == pid && child.Key.CreationFileTime == childCreation)
+                    return parent.Meta;
+                child = parent;
+            }
+            return null;
         }
 
-        return _matcher.Evaluate(
-            leaf.Meta.Pid,
-            rules,
-            pid =>
-            {
-                if (chainByPid.TryGetValue(pid, out var exact)) return exact;
-                if (liveByPid.TryGetValue(pid, out var lp)) return lp.Meta;
-                if (ghostByPidLatest.TryGetValue(pid, out var gp)) return gp.Meta;
-                return null;
-            },
-            selfPid,
-            (pid, creation) => chainByPid.TryGetValue(pid, out var parent) &&
-                               (creation <= 0 || parent.CreationFileTime <= 0 || parent.CreationFileTime <= creation)
-                ? parent : null);
+        return _matcher.Evaluate(leaf.Meta.Pid, rules,
+            pid => pid == leaf.Meta.Pid ? leaf.Meta : null, selfPid, LookupParent);
     }
 
     private static bool HasAncestorInRule(

@@ -52,6 +52,8 @@ public static class SelfTestSuite
         // 1. Issue #1: ExactPath single-EXE rule boundaries & anti-PID-reuse ancestor walk
         TestRuleMatchBoundaries(Check);
         TestExitedIntermediateInheritance(Check);
+        TestAncestorPidReusedByLeaf(Check);
+        TestSingleInstanceHandoff(Check);
         TestRelayIngressGuard(Check);
 
         // 2. Issue #2: Proxy deletion impact & fail-closed missing bound proxy
@@ -113,6 +115,32 @@ public static class SelfTestSuite
         return failures == 0 ? 0 : 1;
     }
 
+    private static void TestSingleInstanceHandoff(Action<bool, string> check)
+    {
+        string name = "PidRoute_SelfTest_" + Guid.NewGuid().ToString("N");
+        using var ready = new ManualResetEventSlim();
+        bool duplicateRejected = false, timeoutRejected = false, acquired = false;
+        var contender = new Thread(() =>
+        {
+            using var duplicate = SingleInstance.TryAcquire(name, 0);
+            duplicateRejected = duplicate is null;
+            using var timedOut = SingleInstance.TryAcquire(name, 20);
+            timeoutRejected = timedOut is null;
+            ready.Set();
+            using var elevated = SingleInstance.TryAcquire(name, 5000);
+            acquired = elevated is not null;
+        });
+        using (var owner = SingleInstance.TryAcquire(name, 0))
+        {
+            check(owner is not null, "First instance owns a fresh mutex");
+            contender.Start();
+            ready.Wait();
+        }
+        contender.Join();
+        check(duplicateRejected && timeoutRejected, "Duplicate and timed-out relaunch cannot bypass a live owner");
+        check(acquired, "Elevation handoff can acquire the mutex after shutdown");
+    }
+
     private static void TestDefaultSettingsMigration(Action<bool, string> check)
     {
         string root = Path.Combine(Path.GetTempPath(), "PidRoute_MigrationTest_" + Guid.NewGuid().ToString("N"));
@@ -144,6 +172,21 @@ public static class SelfTestSuite
                 "Migration preserves language and leaves legacy files untouched");
             check(Directory.GetFiles(Path.GetDirectoryName(Current("both"))!, "*.tmp").Length == 0,
                 "Successful migration leaves no temporary copy files");
+
+            Write(Legacy("interrupted"), primary);
+            Write(Legacy("interrupted") + ".bak", backup);
+            Write(Current("interrupted") + ".bak", backup);
+            var resumed = Store("interrupted").Load();
+            check(!resumed.WasCorruptOrRecovered && resumed.Settings.Language == "en" &&
+                  Store("interrupted").Load().Settings.Language == "en" &&
+                  File.ReadAllText(Current("interrupted") + ".bak") == backup,
+                "Interrupted migration resumes the primary copy before falling back to the older backup");
+
+            Write(Legacy("distinct"), primary);
+            Write(Legacy("distinct") + ".bak", primary);
+            Write(Current("distinct") + ".bak", backup);
+            check(Store("distinct").Load().Settings.Language == "zh",
+                "An independent PidRoute backup wins over both legacy files");
 
             Write(Legacy("existing"), primary);
             Write(Current("existing"), backup);
@@ -236,6 +279,35 @@ public static class SelfTestSuite
               !RelayIngressGuard.ShouldDrop(false, false, 443, 34010) &&
               !RelayIngressGuard.ShouldDrop(false, false, 0, 0),
             "Relay ingress guard drops only non-loopback inbound TCP to the active relay port (IPv4/IPv6)");
+    }
+
+    private static void TestAncestorPidReusedByLeaf(Action<bool, string> check)
+    {
+        var store = new ProcessAncestryStore();
+        var ide = new ProcessMetadata { Pid = 100, CreationFileTime = 10, ProcessName = "Code.exe" };
+        var shell = new ProcessMetadata { Pid = 200, ParentPid = 100, CreationFileTime = 20, ProcessName = "cmd.exe" };
+        var git = new ProcessMetadata { Pid = 100, ParentPid = 200, CreationFileTime = 50, ProcessName = "git.exe" };
+        store.Observe(ide, 0);
+        store.Observe(shell, 0);
+        store.Retire(ide.Pid, 1, 30, exactExitTime: true);
+        store.Observe(git, 2);
+        store.Prune(new HashSet<uint> { git.Pid, shell.Pid }, 3, 60);
+        var block = new AppRule { ProcessName = "Code.exe", IncludeSpawned = true, Action = RuleAction.Block };
+        var direct = new AppRule { ProcessName = "git.exe", Action = RuleAction.Direct };
+        var matcher = new ProcessRuleMatcher();
+        var trees = new RuleProcessTreeService();
+        var routed = matcher.Evaluate(git.Pid, [block], store.GetLive, parentLookup: store.GetParent);
+        var tree = trees.BuildRuleTrees([block], [shell, git], [], 4, parentLookup: store.GetParent);
+        var leaf = tree[block.Id].Roots.Single().Children.Single().Children.Single();
+        check(routed.Action == RuleAction.Block && routed.LeafProcess == git &&
+              routed.FormatAncestryBreadcrumb() == "Code.exe ▸ cmd.exe ▸ git.exe" &&
+              leaf.Status == ProcessTreeNodeStatus.Inherited && leaf.EffectiveAction == "Block",
+            "A descendant reusing an exited ancestor PID inherits Block in routing and UI");
+        var overridden = trees.BuildRuleTrees([block, direct], [shell, git], [], 5, parentLookup: store.GetParent);
+        var exempt = overridden[block.Id].Roots.Single().Children.Single().Children.Single();
+        check(matcher.Evaluate(git.Pid, [block, direct], store.GetLive, parentLookup: store.GetParent).MatchedRule == direct &&
+              exempt.Status == ProcessTreeNodeStatus.Overridden && exempt.EffectiveAction == "Direct",
+            "A leaf-specific exemption wins even when a historical ancestor shares its PID");
     }
 
     private static void TestExitedIntermediateInheritance(Action<bool, string> check)
@@ -338,6 +410,24 @@ public static class SelfTestSuite
         racing.Prune(new HashSet<uint>(), 1, 220, snapshotStartFileTime: 200);
         check(racing.GetLive(50) is null && racing.GetLive(51) is not null,
             "Snapshot pruning keeps a process that started after the snapshot began");
+
+        const long t0 = 1_000_000_000L;
+        const long sec = 10_000_000L; // 1 second in 100-ns FILETIME units
+        var paused = new ProcessAncestryStore();
+        var prePauseShell = new ProcessMetadata { Pid = 200, ParentPid = 100, CreationFileTime = t0, ProcessName = "cmd.exe" };
+        paused.Observe(ide, 0, t0);
+        paused.Observe(prePauseShell, 0, t0);
+        // Active polling confirms PID 200 alive through t0 + 10s, then engine pauses for 10 minutes.
+        paused.Prune(new HashSet<uint> { 100, 200 }, 10_000, t0 + 10 * sec, snapshotStartFileTime: t0 + 10 * sec);
+        var prePauseChild = new ProcessMetadata { Pid = 301, ParentPid = 200, CreationFileTime = t0 + 9 * sec, ProcessName = "git.exe" };
+        var midPauseOrphan = new ProcessMetadata { Pid = 302, ParentPid = 200, CreationFileTime = t0 + 300 * sec, ProcessName = "node.exe" };
+        paused.Observe(prePauseChild, 10_000, t0 + 10 * sec);
+        // Resume snapshot at t0 + 600s finds PID 200 exited and midPauseOrphan alive from an unobserved PID reuse.
+        paused.Observe(midPauseOrphan, 600_000, t0 + 600 * sec);
+        paused.Prune(new HashSet<uint> { 100, 301, 302 }, 600_000, t0 + 600 * sec, snapshotStartFileTime: t0 + 600 * sec);
+        check(matcher.Evaluate(301, [rule], paused.GetLive, parentLookup: paused.GetParent).MatchedRule == rule &&
+              matcher.Evaluate(302, [rule], paused.GetLive, parentLookup: paused.GetParent).MatchedRule is null,
+            "Paused/unobserved polling gap caps inferred exit time so unobserved PID reuse cannot inherit");
         Parallel.For(0, 500, i =>
         {
             uint pid = (uint)(1000 + i);

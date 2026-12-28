@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>PidRoute — per-app proxy for Windows that follows child processes</title>
-<meta name="description" content="Modern, Zero-TUN per-app and subprocess transparent proxy for Windows 10/11. Open-source MIT." />
+<meta name="description" content="PidRoute (formerly Subflow) — free, open-source Zero-TUN per-app TCP proxy for Windows 10/11 with visual process trees and subprocess inheritance." />
 <link rel="icon" type="image/svg+xml" href="./images/logo.svg" />
 <style>
   :root {
@@ -418,22 +418,21 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.4.8 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.5.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
-      <h1 data-i18n="heroTitle">Windows 按应用透明分流，零虚拟网卡。</h1>
+      <h1 data-i18n="heroTitle">看清并控制每个子进程走哪条网络路径。</h1>
       <p class="lead" data-i18n="heroDesc">
-        无需开启全局 TUN 模式。基于微软签名 WinDivert 内核包过滤驱动，将忽略系统代理与环境变量的桌面软件、IDE 后台守护进程及派生 CLI 子进程按规则路由至指定 HTTP CONNECT / SOCKS5 节点（TCP）。
+        PidRoute（原名 Subflow）是面向 Windows 10 / 11 的免费开源按应用 TCP 透明代理。无需全局 TUN 虚拟网卡，基于微软签名 WinDivert 驱动展示实时进程树，让 IDE 与 AI 编程工具拉起的派生 CLI 子进程自动跟随分流或一键直连豁免。
       </p>
 
       <div class="cta-row">
-        <!-- Keep the published v0.4.8 asset filenames; the repository URL follows the rename. -->
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.4.8/Subflow-Setup-v0.4.8-x64.exe">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.5.0/PidRoute-Setup-v0.5.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.4.8/Subflow-Portable-v0.4.8-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.5.0/PidRoute-Portable-v0.5.0-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
@@ -444,7 +443,7 @@
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.4.8-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.5.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
@@ -507,61 +506,55 @@
 
     <section id="compare" class="section">
       <div class="section-head">
-        <h2 data-i18n="cmpHeading">为什么不用系统代理或全局 TUN？</h2>
+        <h2 data-i18n="cmpHeading">同类开源方案对比</h2>
+        <p data-i18n="cmpSub" style="font-size:13px;color:var(--text-3);max-width:780px;margin:8px auto 0;">截至 2026-12-28。其他项目信息摘自其当前公开 README，非本项目运行实测；“未说明”仅代表 README 未明确声明。PidRoute 专注于简洁的 Windows 按应用 TCP 工作流。</p>
       </div>
       <div class="compare-wrap">
         <table>
           <thead>
             <tr>
-              <th data-i18n="cCol0">对比维度</th>
-              <th data-i18n="cCol1">系统代理 / HTTP_PROXY</th>
-              <th data-i18n="cCol2">全局 TUN 虚拟网卡</th>
-              <th data-i18n="cCol3">传统商业 Proxifier</th>
-              <th>PidRoute</th>
+              <th data-i18n="cCol0">项目 / README 来源</th>
+              <th data-i18n="cCol1">代理流量</th>
+              <th data-i18n="cCol2">子进程继承</th>
+              <th data-i18n="cCol3">侧重点 / 优于 PidRoute 的能力</th>
             </tr>
           </thead>
           <tbody>
             <tr>
-              <td data-i18n="r1">强制接管忽略代理配置的裸 TCP 进程</td>
-              <td class="no">✕</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓</td>
+              <td><strong style="color:var(--text);">PidRoute</strong></td>
+              <td data-i18n="pTraffic">TCP；HTTP CONNECT / SOCKS5</td>
+              <td class="yes" data-i18n="pChild">最多 6 层祖先；保留已观测退出父进程（250 ms 轮询边界）</td>
+              <td data-i18n="pFocus">行内可视化进程树、一键 Direct 豁免；Windows x64，不支持 UDP</td>
             </tr>
             <tr>
-              <td data-i18n="r2">零虚拟网卡（不改系统路由表、不干扰内网）</td>
-              <td class="yes">✓</td>
-              <td class="no">✕</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓</td>
+              <td><a href="https://github.com/InterceptSuite/ProxyBridge" target="_blank" rel="noopener" style="text-decoration:underline;">ProxyBridge</a></td>
+              <td data-i18n="pbTraffic">TCP + UDP；SOCKS5 / HTTP</td>
+              <td class="no" data-i18n="pbChild">未说明（Not documented）</td>
+              <td data-i18n="pbFocus">支持 UDP；覆盖 Windows、macOS、Linux、iOS、Android</td>
             </tr>
             <tr>
-              <td data-i18n="r3">6 层父子进程树自动继承</td>
-              <td class="no">Partial</td>
-              <td class="no">Global</td>
-              <td class="no">Manual</td>
-              <td class="yes">✓ Automatic</td>
+              <td><a href="https://github.com/wiresock/proxifyre" target="_blank" rel="noopener" style="text-decoration:underline;">ProxiFyre</a></td>
+              <td data-i18n="pfTraffic">IPv4/IPv6 TCP + UDP；SOCKS5</td>
+              <td data-i18n="pfChild">可选，最多 256 层</td>
+              <td data-i18n="pfFocus">支持 UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务模式</td>
             </tr>
             <tr>
-              <td data-i18n="r4">后量子分片 TLS 1.3 SNI 无损域名还原</td>
-              <td class="no">✕</td>
-              <td class="no">Fake-IP DNS</td>
-              <td class="no">DNS Hook</td>
-              <td class="yes">✓ Native</td>
+              <td><a href="https://github.com/threatexpert/ProxyLane" target="_blank" rel="noopener" style="text-decoration:underline;">ProxyLane</a></td>
+              <td data-i18n="plTraffic">SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP</td>
+              <td data-i18n="plChild">可选子进程规则</td>
+              <td data-i18n="plFocus">支持 UDP、代理链、流量录制；用户态注入而非内核驱动</td>
             </tr>
             <tr>
-              <td data-i18n="r5">单应用独立绑定不同代理出口</td>
-              <td class="no">✕</td>
-              <td class="no">Complex YAML</td>
-              <td class="yes">✓</td>
-              <td class="yes">✓ 1-Click</td>
+              <td><a href="https://github.com/ymonster/clew-proxy" target="_blank" rel="noopener" style="text-decoration:underline;">Clew</a></td>
+              <td data-i18n="clTraffic">TCP + UDP；SOCKS5</td>
+              <td data-i18n="clChild">进程树，含后续派生子进程</td>
+              <td data-i18n="clFocus">支持 UDP、命令行关键词规则、DNS 转发器、进程树界面</td>
             </tr>
             <tr>
-              <td data-i18n="r6">免费开源与现代 Windows 11 原生界面</td>
-              <td class="no">—</td>
-              <td class="yes">✓</td>
-              <td class="no">$39.95 / Win32</td>
-              <td class="yes">✓ MIT License</td>
+              <td><a href="https://github.com/lprensoft/antlane" target="_blank" rel="noopener" style="text-decoration:underline;">Antlane</a></td>
+              <td data-i18n="alTraffic">TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游</td>
+              <td data-i18n="alChild">墓碑 + 嵌套 Job Objects</td>
+              <td data-i18n="alFocus">支持 UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截</td>
             </tr>
           </tbody>
         </table>
@@ -575,8 +568,8 @@
       <div class="steps-grid">
         <div class="step-card">
           <div class="step-num">STEP 01</div>
-          <h4 data-i18n="s1Title">下载解压即用</h4>
-          <p data-i18n="s1Desc">点击上方按钮下载独立运行压缩包，解压后直接打开 PidRoute.exe，无需安装任何运行时依赖。</p>
+          <h4 data-i18n="s1Title">一键安装到系统</h4>
+          <p data-i18n="s1Desc">运行 PidRoute-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。</p>
         </div>
         <div class="step-card">
           <div class="step-num">STEP 02</div>
@@ -630,23 +623,27 @@
   const COPY = {
     zh: {
       navFeatures: '核心特性', navCompare: '方案对比', navStart: '快速上手', navBlog: '作者博客',
-      heroTitle: 'Windows 按应用透明分流，零虚拟网卡。',
-      heroDesc: '无需开启全局 TUN 模式。基于微软签名 WinDivert 内核包过滤驱动，将忽略系统代理与环境变量的桌面软件、IDE 后台守护进程及派生 CLI 子进程精准路由至指定 HTTP / SOCKS5 节点。',
+      heroTitle: '看清并控制每个子进程走哪条网络路径。',
+      heroDesc: 'PidRoute（原名 Subflow）是面向 Windows 10 / 11 的免费开源按应用 TCP 透明代理。无需全局 TUN 虚拟网卡，基于微软签名 WinDivert 驱动展示实时进程树，让 IDE 与 AI 编程工具拉起的派生 CLI 子进程自动跟随分流或一键直连豁免。',
       downloadCta: '下载 Windows 安装版 (.exe)', portableCta: '便携绿色版 (.zip)', githubCta: 'GitHub 源码',
       tabTree: '可视化进程树', tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时 SNI 域名流',
       featHeading: '专为现代开发工具链与桌面环境设计',
-      featSub: '不改动全局系统路由表、不安装根证书、不漏掉任何一个后台派生子进程。',
-      f1Title: '6 层派生子进程树继承', f1Desc: '自动回溯父进程树并校验进程创建时间戳防 PID 复用。勾选 IDE 主程序即可自动接管其拉起的 language_server、终端与插件进程。',
+      featSub: '不改动全局系统路由表、不安装根证书，可视化掌控选定应用及其派生子进程链。',
+      f1Title: '6 层子进程树与退出父进程继承', f1Desc: '以 PID + 创建时间校验防复用，保留已观测退出中间进程墓碑（如 IDE → cmd → git），支持 60 秒瞬时留痕与子节点一键单独直连。',
       f2Title: '零虚拟网卡（Zero-TUN）', f2Desc: '不创建虚拟网卡，不接管全局路由与系统 DNS。未配置的应用在驱动层 O(1) 原包放行，完美兼容公司办公内网、VPN 与联机游戏。',
       f3Title: '多代理池与单应用独立出口', f3Desc: '一键扫描本机常见代理端口，支持添加多个 HTTP CONNECT / SOCKS5 节点，让不同软件分别走不同代理、强制直连或禁止联网。',
       f4Title: '无损 TLS 1.3 SNI 域名嗅探', f4Desc: '兼容跨分片后量子 TLS 1.3 握手，无需安装根证书解密 HTTPS，直接从首包提取目标主机名交由上游代理远端解析，避免本地 DNS 缓存差异与双栈超时。',
       f5Title: 'Unified-Delay 真实延迟测速', f5Desc: '穿透代理完成真实 TLS 握手后再对加密隧道内的 /generate_204 请求计时，准确测量端到端隧道应用层 RTT，拒绝本地环回口 0 ms 假响应。',
       f6Title: '原生黑曜石无边框质感', f6Desc: 'Windows 11 DWM 硬件圆角阴影与 Mica 暗色材质，支持高分屏 DPI 自适应、多套 Profile 热切换、中英双语与系统托盘轻量常驻。',
-      cmpHeading: '为什么不用系统代理或全局 TUN？',
-      cCol0: '对比维度', cCol1: '系统代理 / HTTP_PROXY', cCol2: '全局 TUN 虚拟网卡', cCol3: '传统商业 Proxifier',
-      r1: '强制接管忽略代理配置的裸 TCP 进程', r2: '零虚拟网卡（不改系统路由表、不干扰内网）',
-      r3: '6 层父子进程树自动继承', r4: '后量子分片 TLS 1.3 SNI 无损域名还原',
-      r5: '单应用独立绑定不同代理出口', r6: '免费开源与现代 Windows 11 原生界面',
+      cmpHeading: '同类开源方案对比',
+      cmpSub: '截至 2026-12-28。其他项目信息摘自其当前公开 README，非本项目运行实测；“未说明”仅代表 README 未明确声明。PidRoute 专注于简洁的 Windows 按应用 TCP 工作流。',
+      cCol0: '项目 / README 来源', cCol1: '代理流量', cCol2: '子进程继承', cCol3: '侧重点 / 优于 PidRoute 的能力',
+      pTraffic: 'TCP；HTTP CONNECT / SOCKS5', pChild: '最多 6 层祖先；保留已观测退出父进程（250 ms 轮询边界）', pFocus: '行内可视化进程树、一键 Direct 豁免；Windows x64，不支持 UDP',
+      pbTraffic: 'TCP + UDP；SOCKS5 / HTTP', pbChild: '未说明（Not documented）', pbFocus: '支持 UDP；覆盖 Windows、macOS、Linux、iOS、Android',
+      pfTraffic: 'IPv4/IPv6 TCP + UDP；SOCKS5', pfChild: '可选，最多 256 层', pfFocus: '支持 UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务模式',
+      plTraffic: 'SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP', plChild: '可选子进程规则', plFocus: '支持 UDP、代理链、流量录制；用户态注入而非内核驱动',
+      clTraffic: 'TCP + UDP；SOCKS5', clChild: '进程树，含后续派生子进程', clFocus: '支持 UDP、命令行关键词规则、DNS 转发器、进程树界面',
+      alTraffic: 'TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游', alChild: '墓碑 + 嵌套 Job Objects', alFocus: '支持 UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截',
       qsHeading: '30 秒快速上手',
       s1Title: '一键安装到系统', s1Desc: '运行 PidRoute-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。',
       s2Title: '一键扫描本机代理', s2Desc: '在「代理节点」页点击「扫描本机端口」，自动识别本机活跃的 HTTP CONNECT / SOCKS5 代理或本地调试端口并测速。',
@@ -654,23 +651,27 @@
     },
     en: {
       navFeatures: 'Features', navCompare: 'Comparison', navStart: 'Quick Start', navBlog: 'Blog',
-      heroTitle: 'Per-App Transparent Proxy for Windows. Zero TUN.',
-      heroDesc: 'Route stubborn desktop apps, IDE language servers, and spawned CLI processes through HTTP CONNECT or SOCKS5 via Microsoft-signed WinDivert—without a virtual network adapter.',
+      heroTitle: 'See and control which network path child processes take.',
+      heroDesc: 'PidRoute (formerly Subflow) is a free, open-source per-app TCP proxy for Windows 10 / 11. Inspect live process trees, route selected apps and their spawned CLI descendants via Microsoft-signed WinDivert, and exempt individual children—with zero virtual NIC.',
       downloadCta: 'Download Windows Installer (.exe)', portableCta: 'Portable ZIP', githubCta: 'GitHub',
       tabTree: 'Visual Process Tree', tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Live TLS SNI Stream',
       featHeading: 'Engineered for Modern Dev Toolchains',
-      featSub: 'No global routing table pollution, no root CA certificates, and zero missed child processes.',
-      f1Title: '6-Level Subprocess Inheritance', f1Desc: 'Walks parent process chains with creation-time PID verification. Route an IDE once and automatically cover every daemon, shell, and plugin binary it spawns.',
+      featSub: 'No global routing table pollution, no root CA certificates, and transparent visibility into child-process chains.',
+      f1Title: '6-Level & Exited-Parent Inheritance', f1Desc: 'Keyed by PID and creation time against PID reuse, retaining observed exited intermediates (e.g., IDE → cmd → git) with 60s CLI history and 1-click Direct child exemption.',
       f2Title: 'Zero Virtual NIC (Zero-TUN)', f2Desc: 'Leaves your OS routing table and DNS untouched. Unmatched apps pass through in O(1) at the driver layer with full NIC checksum offload.',
       f3Title: 'Multi-Proxy Per-App Routing', f3Desc: 'Auto-scan local proxy ports in 200 ms, manage multiple HTTP CONNECT & SOCKS5 upstreams, and bind distinct apps to distinct proxies, Direct, or Block.',
       f4Title: 'Fragment-Safe TLS 1.3 SNI Sniffing', f4Desc: 'Extracts target hostnames from multi-segment Post-Quantum TLS 1.3 ClientHellos without MITM decryption—delegating hostname resolution cleanly to your upstream proxy.',
       f5Title: 'Unified-Delay End-to-End Ping', f5Desc: 'Completes a real TLS handshake over the proxy tunnel before timing an encrypted /generate_204 round-trip for authentic end-to-end tunnel RTT.',
       f6Title: 'Native Obsidian Frameless UI', f6Desc: 'Windows 11 DWM rounded corners, dark Mica surfaces, High-DPI scaling, multiple hot-swappable profiles, bilingual UI, and background tray daemon.',
       cmpHeading: 'How PidRoute Compares',
-      cCol0: 'Capability', cCol1: 'System Proxy / HTTP_PROXY', cCol2: 'Global TUN (Virtual NIC)', cCol3: 'Legacy Win32 Proxifiers',
-      r1: 'Captures raw TCP apps ignoring proxy env vars', r2: 'Zero virtual NIC (no intranet / VPN conflict)',
-      r3: '6-level subprocess tree inheritance', r4: 'Post-Quantum TLS 1.3 SNI recovery (no MITM)',
-      r5: 'Per-app distinct upstream proxy binding', r6: 'Free open-source & modern Windows 11 UI',
+      cmpSub: 'As of 2026-12-28. Other projects’ cells summarize their current public READMEs, not our runtime tests; “Not documented” means unstated in the README. PidRoute focuses on a small Windows per-app TCP workflow.',
+      cCol0: 'Project / README Source', cCol1: 'Proxied Traffic', cCol2: 'Child Inheritance', cCol3: 'Focus / Advantages over PidRoute',
+      pTraffic: 'TCP; HTTP CONNECT / SOCKS5', pChild: 'Up to 6 ancestors; observed exited-parent retention (250 ms poll bound)', pFocus: 'Inline visual process tree, 1-click Direct exemption; Windows x64, no UDP',
+      pbTraffic: 'TCP + UDP; SOCKS5 / HTTP', pbChild: 'Not documented', pbFocus: 'UDP; Windows, macOS, Linux, iOS, Android',
+      pfTraffic: 'IPv4/IPv6 TCP + UDP; SOCKS5', pfChild: 'Optional, up to 256 levels', pfFocus: 'UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service',
+      plTraffic: 'TCP + UDP via SOCKS5; TCP via HTTP / SSH', plChild: 'Optional child rules', plFocus: 'UDP, proxy chains, traffic recording; user-mode injection rather than kernel driver',
+      clTraffic: 'TCP + UDP; SOCKS5', clChild: 'Process trees including later-spawned children', clFocus: 'UDP, command-line keyword rules, DNS forwarder, process-tree UI',
+      alTraffic: 'TCP + UDP; SOCKS5 / HTTP CONNECT upstream options', alChild: 'Tombstones + nested Job Objects', alFocus: 'UDP, persistent WFP kill switch, managed CLI commands, DNS interception',
       qsHeading: 'Up and Running in 30 Seconds',
       s1Title: '1-Click Windows Setup', s1Desc: 'Run PidRoute-Setup.exe to register Start Menu, Desktop shortcut, Installed Apps & optional silent boot autostart (or use the standalone Portable ZIP).',
       s2Title: 'Scan Local Proxy Ports', s2Desc: 'Click "Scan Local Ports" in Proxies to auto-detect active local HTTP CONNECT, SOCKS5, SSH tunnel, or debug proxy listeners and test RTT.',

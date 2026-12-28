@@ -9,8 +9,13 @@ namespace PidRoute.Core.Routing;
 public sealed class ProcessAncestryStore
 {
     public const int DefaultCapacity = 4096;
+    // 2 seconds in 100-ns Windows FILETIME units (8x the 250 ms poll cadence).
+    // Bounds inferred exit times across unmonitored engine-pause or OS-sleep gaps.
+    public const long MaxUnobservedExitSlackFileTime = 20_000_000L;
+
     private readonly object _sync = new();
     private readonly Dictionary<uint, ProcessMetadata> _live = new();
+    private readonly Dictionary<uint, long> _lastSeenFileTime = new();
     private readonly Dictionary<(uint Pid, long Creation), Tombstone> _exited = new();
     private readonly Dictionary<uint, List<Tombstone>> _byPid = new();
     private readonly long _graceMs;
@@ -37,36 +42,65 @@ public sealed class ProcessAncestryStore
         lock (_sync) return _live.GetValueOrDefault(pid);
     }
 
-    public void Observe(ProcessMetadata meta, long nowTickMs)
+    public void Observe(ProcessMetadata meta, long nowTickMs, long observedFileTime = 0)
     {
         if (meta.CreationFileTime <= 0) return;
         lock (_sync)
         {
             if (_live.TryGetValue(meta.Pid, out var old) && old.CreationFileTime != meta.CreationFileTime)
-                RetireCore(meta.Pid, nowTickMs, meta.CreationFileTime);
+                RetireCore(meta.Pid, nowTickMs, meta.CreationFileTime, exactExitTime: false);
             _live[meta.Pid] = meta;
+            _lastSeenFileTime[meta.Pid] = Math.Max(meta.CreationFileTime, observedFileTime);
             Remove((meta.Pid, meta.CreationFileTime));
             TrimCapacity();
         }
     }
 
-    public void Retire(uint pid, long nowTickMs, long exitFileTime)
+    public void TouchLive(uint pid, long creationFileTime, long observedFileTime)
+    {
+        if (observedFileTime <= 0) return;
+        lock (_sync)
+        {
+            if (_live.TryGetValue(pid, out var live) && live.CreationFileTime == creationFileTime)
+            {
+                long prev = _lastSeenFileTime.GetValueOrDefault(pid, live.CreationFileTime);
+                if (observedFileTime > prev)
+                    _lastSeenFileTime[pid] = observedFileTime;
+            }
+        }
+    }
+
+    public void Retire(uint pid, long nowTickMs, long exitFileTime, bool exactExitTime = false)
     {
         lock (_sync)
         {
-            RetireCore(pid, nowTickMs, exitFileTime);
+            RetireCore(pid, nowTickMs, exitFileTime, exactExitTime);
             TrimCapacity();
         }
     }
 
-    private void RetireCore(uint pid, long nowTickMs, long exitFileTime)
+    private void RetireCore(uint pid, long nowTickMs, long exitFileTime, bool exactExitTime)
     {
         if (!_live.Remove(pid, out var meta)) return;
-        var entry = new Tombstone { Meta = meta, ExitFileTime = exitFileTime, RetainedAtTickMs = nowTickMs };
+        _lastSeenFileTime.Remove(pid, out long lastSeen);
+        long boundedExit = exactExitTime
+            ? Math.Max(meta.CreationFileTime, exitFileTime)
+            : CapInferredExitFileTime(meta.CreationFileTime, lastSeen, exitFileTime);
+        var entry = new Tombstone { Meta = meta, ExitFileTime = boundedExit, RetainedAtTickMs = nowTickMs };
         _exited[(pid, meta.CreationFileTime)] = entry;
         if (!_byPid.TryGetValue(pid, out var entries))
             _byPid[pid] = entries = [];
         entries.Add(entry);
+    }
+
+    private static long CapInferredExitFileTime(long creationFileTime, long lastSeenFileTime, long inferredExitFileTime)
+    {
+        long baseline = Math.Max(creationFileTime, lastSeenFileTime);
+        if (baseline <= 0 || inferredExitFileTime <= baseline)
+            return Math.Max(creationFileTime, inferredExitFileTime);
+        if (inferredExitFileTime - baseline > MaxUnobservedExitSlackFileTime)
+            return baseline + MaxUnobservedExitSlackFileTime;
+        return inferredExitFileTime;
     }
 
     public ProcessMetadata? GetParent(uint pid, long childCreationFileTime)
@@ -106,7 +140,21 @@ public sealed class ProcessAncestryStore
             // Processes created after the snapshot began may be missing from it while still alive.
             foreach (uint pid in _live.Values.Where(m => !alivePids.Contains(m.Pid) &&
                          m.CreationFileTime <= snapshotStartFileTime).Select(m => m.Pid).ToArray())
-                RetireCore(pid, nowTickMs, exitFileTime);
+                RetireCore(pid, nowTickMs, exitFileTime, exactExitTime: false);
+
+            long confirmedAliveAt = Math.Min(exitFileTime, snapshotStartFileTime);
+            if (confirmedAliveAt > 0)
+            {
+                foreach (uint pid in alivePids)
+                {
+                    if (_live.TryGetValue(pid, out var live))
+                    {
+                        long prev = _lastSeenFileTime.GetValueOrDefault(pid, live.CreationFileTime);
+                        if (confirmedAliveAt > prev)
+                            _lastSeenFileTime[pid] = confirmedAliveAt;
+                    }
+                }
+            }
 
             var referenced = new HashSet<(uint, long)>();
             foreach (var child in _live.Values.Concat(_exited.Values.Select(e => e.Meta)))

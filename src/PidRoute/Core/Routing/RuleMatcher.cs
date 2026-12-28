@@ -74,7 +74,7 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         var chainFromLeaf = new List<ProcessMetadata>(MaxAncestorDepth + 1) { leaf };
         uint curParent = leaf.ParentPid;
         long childCreation = leaf.CreationFileTime;
-        for (int depth = 0; depth < MaxAncestorDepth && curParent > 4 && curParent != pid; depth++)
+        for (int depth = 0; depth < MaxAncestorDepth && curParent > 4; depth++)
         {
             var parentMeta = parentLookup is null
                 ? processLookup(curParent)
@@ -86,6 +86,13 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
             if (childCreation > 0 && parentMeta.CreationFileTime > 0 && parentMeta.CreationFileTime > childCreation)
                 break;
 
+            // An exited ancestor's PID can be reused by a descendant. Only a repeated
+            // instance is a cycle. The chain is at most seven nodes, so scan it in place.
+            foreach (var visited in chainFromLeaf)
+            {
+                if (visited.Pid == parentMeta.Pid && visited.CreationFileTime == parentMeta.CreationFileTime)
+                    return new RuleEvaluationResult(RuleAction.Direct, null, leaf);
+            }
             chainFromLeaf.Add(parentMeta);
 
             foreach (var rule in rules)
@@ -97,9 +104,6 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
                     return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: chainFromLeaf);
                 }
             }
-
-            if (parentMeta.ParentPid == curParent)
-                break;
 
             childCreation = parentMeta.CreationFileTime;
             curParent = parentMeta.ParentPid;

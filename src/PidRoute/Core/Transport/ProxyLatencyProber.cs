@@ -59,7 +59,7 @@ public static class ProxyLatencyProber
         CancellationToken ct)
     {
         byte[] probeReq = Encoding.ASCII.GetBytes(
-            $"HEAD /generate_204 HTTP/1.1\r\nHost: {testHost}\r\nUser-Agent: PidRoute/0.3\r\nConnection: close\r\n\r\n");
+            $"HEAD /generate_204 HTTP/1.1\r\nHost: {testHost}\r\nUser-Agent: PidRoute/0.5\r\nConnection: close\r\n\r\n");
 
         var sw = Stopwatch.StartNew();
         await tunnelStream.WriteAsync(probeReq, ct).ConfigureAwait(false);
