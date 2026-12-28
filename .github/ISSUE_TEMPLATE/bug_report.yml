@@ -1,5 +1,5 @@
 name: Bug Report / 问题反馈
-description: Report a routing, driver, UI, or persistence bug in Subflow.
+description: Report a routing, driver, UI, or persistence bug in PidRoute.
 title: "[Bug]: "
 labels: ["bug"]
 body:
@@ -9,9 +9,9 @@ body:
         Please **do not** paste real proxy passwords, API tokens, internal IP addresses, or unredacted full logs.
         请**不要**粘贴真实代理密码、令牌、内网地址或未脱敏的完整日志。
   - type: input
-    id: subflow_version
+    id: app_version
     attributes:
-      label: Subflow version / 版本
+      label: PidRoute version / 版本
       placeholder: e.g. v0.3.2 (Setup or Portable)
     validations:
       required: true

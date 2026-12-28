@@ -3,10 +3,10 @@
     <Version>0.4.8</Version>
     <AssemblyVersion>0.4.8.0</AssemblyVersion>
     <FileVersion>0.4.8.0</FileVersion>
-    <Company>Subflow Open Source</Company>
+    <Company>PidRoute Open Source</Company>
     <Authors>Zia6</Authors>
     <Copyright>Copyright (c) 2026 Zia6. MIT License.</Copyright>
-    <RepositoryUrl>https://github.com/Zia6/subflow</RepositoryUrl>
+    <RepositoryUrl>https://github.com/Zia6/pidroute</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
     <TargetFramework>net9.0-windows</TargetFramework>
     <PlatformTarget>x64</PlatformTarget>

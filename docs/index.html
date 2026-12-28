@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Subflow — Zero-TUN Per-App Transparent Proxy for Windows</title>
+<title>PidRoute — per-app proxy for Windows that follows child processes</title>
 <meta name="description" content="Modern, Zero-TUN per-app and subprocess transparent proxy for Windows 10/11. Open-source MIT." />
 <link rel="icon" type="image/svg+xml" href="./images/logo.svg" />
 <style>
@@ -396,8 +396,8 @@
   <div class="nav-wrap">
     <div class="container nav">
       <a href="#" class="nav-brand">
-        <img src="./images/logo.svg" alt="Subflow" />
-        <span>Subflow</span>
+        <img src="./images/logo.svg" alt="PidRoute" />
+        <span>PidRoute</span>
       </a>
 
       <div class="nav-links">
@@ -409,7 +409,7 @@
 
       <div class="nav-right">
         <button id="langBtn" class="chip-btn" onclick="toggleLang()">EN</button>
-        <a href="https://github.com/Zia6/subflow" target="_blank" rel="noopener" class="chip-btn">GitHub ★</a>
+        <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener" class="chip-btn">GitHub ★</a>
       </div>
     </div>
   </div>
@@ -427,23 +427,24 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/subflow/releases/download/v0.4.8/Subflow-Setup-v0.4.8-x64.exe">
+        <!-- Keep the published v0.4.8 asset filenames; the repository URL follows the rename. -->
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.4.8/Subflow-Setup-v0.4.8-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/subflow/releases/download/v0.4.8/Subflow-Portable-v0.4.8-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.4.8/Subflow-Portable-v0.4.8-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
 
-        <a class="btn-secondary" href="https://github.com/Zia6/subflow" target="_blank" rel="noopener">
+        <a class="btn-secondary" href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
           <span data-i18n="githubCta">GitHub 源码</span>
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.4.8-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/subflow/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">Subflow-Setup-v0.4.8-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
@@ -454,7 +455,7 @@
           <button class="preview-tab" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时 SNI 域名流</button>
         </div>
         <div class="window-frame">
-          <img id="showcaseImg" src="./images/process_tree_cn.png" alt="Subflow Screenshot" />
+          <img id="showcaseImg" src="./images/process_tree_cn.png" alt="PidRoute Screenshot" />
         </div>
       </div>
     </section>
@@ -516,7 +517,7 @@
               <th data-i18n="cCol1">系统代理 / HTTP_PROXY</th>
               <th data-i18n="cCol2">全局 TUN 虚拟网卡</th>
               <th data-i18n="cCol3">传统商业 Proxifier</th>
-              <th>Subflow</th>
+              <th>PidRoute</th>
             </tr>
           </thead>
           <tbody>
@@ -575,7 +576,7 @@
         <div class="step-card">
           <div class="step-num">STEP 01</div>
           <h4 data-i18n="s1Title">下载解压即用</h4>
-          <p data-i18n="s1Desc">点击上方按钮下载独立运行压缩包，解压后直接打开 Subflow.exe，无需安装任何运行时依赖。</p>
+          <p data-i18n="s1Desc">点击上方按钮下载独立运行压缩包，解压后直接打开 PidRoute.exe，无需安装任何运行时依赖。</p>
         </div>
         <div class="step-card">
           <div class="step-num">STEP 02</div>
@@ -603,7 +604,7 @@
           This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
         </p>
         <p style="font-size:12.5px;color:var(--text-3);margin:0;">
-          <strong>Acceptable Use:</strong> Subflow is a general-purpose local RFC 7231 / RFC 1928 proxy client router intended solely for lawful enterprise gateway access, multi-network R&amp;D environments, and local protocol debugging. It bundles no proxy servers or subscriptions; users must comply with all applicable laws and organizational network policies.
+          <strong>Acceptable Use:</strong> PidRoute is a general-purpose local RFC 7231 / RFC 1928 proxy client router intended solely for lawful enterprise gateway access, multi-network R&amp;D environments, and local protocol debugging. It bundles no proxy servers or subscriptions; users must comply with all applicable laws and organizational network policies.
         </p>
       </div>
     </section>
@@ -614,9 +615,9 @@
       <div>MIT License · Built by <a href="https://github.com/Zia6" target="_blank" rel="noopener" style="color:var(--text-2);">@Zia6</a></div>
       <div class="footer-links">
         <a href="#code-signing-policy">Code Signing Policy</a>
-        <a href="https://github.com/Zia6/subflow" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/Zia6/subflow/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/Zia6/subflow/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Zia6/pidroute/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/Zia6/pidroute/issues" target="_blank" rel="noopener">Issues</a>
         <a href="https://zia6.github.io/" target="_blank" rel="noopener">Blog</a>
       </div>
     </div>
@@ -647,7 +648,7 @@
       r3: '6 层父子进程树自动继承', r4: '后量子分片 TLS 1.3 SNI 无损域名还原',
       r5: '单应用独立绑定不同代理出口', r6: '免费开源与现代 Windows 11 原生界面',
       qsHeading: '30 秒快速上手',
-      s1Title: '一键安装到系统', s1Desc: '运行 Subflow-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。',
+      s1Title: '一键安装到系统', s1Desc: '运行 PidRoute-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。',
       s2Title: '一键扫描本机代理', s2Desc: '在「代理节点」页点击「扫描本机端口」，自动识别本机活跃的 HTTP CONNECT / SOCKS5 代理或本地调试端口并测速。',
       s3Title: '勾选应用开启分流', s3Desc: '从「运行中应用」一键添加目标软件（默认开启含子进程），打开左上角总开关即可透明接管。'
     },
@@ -665,13 +666,13 @@
       f4Title: 'Fragment-Safe TLS 1.3 SNI Sniffing', f4Desc: 'Extracts target hostnames from multi-segment Post-Quantum TLS 1.3 ClientHellos without MITM decryption—delegating hostname resolution cleanly to your upstream proxy.',
       f5Title: 'Unified-Delay End-to-End Ping', f5Desc: 'Completes a real TLS handshake over the proxy tunnel before timing an encrypted /generate_204 round-trip for authentic end-to-end tunnel RTT.',
       f6Title: 'Native Obsidian Frameless UI', f6Desc: 'Windows 11 DWM rounded corners, dark Mica surfaces, High-DPI scaling, multiple hot-swappable profiles, bilingual UI, and background tray daemon.',
-      cmpHeading: 'How Subflow Compares',
+      cmpHeading: 'How PidRoute Compares',
       cCol0: 'Capability', cCol1: 'System Proxy / HTTP_PROXY', cCol2: 'Global TUN (Virtual NIC)', cCol3: 'Legacy Win32 Proxifiers',
       r1: 'Captures raw TCP apps ignoring proxy env vars', r2: 'Zero virtual NIC (no intranet / VPN conflict)',
       r3: '6-level subprocess tree inheritance', r4: 'Post-Quantum TLS 1.3 SNI recovery (no MITM)',
       r5: 'Per-app distinct upstream proxy binding', r6: 'Free open-source & modern Windows 11 UI',
       qsHeading: 'Up and Running in 30 Seconds',
-      s1Title: '1-Click Windows Setup', s1Desc: 'Run Subflow-Setup.exe to register Start Menu, Desktop shortcut, Installed Apps & optional silent boot autostart (or use the standalone Portable ZIP).',
+      s1Title: '1-Click Windows Setup', s1Desc: 'Run PidRoute-Setup.exe to register Start Menu, Desktop shortcut, Installed Apps & optional silent boot autostart (or use the standalone Portable ZIP).',
       s2Title: 'Scan Local Proxy Ports', s2Desc: 'Click "Scan Local Ports" in Proxies to auto-detect active local HTTP CONNECT, SOCKS5, SSH tunnel, or debug proxy listeners and test RTT.',
       s3Title: 'Select Apps & Activate', s3Desc: 'Pick target apps from Running Apps (Subprocesses enabled by default) and toggle the engine switch.'
     }
@@ -709,7 +710,7 @@
   (async () => {
     applyLang();
     try {
-      const res = await fetch('https://api.github.com/repos/Zia6/subflow/releases/latest');
+      const res = await fetch('https://api.github.com/repos/Zia6/pidroute/releases/latest');
       if (!res.ok) return;
       const rel = await res.json();
       const assets = rel.assets || [];
@@ -721,7 +722,7 @@
       if (setupAsset && setupAsset.browser_download_url) {
         document.getElementById('downloadBtn').href = setupAsset.browser_download_url;
         const mb = (setupAsset.size / 1048576).toFixed(1);
-        const relUrl = rel.html_url || 'https://github.com/Zia6/subflow/releases/latest';
+        const relUrl = rel.html_url || 'https://github.com/Zia6/pidroute/releases/latest';
         document.getElementById('downloadMeta').innerHTML =
           `${setupAsset.name} (${mb} MB) · Windows 10/11 x64 · WinDivert 2.2.2 · <a href="${relUrl}" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a>`;
         if (setupAsset.digest) {

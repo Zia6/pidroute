@@ -1,0 +1,294 @@
+using System.Text.Json.Serialization;
+
+namespace PidRoute.Core;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RuleAction
+{
+    Direct,
+    Proxy,
+    Block
+}
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum ProxyProtocol
+{
+    Http,
+    Socks5
+}
+
+/// <summary>
+/// Defines the exact matching boundary of an <see cref="AppRule"/> so selecting a single
+/// executable never unintentionally captures unrelated binaries in the same folder or
+/// identically named binaries in other directories.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RuleMatchScope
+{
+    ExactPath,
+    Directory,
+    ProcessName
+}
+
+public sealed class ProxyServerConfig
+{
+    public string Id { get; set; } = "px-" + Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "Local Proxy";
+    public ProxyProtocol Protocol { get; set; } = ProxyProtocol.Http;
+    public string Host { get; set; } = "127.0.0.1";
+    public int Port { get; set; } = 7890;
+    public string? Username { get; set; }
+
+    /// <summary>
+    /// DPAPI-encrypted secret persisted on disk ("dpapi:..."). Never exposed to WebView2 DOM.
+    /// </summary>
+    public string? EncryptedPassword { get; set; }
+
+    /// <summary>
+    /// Decrypted runtime secret held in memory only; excluded from JSON persistence.
+    /// </summary>
+    [JsonIgnore]
+    public string? Password { get; set; }
+
+    [JsonIgnore]
+    public bool HasPassword => !string.IsNullOrEmpty(Password) || !string.IsNullOrEmpty(EncryptedPassword);
+
+    public int? LastLatencyMs { get; set; }
+
+    public ProxyServerConfig DeepClone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Protocol = Protocol,
+        Host = Host,
+        Port = Port,
+        Username = Username,
+        EncryptedPassword = EncryptedPassword,
+        Password = Password,
+        LastLatencyMs = LastLatencyMs
+    };
+
+    public ProxyServerConfig CloneWithoutSecrets() => new()
+    {
+        Id = Id,
+        Name = Name,
+        Protocol = Protocol,
+        Host = Host,
+        Port = Port,
+        Username = Username,
+        LastLatencyMs = LastLatencyMs
+    };
+}
+
+public sealed class AppRule
+{
+    public string Id { get; set; } = "rule-" + Guid.NewGuid().ToString("N")[..8];
+    public string DisplayName { get; set; } = "";
+    public RuleMatchScope? MatchScope { get; set; }
+    public string ProcessName { get; set; } = "";
+    public string? ExecutablePath { get; set; }
+    public string? DirectoryPrefix { get; set; }
+    public RuleAction Action { get; set; } = RuleAction.Proxy;
+
+    /// <summary>
+    /// Target proxy ID from <see cref="AppSettings.Proxies"/>, or "default" to follow profile/global default.
+    /// </summary>
+    public string? ProxyId { get; set; } = "default";
+
+    public bool IncludeSpawned { get; set; } = true;
+    public bool Enabled { get; set; } = true;
+    public string? IconDataUrl { get; set; }
+
+    public AppRule DeepClone() => new()
+    {
+        Id = Id,
+        DisplayName = DisplayName,
+        MatchScope = MatchScope,
+        ProcessName = ProcessName,
+        ExecutablePath = ExecutablePath,
+        DirectoryPrefix = DirectoryPrefix,
+        Action = Action,
+        ProxyId = ProxyId,
+        IncludeSpawned = IncludeSpawned,
+        Enabled = Enabled,
+        IconDataUrl = IconDataUrl
+    };
+
+    /// <summary>
+    /// Resolves the effective scope, seamlessly upgrading v1/v2 rules that predate explicit <see cref="MatchScope"/>.
+    /// </summary>
+    public RuleMatchScope GetEffectiveScope()
+    {
+        if (MatchScope.HasValue)
+            return MatchScope.Value;
+
+        if (!string.IsNullOrWhiteSpace(ExecutablePath))
+            return RuleMatchScope.ExactPath;
+
+        if (!string.IsNullOrWhiteSpace(DirectoryPrefix) && string.IsNullOrWhiteSpace(ProcessName))
+            return RuleMatchScope.Directory;
+
+        return RuleMatchScope.ProcessName;
+    }
+}
+
+public sealed class RoutingProfile
+{
+    public string Id { get; set; } = "prof-default";
+    public string Name { get; set; } = "Default";
+    public string? DefaultProxyId { get; set; }
+    public List<AppRule> Rules { get; set; } = [];
+
+    public RoutingProfile DeepClone() => new()
+    {
+        Id = Id,
+        Name = Name,
+        DefaultProxyId = DefaultProxyId,
+        Rules = Rules.Select(r => r.DeepClone()).ToList()
+    };
+}
+
+public sealed class DiscoveredApp
+{
+    public string DisplayName { get; init; } = "";
+    public string ProcessName { get; init; } = "";
+    public string ExecutablePath { get; init; } = "";
+    public int ProcessCount { get; set; }
+    public bool HasWindow { get; set; }
+    public string? IconDataUrl { get; init; }
+}
+
+public sealed class DetectedLocalProxy
+{
+    public string Host { get; init; } = "127.0.0.1";
+    public int Port { get; init; }
+    public ProxyProtocol SuggestedProtocol { get; init; }
+    public string Hint { get; init; } = "";
+}
+
+public sealed class ConnectionRecord
+{
+    public long Id { get; init; }
+    public string Time { get; init; } = "";
+    public uint Pid { get; init; }
+    public long ProcessCreationFileTime { get; init; }
+    public string ProcessName { get; init; } = "";
+    public string? MatchedRuleId { get; init; }
+    public string? MatchedRule { get; init; }
+    public string? AncestryPath { get; init; }
+    public string? ProxyName { get; set; }
+    public string Host { get; set; } = "";
+    public string DestinationIp { get; init; } = "";
+    public ushort DestinationPort { get; init; }
+    public string IpVersion { get; init; } = "IPv4";
+    public RuleAction Action { get; init; }
+    public long BytesSent;
+    public long BytesReceived;
+    public int LatencyMs { get; set; }
+    public string Status { get; set; } = "Connecting";
+    public string? ErrorDetail { get; set; }
+
+    public long Sent => Interlocked.Read(ref BytesSent);
+    public long Received => Interlocked.Read(ref BytesReceived);
+}
+
+public sealed class AppSettings
+{
+    public int SchemaVersion { get; set; } = 3;
+    public string Language { get; set; } = "zh";
+    public int LocalRelayPort { get; set; } = 34010;
+    public bool SniffTlsSni { get; set; } = true;
+
+    /// <summary>
+    /// When false (safe default), passive DNS cache is used for telemetry display only and never
+    /// overrides the connection target IP when TLS SNI / HTTP Host is absent (prevents multi-domain CDN collisions).
+    /// </summary>
+    public bool UseDnsFallbackForTarget { get; set; } = false;
+
+    public bool AutoStartEngine { get; set; } = true;
+
+    /// <summary>
+    /// Opt-in startup update check (defaults to false to honor zero-unrequested-network privacy policy).
+    /// </summary>
+    public bool AutoCheckUpdates { get; set; } = false;
+
+    public List<ProxyServerConfig> Proxies { get; set; } = [];
+    public string? DefaultProxyId { get; set; }
+    public string ActiveProfileId { get; set; } = "prof-default";
+    public List<RoutingProfile> Profiles { get; set; } = [];
+
+    /// <summary>
+    /// Creates an isolated copy (including runtime-decrypted proxy credentials) for copy-on-write transactions.
+    /// </summary>
+    public AppSettings DeepClone() => new()
+    {
+        SchemaVersion = SchemaVersion,
+        Language = Language,
+        LocalRelayPort = LocalRelayPort,
+        SniffTlsSni = SniffTlsSni,
+        UseDnsFallbackForTarget = UseDnsFallbackForTarget,
+        AutoStartEngine = AutoStartEngine,
+        AutoCheckUpdates = AutoCheckUpdates,
+        DefaultProxyId = DefaultProxyId,
+        ActiveProfileId = ActiveProfileId,
+        Proxies = Proxies.Select(p => p.DeepClone()).ToList(),
+        Profiles = Profiles.Select(p => p.DeepClone()).ToList()
+    };
+
+    [JsonIgnore]
+    public List<AppRule> ActiveRules
+    {
+        get => GetActiveProfile().Rules;
+        set => GetActiveProfile().Rules = value;
+    }
+
+    public RoutingProfile GetActiveProfile()
+    {
+        var prof = Profiles.FirstOrDefault(p => p.Id == ActiveProfileId) ?? Profiles.FirstOrDefault();
+        if (prof is null)
+        {
+            prof = new RoutingProfile { Id = "prof-default", Name = "Default" };
+            Profiles.Add(prof);
+            ActiveProfileId = prof.Id;
+        }
+        return prof;
+    }
+
+    public void EnsureValidStructure()
+    {
+        if (LocalRelayPort is <= 1024 or >= 65535)
+            LocalRelayPort = 34010;
+
+        if (Profiles.Count == 0)
+            Profiles.Add(new RoutingProfile { Id = "prof-default", Name = "Default" });
+
+        if (!Profiles.Any(p => p.Id == ActiveProfileId))
+            ActiveProfileId = Profiles[0].Id;
+
+        if (Proxies.Count > 0)
+        {
+            if (string.IsNullOrWhiteSpace(DefaultProxyId) || !Proxies.Any(p => p.Id == DefaultProxyId))
+                DefaultProxyId = Proxies[0].Id;
+
+            foreach (var prof in Profiles)
+            {
+                if (!string.IsNullOrWhiteSpace(prof.DefaultProxyId) &&
+                    !Proxies.Any(p => p.Id == prof.DefaultProxyId))
+                {
+                    prof.DefaultProxyId = DefaultProxyId;
+                }
+            }
+        }
+
+        foreach (var prof in Profiles)
+        {
+            prof.Rules ??= [];
+            foreach (var rule in prof.Rules)
+            {
+                rule.MatchScope ??= rule.GetEffectiveScope();
+                if (string.IsNullOrWhiteSpace(rule.ProxyId))
+                    rule.ProxyId = "default";
+            }
+        }
+    }
+}

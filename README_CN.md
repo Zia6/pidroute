@@ -1,41 +1,42 @@
 <div align="center">
-  <img src="./docs/images/logo.svg" alt="Subflow Logo" width="88" height="88" />
+  <img src="./docs/images/logo.svg" alt="PidRoute Logo" width="88" height="88" />
 
-  <h1>Subflow</h1>
+  <h1>PidRoute</h1>
+  <p>原名 Subflow。</p>
 
   <p>
-    <strong>看清并控制 AI 编程工具的每个子进程走哪条网络路径。</strong><br/>
+    <strong>PidRoute — 跟随子进程的 Windows 按应用代理</strong><br/>
     <sub>面向 Windows 10 / 11 的免费开源按应用代理（per-app proxy for Windows），Proxifier 替代方案（Proxifier alternative）。<br/>按应用 TCP 透明分流 · 实时可视化进程树 · 子进程继承 · 零虚拟网卡（Zero-TUN）</sub>
   </p>
 
   <p>
-    <a href="https://github.com/Zia6/subflow/releases/latest"><img src="https://img.shields.io/github/v/release/Zia6/subflow?style=flat-square&logo=github&color=18181b&label=Release" alt="Latest Release" /></a>
-    <a href="https://github.com/Zia6/subflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Zia6/subflow/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build" alt="Build Status" /></a>
-    <a href="https://github.com/Zia6/subflow/releases"><img src="https://img.shields.io/github/downloads/Zia6/subflow/total?style=flat-square&color=10b981&label=Downloads" alt="Downloads" /></a>
+    <a href="https://github.com/Zia6/pidroute/releases/latest"><img src="https://img.shields.io/github/v/release/Zia6/pidroute?style=flat-square&logo=github&color=18181b&label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/Zia6/pidroute/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Zia6/pidroute/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build" alt="Build Status" /></a>
+    <a href="https://github.com/Zia6/pidroute/releases"><img src="https://img.shields.io/github/downloads/Zia6/pidroute/total?style=flat-square&color=10b981&label=Downloads" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-18181b?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT License" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/Zia6/subflow/releases/latest"><strong>下载 Windows 最新版</strong></a> &nbsp;·&nbsp;
-    <a href="https://zia6.github.io/subflow/">产品官网</a> &nbsp;·&nbsp;
+    <a href="https://github.com/Zia6/pidroute/releases/latest"><strong>下载 Windows 最新版</strong></a> &nbsp;·&nbsp;
+    <a href="https://zia6.github.io/pidroute/">产品官网</a> &nbsp;·&nbsp;
     <a href="./README.md">English</a> &nbsp;·&nbsp;
     <strong>简体中文</strong> &nbsp;·&nbsp;
-    <a href="https://github.com/Zia6/subflow/issues">问题反馈</a>
+    <a href="https://github.com/Zia6/pidroute/issues">问题反馈</a>
   </p>
 </div>
 
 <br/>
 
 <div align="center">
-  <img src="./docs/images/demo.gif" alt="Subflow 动态功能演示 — 按应用代理与可视化进程树" width="100%" />
+  <img src="./docs/images/demo.gif" alt="PidRoute 动态功能演示 — 按应用代理与可视化进程树" width="100%" />
 </div>
 
 ---
 
-## 为什么选择 Subflow？
+## 为什么选择 PidRoute？
 
-当 Cursor、Claude Code 或 VS Code 拉起 `git`、`node`、`python` 时，子进程走哪条网络路径？Subflow 可以展示进程树、为选定应用及其后代分流，并单独豁免子进程。这些是使用场景示例，**不是已测试的兼容性清单**。
+当 Cursor、Claude Code 或 VS Code 拉起 `git`、`node`、`python` 时，子进程走哪条网络路径？PidRoute 可以展示进程树、为选定应用及其后代分流，并单独豁免子进程。这些是使用场景示例，**不是已测试的兼容性清单**。
 
 Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTPS_PROXY`，直接发起底层 IPv4 / IPv6 TCP 连接。
 
@@ -47,7 +48,7 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 > [!NOTE]
 > **运行环境：Windows 10 / 11 (x64) · 仅接管 TCP · 启用引擎需管理员权限。**
-> Subflow 是**本地通用进程级代理路由客户端**（标准 RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`），本身不提供任何代理服务器或节点订阅。请对接你已有的企业研发代理网关、SSH 动态转发隧道（`ssh -D`）或本地接口抓包调试代理（`mitmproxy` / `Fiddler` / `Charles`）。
+> PidRoute 是**本地通用进程级代理路由客户端**（标准 RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`），本身不提供任何代理服务器或节点订阅。请对接你已有的企业研发代理网关、SSH 动态转发隧道（`ssh -D`）或本地接口抓包调试代理（`mitmproxy` / `Fiddler` / `Charles`）。
 
 ---
 
@@ -55,12 +56,14 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 ### 1. 下载最新发行包
 
-前往 **[GitHub Releases](https://github.com/Zia6/subflow/releases/latest)** 或 **[产品官网 zia6.github.io/subflow](https://zia6.github.io/subflow/)** 下载最新版本：
+前往 **[GitHub Releases](https://github.com/Zia6/pidroute/releases/latest)** 或 **[产品官网 zia6.github.io/pidroute](https://zia6.github.io/pidroute/)** 下载最新版本：
+
+**升级说明：** 安装版会原位升级（保留原安装目录），首次启动时会将设置复制迁移至 `%APPDATA%\PidRoute`，不会删除旧文件。v0.4.8 或更早版本的便携版用户需要手动下载并解压新版 ZIP 一次，然后启动 `PidRoute.exe`；旧版便携更新器无法处理更名后的可执行文件。
 
 | 发行版本 | 安装包文件名 | 适用场景 |
 | :--- | :--- | :--- |
-| **Windows 标准安装版（推荐）** | [`Subflow-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/subflow/releases/latest) | 自动安装至 `C:\Program Files\Subflow`，注册开始菜单/桌面快捷方式与系统卸载项，支持可选免弹窗开机自启与应用内 SHA-256 校验一键静默更新。 |
-| **独立绿色便携版** | [`Subflow-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/subflow/releases/latest) | 内嵌单文件打包（仅含 `Subflow.exe`、`WinDivert.dll`、`WinDivert64.sys` 及许可声明），解压即用，无需安装 `.NET` 运行时。 |
+| **Windows 标准安装版（推荐）** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | 自动安装至 `C:\Program Files\PidRoute`，注册开始菜单/桌面快捷方式与系统卸载项，支持可选免弹窗开机自启与应用内 SHA-256 校验一键静默更新。 |
+| **独立绿色便携版** | [`PidRoute-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/pidroute/releases/latest) | 内嵌单文件打包（仅含 `PidRoute.exe`、`WinDivert.dll`、`WinDivert64.sys` 及许可声明），解压即用，无需安装 `.NET` 运行时。 |
 
 ### 2. 配置代理服务器
 
@@ -75,7 +78,7 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 ## 核心功能与界面预览
 
 <div align="center">
-  <img src="./docs/images/process_tree_cn.png" alt="Subflow 行内多级可视化进程树" width="100%" />
+  <img src="./docs/images/process_tree_cn.png" alt="PidRoute 行内多级可视化进程树" width="100%" />
 </div>
 
 <table>
@@ -112,7 +115,7 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 ### 4. O(1) 内核快路径与自动脱敏滚动日志
 - 联动 `WINDIVERT_LAYER_SOCKET` 预连接事件与 `WINDIVERT_LAYER_NETWORK` 数据包线程，未匹配应用在驱动层 **原包放行（不重算校验和，保留网卡硬件 Offload 吞吐性能）**。
-- 内置滚动持久化诊断日志（`%LOCALAPPDATA%\Subflow\logs\subflow.log`，`2 MB × 3` 容量封顶），一键复制导出时自动对代理凭据、本地路径、节点标签与目标 IP 进行隐私脱敏。
+- 内置滚动持久化诊断日志（`%LOCALAPPDATA%\PidRoute\logs\pidroute.log`，`2 MB × 3` 容量封顶），一键复制导出时自动对代理凭据、本地路径、节点标签与目标 IP 进行隐私脱敏。
 
 ---
 
@@ -120,16 +123,16 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 **截至 2026-12-28（as of 2026-12-28）。** 以下其他项目的信息来自链接中的当前 README，非本项目实测。“未说明（not documented）”表示 README 未明确描述，不等于没有该功能。
 
-| 项目 / README 来源 | 代理流量 | 子进程继承 | 侧重点 / 优于 Subflow 的能力 |
+| 项目 / README 来源 | 代理流量 | 子进程继承 | 侧重点 / 优于 PidRoute 的能力 |
 | :--- | :--- | :--- | :--- |
-| **Subflow** | TCP；HTTP CONNECT / SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 行内进程树、一键 Direct 豁免；Windows x64，不支持 UDP |
+| **PidRoute** | TCP；HTTP CONNECT / SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 行内进程树、一键 Direct 豁免；Windows x64，不支持 UDP |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP；SOCKS5 / HTTP | 未说明（not documented） | UDP；Windows、macOS、Linux、iOS、Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP；SOCKS5 | 可选，最多 256 层 | UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务 |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP | 可选子进程规则 | UDP、代理链、流量录制；用户态注入而非内核驱动 |
 | [Clew](https://raw.githubusercontent.com/ymonster/clew-proxy/main/README.md) | TCP + UDP；SOCKS5 | 进程树，含后续派生子进程 | UDP、命令行关键词规则、DNS 转发器、进程树界面 |
 | [Antlane](https://raw.githubusercontent.com/lprensoft/antlane/main/README.md) | TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游 | 墓碑 + 嵌套 Job Objects | UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截 |
 
-Subflow 专注于简洁的 Windows 按应用 TCP 工作流，不追求功能对齐。这五个替代项目均在 README 中说明支持 UDP，但仍受上游与协议限制（HTTP CONNECT 代理 TCP，不代理 UDP）。
+PidRoute 专注于简洁的 Windows 按应用 TCP 工作流，不追求功能对齐。这五个替代项目均在 README 中说明支持 UDP，但仍受上游与协议限制（HTTP CONNECT 代理 TCP，不代理 UDP）。
 
 ---
 
@@ -139,7 +142,7 @@ Subflow 专注于简洁的 Windows 按应用 TCP 工作流，不追求功能对�
 - **Fail-Closed 边界**：引擎运行时，命中 **Proxy** 规则但显式绑定的代理不存在或无任何已配置代理时会阻断；上游不可用或代理握手失败时关闭中继连接，不回退直连。**无法识别的进程**（PID 0 或元数据查询失败）及未匹配进程仍走 **Direct**，以免破坏无关流量。界面显示的是未归属的 TCP 路由判断次数，非独立连接数（重试/并发数据包可能重复计数）。这**不是系统级网络锁**；停止引擎后恢复直连。
 - **已建立的历史长连接**：启用规则前已打开的 TCP 连接不会被回溯重路由，启用后请在目标应用中触发一次新请求或重启该应用。
 - **脱离父子链的后台服务**：由 Windows 系统服务（`services.exe`）、计划任务、WSL 或原先已常驻后台的独立进程拉起的连接不在 GUI 主程序祖先链中，需为其单独添加规则。
-- **管理员权限与反作弊兼容性**：加载微软签名的 `WinDivert64.sys` 驱动与配置本地中继防火墙规则需要管理员权限。引擎运行时，来自其他设备、直接访问本地中继端口的 TCP 连接会被丢弃。启动带强内核级反作弊的游戏（如 Vanguard / EAC）前，请暂停或退出 Subflow。
+- **管理员权限与反作弊兼容性**：加载微软签名的 `WinDivert64.sys` 驱动与配置本地中继防火墙规则需要管理员权限。引擎运行时，来自其他设备、直接访问本地中继端口的 TCP 连接会被丢弃。启动带强内核级反作弊的游戏（如 Vanguard / EAC）前，请暂停或退出 PidRoute。
 - **SmartScreen 提示**：在开源代码签名证书审批完成前，Windows SmartScreen 可能提示「未知发布者」，可核对 GitHub Release 页面公布的 `SHA-256` 校验值确认安装包完整性。
 
 ---
@@ -147,8 +150,8 @@ Subflow 专注于简洁的 Windows 按应用 TCP 工作流，不追求功能对�
 ## 安全、隐私与合规使用声明
 
 > [!IMPORTANT]
-> - **零遥测与 DPAPI 凭据加密**：Subflow 无任何未授权后台联网行为（启动自动检查更新默认关闭）。代理鉴权密码全程通过 **Windows DPAPI（`CurrentUser`）** 加密存储于 `%APPDATA%\Subflow\settings.json`，并具备原子替换写入与 `.bak` 自动校验恢复保护。
-> - **合规使用声明**：Subflow 是面向企业内网网关接入、多网络软件开发环境路由与本地协议抓包调试的通用进程级标准代理（RFC 7231 / RFC 1928）客户端工具，不内置任何代理节点、订阅服务或私有加密传输协议。使用者须严格遵守所在地法律法规及所属机构网络安全管理规定，禁止将本软件用于任何违法违规用途。
+> - **零遥测与 DPAPI 凭据加密**：PidRoute 无任何未授权后台联网行为（启动自动检查更新默认关闭）。代理鉴权密码全程通过 **Windows DPAPI（`CurrentUser`）** 加密存储于 `%APPDATA%\PidRoute\settings.json`，并具备原子替换写入与 `.bak` 自动校验恢复保护。
+> - **合规使用声明**：PidRoute 是面向企业内网网关接入、多网络软件开发环境路由与本地协议抓包调试的通用进程级标准代理（RFC 7231 / RFC 1928）客户端工具，不内置任何代理节点、订阅服务或私有加密传输协议。使用者须严格遵守所在地法律法规及所属机构网络安全管理规定，禁止将本软件用于任何违法违规用途。
 
 ### 代码签名策略（Code Signing Policy）
 
@@ -194,16 +197,16 @@ flowchart TD
 环境要求：**Windows 10 / 11 (x64)**、**[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)** 及 **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**（`winget install JRSoftware.InnoSetup`，仅构建便携版可传 `-SkipInstaller`）：
 
 ```powershell
-git clone https://github.com/Zia6/subflow.git
-cd subflow
+git clone https://github.com/Zia6/pidroute.git
+cd pidroute
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-构建脚本会自动校验微软官方签名版 `WinDivert 2.2.2` 二进制 SHA-256 摘要、发布单文件 `Subflow.exe`、运行全套 `--selftest` 自动化回归测试，并在 `artifacts\release\` 生成 `Subflow-Setup-vX.Y.Z-x64.exe` 与 `Subflow-Portable-vX.Y.Z-x64.zip`。
+构建脚本会自动校验微软官方签名版 `WinDivert 2.2.2` 二进制 SHA-256 摘要、发布单文件 `PidRoute.exe`、运行全套 `--selftest` 自动化回归测试，并在 `artifacts\release\` 生成 `PidRoute-Setup-vX.Y.Z-x64.exe` 与 `PidRoute-Portable-vX.Y.Z-x64.zip`。
 
 ---
 
 ## 开源许可与第三方声明
 
-- **Subflow** 基于 **[MIT License](./LICENSE)** 协议开源。
+- **PidRoute** 基于 **[MIT License](./LICENSE)** 协议开源。
 - 第三方组件许可声明（含基于 LGPL-3.0 / GPL-2.0 动态链接加载的原版 **[WinDivert 2.2.2](https://github.com/basil00/WinDivert)**）详见 **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**。

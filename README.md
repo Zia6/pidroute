@@ -1,41 +1,42 @@
 <div align="center">
-  <img src="./docs/images/logo.svg" alt="Subflow Logo" width="88" height="88" />
+  <img src="./docs/images/logo.svg" alt="PidRoute Logo" width="88" height="88" />
 
-  <h1>Subflow</h1>
+  <h1>PidRoute</h1>
+  <p>Formerly Subflow.</p>
 
   <p>
-    <strong>See and control which network path your AI coding tools' child processes take.</strong><br/>
+    <strong>PidRoute — per-app proxy for Windows that follows child processes</strong><br/>
     <sub>A free, open-source per-app proxy for Windows 10 / 11 — a Proxifier alternative.<br/>Per-app TCP proxy · Visual process tree · Subprocess inheritance · Zero TUN adapter</sub>
   </p>
 
   <p>
-    <a href="https://github.com/Zia6/subflow/releases/latest"><img src="https://img.shields.io/github/v/release/Zia6/subflow?style=flat-square&logo=github&color=18181b&label=Release" alt="Latest Release" /></a>
-    <a href="https://github.com/Zia6/subflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Zia6/subflow/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build" alt="Build Status" /></a>
-    <a href="https://github.com/Zia6/subflow/releases"><img src="https://img.shields.io/github/downloads/Zia6/subflow/total?style=flat-square&color=10b981&label=Downloads" alt="Downloads" /></a>
+    <a href="https://github.com/Zia6/pidroute/releases/latest"><img src="https://img.shields.io/github/v/release/Zia6/pidroute?style=flat-square&logo=github&color=18181b&label=Release" alt="Latest Release" /></a>
+    <a href="https://github.com/Zia6/pidroute/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/Zia6/pidroute/ci.yml?branch=main&style=flat-square&logo=githubactions&logoColor=white&label=Build" alt="Build Status" /></a>
+    <a href="https://github.com/Zia6/pidroute/releases"><img src="https://img.shields.io/github/downloads/Zia6/pidroute/total?style=flat-square&color=10b981&label=Downloads" alt="Downloads" /></a>
     <img src="https://img.shields.io/badge/Windows-10%20%7C%2011%20(x64)-18181b?style=flat-square&logo=windows11&logoColor=white" alt="Windows 10/11 x64" />
     <a href="./LICENSE"><img src="https://img.shields.io/badge/License-MIT-18181b?style=flat-square" alt="MIT License" /></a>
   </p>
 
   <p>
-    <a href="https://github.com/Zia6/subflow/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
-    <a href="https://zia6.github.io/subflow/">Official Website</a> &nbsp;·&nbsp;
+    <a href="https://github.com/Zia6/pidroute/releases/latest"><strong>Download for Windows</strong></a> &nbsp;·&nbsp;
+    <a href="https://zia6.github.io/pidroute/">Official Website</a> &nbsp;·&nbsp;
     <strong>English</strong> &nbsp;·&nbsp;
     <a href="./README_CN.md">简体中文</a> &nbsp;·&nbsp;
-    <a href="https://github.com/Zia6/subflow/issues">Report Issue</a>
+    <a href="https://github.com/Zia6/pidroute/issues">Report Issue</a>
   </p>
 </div>
 
 <br/>
 
 <div align="center">
-  <img src="./docs/images/demo.gif" alt="Subflow Animated Walkthrough — Per-App Proxy &amp; Visual Process Tree" width="100%" />
+  <img src="./docs/images/demo.gif" alt="PidRoute Animated Walkthrough — Per-App Proxy &amp; Visual Process Tree" width="100%" />
 </div>
 
 ---
 
-## Why Subflow?
+## Why PidRoute?
 
-When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? Subflow lets you inspect the process tree, route selected apps and their descendants, and exempt individual children. These are example workflows, **not a tested compatibility matrix**.
+When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? PidRoute lets you inspect the process tree, route selected apps and their descendants, and exempt individual children. These are example workflows, **not a tested compatibility matrix**.
 
 Windows applications and CLI toolchains can ignore System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY`, opening direct IPv4 or IPv6 TCP sockets instead.
 
@@ -47,7 +48,7 @@ Windows applications and CLI toolchains can ignore System Proxy settings and `HT
 
 > [!NOTE]
 > **Windows 10 / 11 (x64) · TCP only · Administrator privileges required.**
-> Subflow is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
+> PidRoute is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
 
 ---
 
@@ -55,12 +56,14 @@ Windows applications and CLI toolchains can ignore System Proxy settings and `HT
 
 ### 1. Download Latest Release
 
-Grab the latest build from **[GitHub Releases](https://github.com/Zia6/subflow/releases/latest)** or **[zia6.github.io/subflow](https://zia6.github.io/subflow/)**:
+Grab the latest build from **[GitHub Releases](https://github.com/Zia6/pidroute/releases/latest)** or **[zia6.github.io/pidroute](https://zia6.github.io/pidroute/)**:
+
+**Upgrading:** The installed edition upgrades in place (keeping its existing install directory), and settings are copied to `%APPDATA%\PidRoute` on first launch without removing the old files. Portable users of v0.4.8 or earlier must manually download and extract the new ZIP once, then launch `PidRoute.exe`; the old portable updater cannot handle the renamed executable.
 
 | Edition | Package | Best For |
 | :--- | :--- | :--- |
-| **Windows Installer (Recommended)** | [`Subflow-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/subflow/releases/latest) | Installs to `C:\Program Files\Subflow`, adds Start Menu / Desktop shortcuts, optional silent logon autostart, and 1-click in-app SHA-256 self-updates. |
-| **Standalone Portable ZIP** | [`Subflow-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/subflow/releases/latest) | Self-contained single-file `Subflow.exe` + `WinDivert.dll` + `WinDivert64.sys` (no `.NET` runtime installation required). |
+| **Windows Installer (Recommended)** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | Installs to `C:\Program Files\PidRoute`, adds Start Menu / Desktop shortcuts, optional silent logon autostart, and 1-click in-app SHA-256 self-updates. |
+| **Standalone Portable ZIP** | [`PidRoute-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/pidroute/releases/latest) | Self-contained single-file `PidRoute.exe` + `WinDivert.dll` + `WinDivert64.sys` (no `.NET` runtime installation required). |
 
 ### 2. Configure Your Proxy Server
 
@@ -75,7 +78,7 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 ## Core Capabilities
 
 <div align="center">
-  <img src="./docs/images/process_tree.png" alt="Subflow Inline Visual Process Tree" width="100%" />
+  <img src="./docs/images/process_tree.png" alt="PidRoute Inline Visual Process Tree" width="100%" />
 </div>
 
 <table>
@@ -112,24 +115,24 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 
 ### 4. O(1) Kernel Fast-Path &amp; Sanitized Diagnostic Logs
 - Correlates `WINDIVERT_LAYER_SOCKET` pre-SYN events with `WINDIVERT_LAYER_NETWORK` packet threads in **O(1)** via separate IPv4/IPv6 port tables; unmatched `Direct` traffic bypasses without checksum recalculation to preserve NIC hardware offload.
-- Rolling persistent diagnostic logger (`%LOCALAPPDATA%\Subflow\logs\subflow.log`, capped at `2 MB × 3`) with automatic credential, path, and IP redaction on 1-click clipboard export.
+- Rolling persistent diagnostic logger (`%LOCALAPPDATA%\PidRoute\logs\pidroute.log`, capped at `2 MB × 3`) with automatic credential, path, and IP redaction on 1-click clipboard export.
 
 ---
 
-## How Subflow Compares
+## How PidRoute Compares
 
 **As of 2026-12-28.** Other projects' cells below summarize their current linked READMEs, not our runtime tests. “Not documented” means the README does not state it, not that the feature is absent.
 
-| Project / README source | Proxied traffic | Child inheritance | Focus / advantages over Subflow |
+| Project / README source | Proxied traffic | Child inheritance | Focus / advantages over PidRoute |
 | :--- | :--- | :--- | :--- |
-| **Subflow** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Inline tree, 1-click Direct exemption; Windows x64, no UDP |
+| **PidRoute** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Inline tree, 1-click Direct exemption; Windows x64, no UDP |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |
 | [Clew](https://raw.githubusercontent.com/ymonster/clew-proxy/main/README.md) | TCP + UDP; SOCKS5 | Process trees including later-spawned children | UDP, command-line keyword rules, DNS forwarder, process-tree UI |
 | [Antlane](https://raw.githubusercontent.com/lprensoft/antlane/main/README.md) | TCP + UDP; SOCKS5 / HTTP CONNECT upstream options | Tombstones + nested Job Objects | UDP, persistent WFP kill switch, managed CLI commands, DNS interception |
 
-Subflow focuses on a small Windows per-app TCP workflow, not feature parity. All five alternatives document UDP support; upstream/protocol restrictions still apply (HTTP CONNECT is TCP, not UDP).
+PidRoute focuses on a small Windows per-app TCP workflow, not feature parity. All five alternatives document UDP support; upstream/protocol restrictions still apply (HTTP CONNECT is TCP, not UDP).
 
 ---
 
@@ -139,7 +142,7 @@ Subflow focuses on a small Windows per-app TCP workflow, not feature parity. All
 - **Fail-closed scope**: While the engine runs, a matched **Proxy** rule with a missing explicitly bound proxy or no configured proxy is blocked. An unavailable upstream or failed proxy handshake closes the relay connection without retrying direct. **Unidentified processes** (PID 0 or failed metadata lookup) and unmatched processes go **Direct** to avoid disrupting unrelated traffic. The UI reports unattributed TCP routing decisions, not unique connections (retries/concurrent packets can count again). This is **not a system-wide kill switch**; stopping the engine restores direct traffic.
 - **Pre-existing connections**: TCP sockets opened before enabling a rule are not retroactively rerouted; trigger a new request or restart the target app once after enabling rules.
 - **Detached background services**: Daemons spawned by Windows `services.exe`, Task Scheduler, WSL, or an already-running parent instance outside your target app's process ancestry require their own rule.
-- **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the local relay firewall rule require Administrator privileges. While the engine runs, TCP connections from other devices straight to the local relay port are dropped. Pause or exit Subflow before games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).
+- **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the local relay firewall rule require Administrator privileges. While the engine runs, TCP connections from other devices straight to the local relay port are dropped. Pause or exit PidRoute before games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).
 - **Windows SmartScreen**: Until Authenticode code signing approval completes, Windows SmartScreen may display an unrecognized-publisher prompt; verify downloads against the SHA-256 checksums published on each GitHub Release.
 
 ---
@@ -147,8 +150,8 @@ Subflow focuses on a small Windows per-app TCP workflow, not feature parity. All
 ## Security, Privacy &amp; Acceptable Use
 
 > [!IMPORTANT]
-> - **Zero Telemetry &amp; DPAPI Secret Encryption**: Subflow makes **no** unrequested background network connections (auto-update checks default to **OFF**). Proxy passwords are encrypted at rest via **Windows DPAPI (`CurrentUser`)** inside atomic `.tmp → settings.json` transactions with non-destructive `.bak` recovery.
-> - **Acceptable Use &amp; Compliance**: Subflow is a general-purpose local RFC 7231 / RFC 1928 proxy routing utility intended solely for lawful enterprise gateway access, multi-network software development, and local protocol debugging. Users are responsible for complying with all applicable local laws and organizational network policies.
+> - **Zero Telemetry &amp; DPAPI Secret Encryption**: PidRoute makes **no** unrequested background network connections (auto-update checks default to **OFF**). Proxy passwords are encrypted at rest via **Windows DPAPI (`CurrentUser`)** inside atomic `.tmp → settings.json` transactions with non-destructive `.bak` recovery.
+> - **Acceptable Use &amp; Compliance**: PidRoute is a general-purpose local RFC 7231 / RFC 1928 proxy routing utility intended solely for lawful enterprise gateway access, multi-network software development, and local protocol debugging. Users are responsible for complying with all applicable local laws and organizational network policies.
 
 ### Code Signing Policy
 
@@ -194,16 +197,16 @@ flowchart TD
 Requires **Windows 10 / 11 (x64)**, **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional with `-SkipInstaller`):
 
 ```powershell
-git clone https://github.com/Zia6/subflow.git
-cd subflow
+git clone https://github.com/Zia6/pidroute.git
+cd pidroute
 powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
 ```
 
-`build-release.ps1` verifies pinned SHA-256 digests of official Microsoft-signed `WinDivert 2.2.2` binaries, publishes the single-file `Subflow.exe`, executes the automated `--selftest` regression suite, and packages both `Subflow-Setup-vX.Y.Z-x64.exe` and `Subflow-Portable-vX.Y.Z-x64.zip` under `artifacts\release\`.
+`build-release.ps1` verifies pinned SHA-256 digests of official Microsoft-signed `WinDivert 2.2.2` binaries, publishes the single-file `PidRoute.exe`, executes the automated `--selftest` regression suite, and packages both `PidRoute-Setup-vX.Y.Z-x64.exe` and `PidRoute-Portable-vX.Y.Z-x64.zip` under `artifacts\release\`.
 
 ---
 
 ## License &amp; Third-Party Notices
 
-- **Subflow** is licensed under the **[MIT License](./LICENSE)**.
+- **PidRoute** is licensed under the **[MIT License](./LICENSE)**.
 - Third-party component licenses (including unmodified official **[WinDivert 2.2.2](https://github.com/basil00/WinDivert)** under LGPL-3.0 / GPL-2.0 dynamic linking) are documented in **[THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md)**.

@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-Subflow is licensed under the [MIT License](./LICENSE). Binary distributions dynamically load or interoperate with the following third-party components under their respective open-source licenses:
+PidRoute is licensed under the [MIT License](./LICENSE). Binary distributions dynamically load or interoperate with the following third-party components under their respective open-source licenses:
 
 ---
 
@@ -11,7 +11,7 @@ Subflow is licensed under the [MIT License](./LICENSE). Binary distributions dyn
 - **Upstream**: https://reqrypt.org/windivert.html / https://github.com/basil00/WinDivert
 - **License**: Dual-licensed under the **GNU Lesser General Public License v3.0 (LGPL-3.0)** and the **GNU General Public License v2.0 (GPL-2.0)**
 
-Subflow dynamically links (`P/Invoke`) against unmodified, official Microsoft WHQL-signed `WinDivert 2.2.2` binaries (`WinDivert.dll` and `WinDivert64.sys`) distributed side-by-side with `Subflow.exe` in accordance with the LGPL-3.0 dynamic linking terms. Users may inspect or replace `WinDivert.dll` with a compatible version obtained from the upstream project.
+PidRoute dynamically links (`P/Invoke`) against unmodified, official Microsoft WHQL-signed `WinDivert 2.2.2` binaries (`WinDivert.dll` and `WinDivert64.sys`) distributed side-by-side with `PidRoute.exe` in accordance with the LGPL-3.0 dynamic linking terms. Users may inspect or replace `WinDivert.dll` with a compatible version obtained from the upstream project.
 
 ---
 

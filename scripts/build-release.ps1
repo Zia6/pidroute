@@ -14,7 +14,7 @@ $ExpectedWinDivertSysSha256 = "8DA085332782708D8767BCACE5327A6EC7283C17CFB85E40B
 
 [xml]$Props = Get-Content (Join-Path $RepoRoot "Directory.Build.props")
 $Version = $Props.Project.PropertyGroup.Version.Trim()
-Write-Host "=== Building Subflow v$Version ==="
+Write-Host "=== Building PidRoute v$Version ==="
 
 $WinDivertDll = Join-Path $RepoRoot "third_party\WinDivert\WinDivert-2.2.2-A\x64\WinDivert.dll"
 $WinDivertSys = Join-Path $RepoRoot "third_party\WinDivert\WinDivert-2.2.2-A\x64\WinDivert64.sys"
@@ -41,23 +41,23 @@ if (Test-Path $ReleaseDir) { Remove-Item $ReleaseDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PublishDir, $ReleaseDir | Out-Null
 
 Write-Host "[2/4] Publishing single-file self-contained Windows x64 binary..."
-& $DotnetPath publish "src\Subflow\Subflow.csproj" -c Release -r win-x64 --self-contained true -o $PublishDir
+& $DotnetPath publish "src\PidRoute\PidRoute.csproj" -c Release -r win-x64 --self-contained true -o $PublishDir
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with code $LASTEXITCODE" }
 
 Get-ChildItem $PublishDir -Include "*.xml","*.pdb" -Recurse | Remove-Item -Force
 
 Write-Host "[3/4] Running automated regression & self-test suite..."
-$Exe = Join-Path $PublishDir "Subflow.exe"
+$Exe = Join-Path $PublishDir "PidRoute.exe"
 $testArgs = @("--selftest")
 if ($Ci) { $testArgs += "--ci" }
 & $Exe @testArgs | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "Self-test suite failed with code $LASTEXITCODE" }
 
-$PortableStage = Join-Path $RepoRoot "artifacts\portable_stage\Subflow"
+$PortableStage = Join-Path $RepoRoot "artifacts\portable_stage\PidRoute"
 if (Test-Path (Split-Path $PortableStage)) { Remove-Item (Split-Path $PortableStage) -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PortableStage | Out-Null
-Copy-Item "$PublishDir\Subflow.exe", "$PublishDir\WinDivert.dll", "$PublishDir\WinDivert64.sys", "$RepoRoot\LICENSE", "$RepoRoot\THIRD_PARTY_NOTICES.md" -Destination $PortableStage
-$PortableZip = Join-Path $ReleaseDir "Subflow-Portable-v$Version-x64.zip"
+Copy-Item "$PublishDir\PidRoute.exe", "$PublishDir\WinDivert.dll", "$PublishDir\WinDivert64.sys", "$RepoRoot\LICENSE", "$RepoRoot\THIRD_PARTY_NOTICES.md" -Destination $PortableStage
+$PortableZip = Join-Path $ReleaseDir "PidRoute-Portable-v$Version-x64.zip"
 Compress-Archive -Path $PortableStage -DestinationPath $PortableZip -CompressionLevel Optimal
 Remove-Item (Split-Path $PortableStage) -Recurse -Force
 Write-Host "  -> Portable package: $PortableZip"
@@ -78,10 +78,10 @@ if (-not $SkipInstaller) {
         throw "Inno Setup 6 (ISCC.exe) not found. Install via: winget install JRSoftware.InnoSetup"
     }
 
-    $IssPath = Join-Path $RepoRoot "installer\Subflow.iss"
+    $IssPath = Join-Path $RepoRoot "installer\PidRoute.iss"
     & $Iscc "/DMyAppVersion=$Version" "/DPublishDir=$PublishDir" $IssPath | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with code $LASTEXITCODE" }
-    Write-Host "  -> Windows Setup Installer: $(Join-Path $ReleaseDir "Subflow-Setup-v$Version-x64.exe")"
+    Write-Host "  -> Windows Setup Installer: $(Join-Path $ReleaseDir "PidRoute-Setup-v$Version-x64.exe")"
 }
 
 Write-Host "=== Build Complete ==="
