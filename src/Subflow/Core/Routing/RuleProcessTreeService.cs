@@ -157,7 +157,8 @@ public sealed class RuleProcessTreeService
         IReadOnlyList<ProcessMetadata> liveProcesses,
         IEnumerable<ConnectionRecord> recentConnections,
         long nowTickMs,
-        uint selfPid = 0)
+        uint selfPid = 0,
+        Func<uint, long, ProcessMetadata?>? parentLookup = null)
     {
         var result = new Dictionary<string, RuleProcessTreeSummary>(StringComparer.Ordinal);
         foreach (var r in rules)
@@ -234,6 +235,29 @@ public sealed class RuleProcessTreeService
             }
         }
 
+        // Routing history outlives display ghosts when a live orphan still references an ancestor.
+        // Resolve by child creation time, not by the latest occupant of a reused PID.
+        if (parentLookup is not null)
+        {
+            foreach (var leaf in unified.Values.ToArray())
+            {
+                var child = leaf;
+                for (int depth = 0; depth < MaxTreeDepth; depth++)
+                {
+                    var parent = parentLookup(child.Meta.ParentPid, child.Meta.CreationFileTime);
+                    if (parent is null || parent.Pid <= 4 || parent.Pid == child.Meta.Pid) break;
+                    var key = new ProcInstanceKey(parent.Pid, parent.CreationFileTime);
+                    if (!unified.TryGetValue(key, out var parentNode))
+                    {
+                        parentNode = new UnifiedNode { Key = key, Meta = parent, IsExited = true };
+                        unified[key] = parentNode;
+                    }
+                    child.ParentKey = key;
+                    child = parentNode;
+                }
+            }
+        }
+
         if (unified.Count == 0)
             return result;
 
@@ -243,13 +267,22 @@ public sealed class RuleProcessTreeService
         {
             ProcInstanceKey? resolvedParent = null;
 
-            if (node.ParentKey.HasValue && unified.TryGetValue(node.ParentKey.Value, out var explicitParent))
+            if (parentLookup is not null)
+            {
+                var parent = parentLookup(node.Meta.ParentPid, node.Meta.CreationFileTime);
+                if (parent is not null)
+                {
+                    var key = new ProcInstanceKey(parent.Pid, parent.CreationFileTime);
+                    if (unified.ContainsKey(key)) resolvedParent = key;
+                }
+            }
+            else if (node.ParentKey.HasValue && unified.TryGetValue(node.ParentKey.Value, out var explicitParent))
             {
                 if (IsValidParentCreationTime(explicitParent.Meta, node.Meta))
                     resolvedParent = explicitParent.Key;
             }
 
-            if (!resolvedParent.HasValue && node.Meta.ParentPid > 4 && node.Meta.ParentPid != node.Meta.Pid)
+            if (parentLookup is null && !resolvedParent.HasValue && node.Meta.ParentPid > 4 && node.Meta.ParentPid != node.Meta.Pid)
             {
                 if (liveByPid.TryGetValue(node.Meta.ParentPid, out var liveParent) &&
                     IsValidParentCreationTime(liveParent.Meta, node.Meta))
@@ -396,7 +429,10 @@ public sealed class RuleProcessTreeService
                 if (ghostByPidLatest.TryGetValue(pid, out var gp)) return gp.Meta;
                 return null;
             },
-            selfPid);
+            selfPid,
+            (pid, creation) => chainByPid.TryGetValue(pid, out var parent) &&
+                               (creation <= 0 || parent.CreationFileTime <= 0 || parent.CreationFileTime <= creation)
+                ? parent : null);
     }
 
     private static bool HasAncestorInRule(

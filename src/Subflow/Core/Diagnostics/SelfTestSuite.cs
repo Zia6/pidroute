@@ -50,6 +50,8 @@ public static class SelfTestSuite
 
         // 1. Issue #1: ExactPath single-EXE rule boundaries & anti-PID-reuse ancestor walk
         TestRuleMatchBoundaries(Check);
+        TestExitedIntermediateInheritance(Check);
+        TestRelayIngressGuard(Check);
 
         // 2. Issue #2: Proxy deletion impact & fail-closed missing bound proxy
         TestProxyReferentialIntegrity(Check);
@@ -106,6 +108,126 @@ public static class SelfTestSuite
 
         Console.WriteLine(string.Join(Environment.NewLine, lines));
         return failures == 0 ? 0 : 1;
+    }
+
+    private static void TestRelayIngressGuard(Action<bool, string> check)
+    {
+        check(RelayIngressGuard.ShouldDrop(false, false, 34010, 34010) &&
+              !RelayIngressGuard.ShouldDrop(true, false, 34010, 34010) &&
+              !RelayIngressGuard.ShouldDrop(false, true, 34010, 34010) &&
+              !RelayIngressGuard.ShouldDrop(false, false, 443, 34010) &&
+              !RelayIngressGuard.ShouldDrop(false, false, 0, 0),
+            "Relay ingress guard drops only non-loopback inbound TCP to the active relay port (IPv4/IPv6)");
+    }
+
+    private static void TestExitedIntermediateInheritance(Action<bool, string> check)
+    {
+        var ide = new ProcessMetadata { Pid = 100, CreationFileTime = 10, ProcessName = "Code.exe" };
+        var shell = new ProcessMetadata { Pid = 200, ParentPid = 100, CreationFileTime = 20, ProcessName = "cmd.exe" };
+        var git = new ProcessMetadata { Pid = 300, ParentPid = 200, CreationFileTime = 30, ProcessName = "git.exe" };
+        var rule = new AppRule { ProcessName = "Code.exe", MatchScope = RuleMatchScope.ProcessName, IncludeSpawned = true, Action = RuleAction.Proxy };
+        var store = new ProcessAncestryStore();
+        foreach (var meta in new[] { ide, shell, git }) store.Observe(meta, 0);
+        store.Retire(shell.Pid, 1, 40);
+        var matcher = new ProcessRuleMatcher();
+        var eval = matcher.Evaluate(git.Pid, [rule], store.GetLive, parentLookup: store.GetParent);
+        check(eval.MatchedRule == rule, "Exited intermediate: IDE -> cmd (exited) -> git still inherits");
+
+        var python = new ProcessMetadata { Pid = 400, ParentPid = 300, CreationFileTime = 35, ProcessName = "python.exe" };
+        store.Observe(python, 1);
+        store.Retire(git.Pid, 2, 40);
+        store.Prune(new HashSet<uint> { 100, 400 }, 120_000, 50);
+        check(matcher.Evaluate(400, [rule], store.GetLive, parentLookup: store.GetParent).MatchedRule == rule,
+            "Two exited intermediates remain referenced beyond the 60-second grace period");
+
+        var reused = new ProcessMetadata { Pid = 200, CreationFileTime = 60, ProcessName = "other.exe" };
+        store.Observe(reused, 120_000);
+        check(store.GetParent(200, 30) == shell &&
+              matcher.Evaluate(400, [rule], store.GetLive, parentLookup: store.GetParent).MatchedRule == rule,
+            "Reused live PID resolves to the older matching tombstone");
+        check(store.GetParent(200, 50) is null,
+            "A child created after an observed exit cannot inherit through the old PID instance");
+        store.Retire(200, 120_001, 80);
+        var newest = new ProcessMetadata { Pid = 200, CreationFileTime = 90, ProcessName = "new.exe" };
+        store.Observe(newest, 120_002);
+        check(store.GetParent(200, 30) == shell && store.GetParent(200, 70) == reused &&
+              store.GetParent(200, 0) is null,
+            "Multiple PID generations select the correct tombstone; unknown child identity is rejected");
+        var missing = new ProcessAncestryStore();
+        missing.Observe(new ProcessMetadata { Pid = 200, CreationFileTime = 60, ProcessName = "Code.exe" }, 0);
+        missing.Observe(git, 0);
+        check(matcher.Evaluate(300, [rule], missing.GetLive, parentLookup: missing.GetParent).MatchedRule is null,
+            "Reused PID without matching tombstone does not inherit");
+        check(matcher.Evaluate(0, [rule], missing.GetLive).Action == RuleAction.Direct &&
+              matcher.Evaluate(999, [rule], missing.GetLive) is { Action: RuleAction.Direct, IsUnknownProcess: true },
+            "PID zero and failed leaf lookup remain Direct");
+        var replaced = new ProcessAncestryStore();
+        replaced.Observe(shell, 0);
+        replaced.Observe(reused, 1);
+        check(replaced.GetLive(200) == reused && replaced.GetParent(200, 30) == shell,
+            "Observing a new live identity tombstones the previous PID occupant");
+
+        var direct = new AppRule { ProcessName = "python.exe", MatchScope = RuleMatchScope.ProcessName, Action = RuleAction.Direct };
+        check(matcher.Evaluate(400, [direct, rule], store.GetLive, parentLookup: store.GetParent).MatchedRule == direct,
+            "Explicit Direct exemption still wins over retained ancestry");
+        var directShell = new AppRule { ProcessName = "cmd.exe", MatchScope = RuleMatchScope.ProcessName, Action = RuleAction.Direct };
+        check(matcher.Evaluate(400, [directShell, rule], store.GetLive, parentLookup: store.GetParent).MatchedRule == directShell,
+            "An exited intermediate's Direct rule still wins over a more distant Proxy rule");
+
+        var trees = new RuleProcessTreeService();
+        trees.RecordInterceptedActivity(rule, [ide, shell, git, python], python, 0);
+        var tree = trees.BuildRuleTrees([rule], [ide, newest, python], [], 120_003, parentLookup: store.GetParent)[rule.Id];
+        check(tree.ActiveProcessCount == 2 &&
+              tree.Roots.Single().Children.Single().Children.Single().Children.Single() is
+                  { Pid: 400, Status: ProcessTreeNodeStatus.Inherited, IsExited: false },
+            "UI retains a long-lived orphan under its rule after the ghost window, including reused PIDs");
+
+        var depthStore = new ProcessAncestryStore();
+        depthStore.Observe(ide, 0);
+        uint parent = ide.Pid;
+        for (uint depth = 1; depth <= 7; depth++)
+        {
+            var child = new ProcessMetadata { Pid = 500 + depth, ParentPid = parent, CreationFileTime = 10 + depth, ProcessName = "child.exe" };
+            depthStore.Observe(child, 0);
+            parent = child.Pid;
+        }
+        for (uint pid = 501; pid <= 505; pid++) depthStore.Retire(pid, 1, 1000);
+        check(matcher.Evaluate(506, [rule], depthStore.GetLive, parentLookup: depthStore.GetParent).MatchedRule == rule &&
+              matcher.Evaluate(507, [rule], depthStore.GetLive, parentLookup: depthStore.GetParent).MatchedRule is null,
+            "Retained ancestry preserves the six-level limit");
+
+        var expiring = new ProcessAncestryStore();
+        expiring.Observe(shell, 0);
+        expiring.Retire(200, 0, 40);
+        expiring.Prune(new HashSet<uint>(), 60_000, 50);
+        check(expiring.TombstoneCount == 1, "Unreferenced tombstone survives the grace period");
+        expiring.Prune(new HashSet<uint>(), 60_001, 50);
+        check(expiring.TombstoneCount == 0, "Unreferenced tombstone expires after grace");
+        store.Prune(new HashSet<uint>(), 120_003, 100);
+        for (long now = 180_004; now <= 420_008; now += 60_001)
+            store.Prune(new HashSet<uint>(), now, 100);
+        check(store.TombstoneCount == 0, "Retained chains eventually expire when all descendants exit");
+        var bounded = new ProcessAncestryStore(capacity: 2);
+        for (uint pid = 100; pid < 110; pid++)
+        {
+            bounded.Observe(new ProcessMetadata { Pid = pid, CreationFileTime = pid }, pid);
+            bounded.Retire(pid, pid, 200);
+        }
+        check(bounded.TombstoneCount == 2, "Tombstone capacity is a hard bound");
+        var racing = new ProcessAncestryStore();
+        racing.Observe(new ProcessMetadata { Pid = 50, CreationFileTime = 100 }, 0);
+        racing.Observe(new ProcessMetadata { Pid = 51, CreationFileTime = 210 }, 0);
+        racing.Prune(new HashSet<uint>(), 1, 220, snapshotStartFileTime: 200);
+        check(racing.GetLive(50) is null && racing.GetLive(51) is not null,
+            "Snapshot pruning keeps a process that started after the snapshot began");
+        Parallel.For(0, 500, i =>
+        {
+            uint pid = (uint)(1000 + i);
+            bounded.Observe(new ProcessMetadata { Pid = pid, CreationFileTime = pid }, i);
+            bounded.GetParent(200, 30);
+            bounded.Retire(pid, i, 2000);
+        });
+        check(bounded.TombstoneCount <= 2, "Concurrent tombstone reads and writes remain bounded");
     }
 
     private static unsafe (int Addr, int Ip4, int Ip6, int Tcp, int Udp) GetStructSizes() => (

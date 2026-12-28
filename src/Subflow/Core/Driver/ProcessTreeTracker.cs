@@ -20,7 +20,9 @@ public sealed class ProcessTreeTracker
     private const int TCP_TABLE_OWNER_PID_ALL = 5;
 
     private readonly IRuleMatcher _matcher;
-    private readonly ConcurrentDictionary<uint, ProcessMetadata> _procCache = new();
+    private readonly ProcessAncestryStore _ancestry = new();
+    private readonly object _snapshotLock = new();
+    private readonly object _identityLock = new(); // Held per PID so snapshots never stall packet threads
     private readonly ConcurrentDictionary<string, string?> _iconCache = new(StringComparer.OrdinalIgnoreCase);
 
     public uint CurrentPid { get; } = (uint)Environment.ProcessId;
@@ -107,23 +109,38 @@ public sealed class ProcessTreeTracker
 
     public ProcessMetadata? GetProcessInfo(uint pid)
     {
+        lock (_identityLock) return GetProcessInfoCore(pid);
+    }
+
+    private ProcessMetadata? GetProcessInfoCore(uint pid)
+    {
         if (pid <= 4) return null;
 
         IntPtr hProc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
         if (hProc == IntPtr.Zero)
         {
-            _procCache.TryRemove(pid, out _);
+            _ancestry.Retire(pid, Environment.TickCount64, DateTime.UtcNow.ToFileTimeUtc());
             return null;
         }
 
         try
         {
-            GetProcessTimes(hProc, out long creation, out _, out _, out _);
+            if (!GetProcessTimes(hProc, out long creation, out long exit, out _, out _) || creation == 0)
+            {
+                _ancestry.Retire(pid, Environment.TickCount64, DateTime.UtcNow.ToFileTimeUtc());
+                return null;
+            }
 
-            if (_procCache.TryGetValue(pid, out var cached) &&
+            var cached = _ancestry.GetLive(pid);
+            if (cached is not null &&
                 cached.CreationFileTime == creation &&
                 creation != 0)
             {
+                if (exit != 0)
+                {
+                    _ancestry.Retire(pid, Environment.TickCount64, exit);
+                    return null;
+                }
                 return cached;
             }
 
@@ -150,7 +167,12 @@ public sealed class ProcessTreeTracker
                 ProcessName = string.IsNullOrEmpty(fullPath) ? $"pid-{pid}" : Path.GetFileName(fullPath)
             };
 
-            _procCache[pid] = meta;
+            _ancestry.Observe(meta, Environment.TickCount64);
+            if (exit != 0)
+            {
+                _ancestry.Retire(pid, Environment.TickCount64, exit);
+                return null;
+            }
             return meta;
         }
         finally
@@ -160,18 +182,38 @@ public sealed class ProcessTreeTracker
     }
 
     public RuleEvaluationResult EvaluatePid(uint pid, IReadOnlyList<AppRule> rules)
-        => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid);
+        => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid, GetParentInfo);
+
+    public ProcessMetadata? GetParentInfo(uint pid, long childCreationFileTime)
+    {
+        lock (_identityLock)
+        {
+            // Polls may skip unchanged Toolhelp entries; routing must always verify PID reuse.
+            GetProcessInfoCore(pid);
+            return _ancestry.GetParent(pid, childCreationFileTime);
+        }
+    }
+
+    // Display-only: relies on identities validated by the snapshot taken just before the tree is built.
+    public ProcessMetadata? GetObservedParent(uint pid, long childCreationFileTime)
+        => _ancestry.GetParent(pid, childCreationFileTime);
 
     /// <summary>
     /// Captures a fast Win32 Toolhelp32 snapshot of all running user processes, populating
     /// creation timestamps and full image paths via the internal process metadata cache
     /// while pruning exited PIDs from the cache.
     /// </summary>
-    public List<ProcessMetadata> SnapshotLiveProcesses()
+    public List<ProcessMetadata> SnapshotLiveProcesses(bool validateIdentities = true)
+    {
+        lock (_snapshotLock) return SnapshotLiveProcessesCore(validateIdentities);
+    }
+
+    private List<ProcessMetadata> SnapshotLiveProcessesCore(bool validateIdentities)
     {
         var list = new List<ProcessMetadata>(256);
         var alivePids = new HashSet<uint>();
 
+        long snapshotStart = DateTime.UtcNow.ToFileTimeUtc();
         IntPtr hSnap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
         if (hSnap == IntPtr.Zero || hSnap == new IntPtr(-1))
             return list;
@@ -189,7 +231,12 @@ public sealed class ProcessTreeTracker
                     continue;
 
                 alivePids.Add(pid);
-                var meta = GetProcessInfo(pid);
+                var known = _ancestry.GetLive(pid);
+                var meta = !validateIdentities && known is not null &&
+                           known.ParentPid == entry.th32ParentProcessID &&
+                           string.Equals(known.ProcessName, entry.szExeFile, StringComparison.OrdinalIgnoreCase)
+                    ? known
+                    : GetProcessInfo(pid);
                 if (meta is not null)
                 {
                     list.Add(meta);
@@ -215,11 +262,8 @@ public sealed class ProcessTreeTracker
         }
 
         // Prune dead PIDs from _procCache so long-running tray sessions stay bounded
-        foreach (uint cachedPid in _procCache.Keys)
-        {
-            if (!alivePids.Contains(cachedPid))
-                _procCache.TryRemove(cachedPid, out _);
-        }
+        // The ancestry store now retains those identities as bounded, reference-aware tombstones.
+        _ancestry.Prune(alivePids, Environment.TickCount64, DateTime.UtcNow.ToFileTimeUtc(), snapshotStart);
 
         return list;
     }

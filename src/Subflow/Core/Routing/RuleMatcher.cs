@@ -35,7 +35,8 @@ public interface IRuleMatcher
         uint pid,
         IReadOnlyList<AppRule> rules,
         Func<uint, ProcessMetadata?> processLookup,
-        uint selfPid = 0);
+        uint selfPid = 0,
+        Func<uint, long, ProcessMetadata?>? parentLookup = null);
 }
 
 /// <summary>
@@ -51,7 +52,8 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         uint pid,
         IReadOnlyList<AppRule> rules,
         Func<uint, ProcessMetadata?> processLookup,
-        uint selfPid = 0)
+        uint selfPid = 0,
+        Func<uint, long, ProcessMetadata?>? parentLookup = null)
     {
         if (pid == 0 || (selfPid != 0 && pid == selfPid))
             return new RuleEvaluationResult(RuleAction.Direct, null, null);
@@ -74,7 +76,9 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         long childCreation = leaf.CreationFileTime;
         for (int depth = 0; depth < MaxAncestorDepth && curParent > 4 && curParent != pid; depth++)
         {
-            var parentMeta = processLookup(curParent);
+            var parentMeta = parentLookup is null
+                ? processLookup(curParent)
+                : parentLookup(curParent, childCreation);
             if (parentMeta is null)
                 break;
 

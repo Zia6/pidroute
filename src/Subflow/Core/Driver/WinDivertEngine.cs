@@ -59,6 +59,8 @@ public sealed class WinDivertEngine : IDisposable
     private Thread? _sockThread;
     private readonly List<Thread> _packetThreads = [];
     private System.Threading.Timer? _gcTimer;
+    private CancellationTokenSource? _processPollCancellation;
+    private Task? _processPollTask;
 
     // Separate IPv4 and IPv6 socket connect attribution tables so shared port numbers never collide across address families
     private readonly SocketConnectAttribution?[] _sockAttrV4 = new SocketConnectAttribution?[65536];
@@ -192,6 +194,11 @@ public sealed class WinDivertEngine : IDisposable
             RefreshProxyEndpointsCache(_settings);
             _relayPortHostOrder = (ushort)_settings.LocalRelayPort;
 
+            // Observe parents before interception starts, even if they never open a socket.
+            _processTracker.SnapshotLiveProcesses();
+            _processPollCancellation = new CancellationTokenSource();
+            _processPollTask = PollProcessesAsync(_processPollCancellation.Token);
+
             EnsureFirewallInboundRule(_relayPortHostOrder);
             _everStarted = true;
             _relay.Start(_relayPortHostOrder);
@@ -270,10 +277,15 @@ public sealed class WinDivertEngine : IDisposable
 
     public void Stop()
     {
-        if (!_running && _netHandle == IntPtr.Zero && _sockHandle == IntPtr.Zero)
+        if (!_running && _netHandle == IntPtr.Zero && _sockHandle == IntPtr.Zero && _processPollTask is null)
             return;
 
         _running = false;
+        _processPollCancellation?.Cancel();
+        try { _processPollTask?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
+        _processPollTask = null;
+        _processPollCancellation?.Dispose();
+        _processPollCancellation = null;
 
         try { _gcTimer?.Dispose(); } catch { }
         _gcTimer = null;
@@ -301,6 +313,16 @@ public sealed class WinDivertEngine : IDisposable
 
         _relay.Stop();
         AddLog("Engine stopped; all traffic restored to direct connection.");
+    }
+
+    private async Task PollProcessesAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(250));
+        while (await timer.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
+        {
+            try { _processTracker.SnapshotLiveProcesses(validateIdentities: false); }
+            catch (Exception ex) { AddLog($"[Info] Process snapshot failed: {ex.Message}"); }
+        }
     }
 
     private unsafe void SocketMonitorLoop()
@@ -470,6 +492,10 @@ public sealed class WinDivertEngine : IDisposable
         WinDivertNative.WINDIVERT_IPHDR* ip4,
         WinDivertNative.WINDIVERT_TCPHDR* tcp)
     {
+        if (RelayIngressGuard.ShouldDrop(addr.Outbound, addr.Loopback,
+                WinDivertNative.Ntohs(tcp->DstPort), _relayPortHostOrder))
+            return;
+
         if (!addr.Outbound)
         {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -576,7 +602,7 @@ public sealed class WinDivertEngine : IDisposable
 
         var curSettings = _settings;
         var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
-        if (eval.IsUnknownProcess && pid != 0)
+        if (eval.IsUnknownProcess && pid > 4)
             Interlocked.Increment(ref _unknownPidFlowCount);
 
         if (eval.Action == RuleAction.Direct)
@@ -676,6 +702,10 @@ public sealed class WinDivertEngine : IDisposable
         WinDivertNative.WINDIVERT_IPV6HDR* ip6,
         WinDivertNative.WINDIVERT_TCPHDR* tcp)
     {
+        if (RelayIngressGuard.ShouldDrop(addr.Outbound, addr.Loopback,
+                WinDivertNative.Ntohs(tcp->DstPort), _relayPortHostOrder))
+            return;
+
         if (!addr.Outbound)
         {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -780,7 +810,7 @@ public sealed class WinDivertEngine : IDisposable
 
         var curSettings = _settings;
         var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
-        if (eval.IsUnknownProcess && pid != 0)
+        if (eval.IsUnknownProcess && pid > 4)
             Interlocked.Increment(ref _unknownPidFlowCount);
 
         if (eval.Action == RuleAction.Direct)
@@ -957,7 +987,8 @@ public sealed class WinDivertEngine : IDisposable
         var rules = _settings.ActiveRules.ToList();
         var liveProcs = _processTracker.SnapshotLiveProcesses();
         var conns = _recentConnections.ToArray();
-        var built = _processTreeService.BuildRuleTrees(rules, liveProcs, conns, now, _processTracker.CurrentPid);
+        var built = _processTreeService.BuildRuleTrees(rules, liveProcs, conns, now,
+            _processTracker.CurrentPid, _processTracker.GetObservedParent);
 
         lock (_treeSnapshotLock)
         {

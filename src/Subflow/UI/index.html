@@ -1634,6 +1634,7 @@
         </div>
       </div>
     </header>
+    <div id="unknownPidNotice" hidden style="padding:6px 24px;font-size:11.5px;color:var(--text-muted);"></div>
 
     <!-- TAB 1: RULES -->
     <section id="tab-rules" style="display:flex;flex-direction:column;flex:1;overflow:hidden;">
@@ -2085,6 +2086,7 @@
 <script>
   const I18N = {
     zh: {
+      unknownPidNotice: '本次运行中有 {n} 次 TCP 路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
       running: '透明分流运行中', paused: '分流引擎已暂停', uac: '以管理员权限激活驱动',
       navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '内核偏好',
       titleRules: '应用分流规则', descRules: '按进程树透明路由指定应用，未匹配的应用在内核层原包直连',
@@ -2118,6 +2120,7 @@
       discoverAdd: '添加'
     },
     en: {
+      unknownPidNotice: '{n} TCP routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
       navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
       titleRules: 'Application Rules', descRules: 'Transparent per-app & subprocess routing. Unmatched traffic bypasses at kernel level.',
@@ -2392,6 +2395,10 @@
   }
 
   function renderHeaderAndSidebar() {
+    const unknownNotice = document.getElementById('unknownPidNotice');
+    const unknownCount = appState.unknownPidFlows || 0;
+    unknownNotice.hidden = unknownCount <= 0;
+    unknownNotice.textContent = t('unknownPidNotice').replace('{n}', unknownCount.toLocaleString());
     document.getElementById('uacPill').style.display = appState.isAdmin ? 'none' : 'inline-flex';
     const mod = document.getElementById('engineModule');
     mod.classList.toggle('running', appState.isRunning);
@@ -2538,7 +2545,7 @@
       }
 
       const ghostBadge = node.isExited
-        ? `<span class="pt-badge ghost">${escapeHtml(t('nodeExited'))} · ${node.exitedAgoSeconds}s ${escapeHtml(t('nodeAgo'))}</span>`
+        ? `<span class="pt-badge ghost">${escapeHtml(t('nodeExited'))}${node.exitedAgoSeconds > 0 ? ` · ${node.exitedAgoSeconds}s ${escapeHtml(t('nodeAgo'))}` : ''}</span>`
         : '';
 
       const hostHtml = node.lastHost
@@ -3652,6 +3659,7 @@
       const live = await rpc('pollLive');
       if (!live) return;
       appState.isRunning = live.isRunning;
+      appState.unknownPidFlows = live.unknownPidFlows || 0;
       appState.isAdmin = live.isAdmin;
       if (live.ruleTrees) appState.ruleTrees = live.ruleTrees;
       appState.connections = live.connections || [];
