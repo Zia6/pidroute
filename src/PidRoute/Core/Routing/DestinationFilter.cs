@@ -128,9 +128,9 @@ internal sealed partial class DestinationFilter
 
 internal sealed class DestinationFormatException(string field, string value) : RuleFieldFormatException(field, value);
 
-internal class RuleFieldFormatException(string field, string value)
-    : FormatException($"Invalid {field}: {value[..Math.Min(value.Length, 60)]}")
+internal class RuleFieldFormatException(string fieldName, string value)
+    : FormatException($"Invalid {fieldName}: {value[..Math.Min(value.Length, 60)]}")
 {
-    public string Field => field;
+    public string Field { get; } = fieldName;
     public string InvalidValue => value[..Math.Min(value.Length, 60)];
 }

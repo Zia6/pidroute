@@ -311,13 +311,15 @@ flowchart TD
 
 ### 从源码构建
 
-环境要求：**Windows 10 / 11 (x64)**、**[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)** 及 **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**（`winget install JRSoftware.InnoSetup`，仅构建便携版可传 `-SkipInstaller`）：
+环境要求：**Windows 10 / 11 (x64)**、**[.NET 10 LTS SDK](https://dotnet.microsoft.com/download/dotnet/10.0)** 及 **[Inno Setup 6](https://jrsoftware.org/isinfo.php)**（`winget install JRSoftware.InnoSetup`，仅构建便携版可传 `-SkipInstaller`）：
 
 ```powershell
 git clone https://github.com/Zia6/pidroute.git
-cd pidroute
-powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+Set-Location pidroute
+.\scripts\build-release.ps1
 ```
+
+本地界面测试使用 Node.js 和 Chromium。运行 `npm ci --ignore-scripts`，将 `PIDROUTE_BROWSER` 设为本机 Chrome 或 Edge 的可执行文件路径，再运行 `npm test`。测试使用离线示例数据。安装与卸载测试只在一次性的 GitHub 托管 Windows 环境中运行。
 
 构建脚本会自动校验微软官方签名版 `WinDivert 2.2.2` 二进制 SHA-256 摘要、发布单文件 `PidRoute.exe`、运行全套 `--selftest` 自动化回归测试，并在 `artifacts\release\` 生成 `PidRoute-Setup-vX.Y.Z-x64.exe` 与 `PidRoute-Portable-vX.Y.Z-x64.zip`。
 

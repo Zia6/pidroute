@@ -305,13 +305,15 @@ flowchart TD
 
 ### Build Prerequisites &amp; Commands
 
-Requires **Windows 10 / 11 (x64)**, **[.NET 9.0 SDK](https://dotnet.microsoft.com/download/dotnet/9.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional with `-SkipInstaller`):
+Requires **Windows 10 / 11 (x64)**, **[.NET 10 LTS SDK](https://dotnet.microsoft.com/download/dotnet/10.0)**, and **[Inno Setup 6](https://jrsoftware.org/isinfo.php)** (`winget install JRSoftware.InnoSetup`, optional with `-SkipInstaller`):
 
 ```powershell
 git clone https://github.com/Zia6/pidroute.git
-cd pidroute
-powershell -ExecutionPolicy Bypass -File .\scripts\build-release.ps1
+Set-Location pidroute
+.\scripts\build-release.ps1
 ```
+
+For the offline UI tests, install Node.js, run `npm ci --ignore-scripts`, set `PIDROUTE_BROWSER` to the local Chrome or Edge executable and run `npm test`. Installation and uninstallation tests are restricted to disposable GitHub-hosted Windows runners.
 
 `build-release.ps1` verifies pinned SHA-256 digests of official Microsoft-signed `WinDivert 2.2.2` binaries, publishes the single-file `PidRoute.exe`, executes the automated `--selftest` regression suite, and packages both `PidRoute-Setup-vX.Y.Z-x64.exe` and `PidRoute-Portable-vX.Y.Z-x64.zip` under `artifacts\release\`.
 

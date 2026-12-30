@@ -17,7 +17,7 @@ PidRoute dynamically links (`P/Invoke`) against unmodified, official Microsoft W
 
 ## 2. Microsoft Edge WebView2 SDK
 
-- **Package**: `Microsoft.Web.WebView2` (`1.0.2903.40`)
+- **Package**: `Microsoft.Web.WebView2` (`1.0.4443.33`)
 - **Author**: Microsoft Corporation
 - **Upstream**: https://developer.microsoft.com/en-us/microsoft-edge/webview2/
-- **License**: Redistribution governed by the Microsoft Edge WebView2 SDK License (BSD-style redistribution terms).
+- **License**: Redistribution governed by the [Microsoft Edge WebView2 SDK license](https://www.nuget.org/packages/Microsoft.Web.WebView2/1.0.4443.33/License).

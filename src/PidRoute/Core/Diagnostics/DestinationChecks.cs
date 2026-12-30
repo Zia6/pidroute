@@ -46,7 +46,10 @@ internal static class DestinationChecks
         static bool Rejects(string? network, string? ports)
         {
             try { _ = DestinationFilter.Compile(network, ports); return false; }
-            catch (DestinationFormatException) { return true; }
+            catch (DestinationFormatException error)
+            {
+                return error.Field is "targetNetworks" or "targetPorts" && !string.IsNullOrEmpty(error.InvalidValue);
+            }
         }
 
         check(new[] { "10", "0xffffffff", "10.0.1.4/8", "192.0.2.1/33", "022.2.2.2",
