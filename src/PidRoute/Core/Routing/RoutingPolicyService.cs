@@ -92,7 +92,8 @@ public static class RoutingPolicyService
     public static ProxyServerConfig? ResolveBackup(AppSettings settings, ProxyServerConfig primary)
     {
         if (string.IsNullOrWhiteSpace(primary.BackupProxyId) || primary.BackupProxyId == primary.Id) return null;
-        return settings.Proxies.FirstOrDefault(p => p.Id == primary.BackupProxyId);
+        return settings.Proxies.FirstOrDefault(p =>
+            p.Id == primary.BackupProxyId && primary.Protocol.MayUseBackup(p.Protocol));
     }
 
     public static ProxyDeletionImpact AnalyzeProxyDeletionImpact(AppSettings settings, string proxyId)

@@ -133,7 +133,7 @@ internal static class FailoverChecks
             "Failure of both proxies ends the connection even when backups reference each other");
     }
 
-    private static async Task<string> ReadHeadersAsync(Stream stream, CancellationToken ct)
+    internal static async Task<string> ReadHeadersAsync(Stream stream, CancellationToken ct)
     {
         byte[] buffer = new byte[4096];
         for (int length = 1; length <= buffer.Length; length++)

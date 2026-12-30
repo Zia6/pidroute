@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 
 namespace PidRoute.Core.Transport;
@@ -242,7 +243,10 @@ public sealed class LocalRelayServer : IDisposable
                     int n = await src.ReadAsync(buf.AsMemory(), pumpCts.Token).ConfigureAwait(false);
                     if (n == 0)
                     {
-                        // Clean half-close EOF: signal FIN on write side while letting opposite direction finish
+                        // Send TLS close_notify before the TCP FIN. Leave the other
+                        // direction alive for servers which respond only after EOF.
+                        if (dst is SslStream encrypted)
+                            await encrypted.ShutdownAsync().WaitAsync(pumpCts.Token).ConfigureAwait(false);
                         try { dstSocket?.Shutdown(SocketShutdown.Send); } catch { }
                         return;
                     }

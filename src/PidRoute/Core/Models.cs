@@ -15,7 +15,18 @@ public enum RuleAction
 public enum ProxyProtocol
 {
     Http,
-    Socks5
+    Socks5,
+    Https,
+    Socks5Tls
+}
+
+internal static class ProxyProtocols
+{
+    internal static bool UsesTls(this ProxyProtocol protocol) =>
+        protocol is ProxyProtocol.Https or ProxyProtocol.Socks5Tls;
+
+    internal static bool MayUseBackup(this ProxyProtocol protocol, ProxyProtocol backup) =>
+        !protocol.UsesTls() || backup.UsesTls();
 }
 
 /// <summary>

@@ -784,6 +784,11 @@ public sealed partial class MainForm : Form
                             ? "Choose another available proxy for backup."
                             : "请从现有节点中选择另一个备用节点。");
                     }
+                    if (candidate.Proxies.Any(p => p.BackupProxyId == nextPx.Id && !p.Protocol.MayUseBackup(nextPx.Protocol)))
+                        return (false, _settings.Language == "en"
+                            ? "This proxy backs up a TLS proxy. Choose a different backup before turning off TLS."
+                            : "这个节点是加密节点的备用节点。请先更换备用节点，再关闭 TLS。");
+
                     if (!ProxyDraft.TryPrepare(nextPx, existing, newPass, clearPass, _settings.Language, out var error))
                         return (false, error);
 

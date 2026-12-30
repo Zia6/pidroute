@@ -48,18 +48,13 @@ public static class ProxyLatencyProber
         try
         {
             using var cts = new CancellationTokenSource(6500);
-            using var sock = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-            await sock.ConnectAsync(cfg.Host, cfg.Port, cts.Token).ConfigureAwait(false);
-            await using var netStream = new NetworkStream(sock, ownsSocket: false);
-
-            var connector = connectors.Resolve(cfg.Protocol);
-            await connector.HandshakeAsync(
-                netStream,
-                new ProxyConnectRequest(testHost, IPAddress.None, testPort, cfg),
-                cts.Token).ConfigureAwait(false);
+            var request = new ProxyConnectRequest(testHost, IPAddress.None, testPort, cfg);
+            using var tunnel = await ProxyTunnel.ConnectAsync(request, connectors, cts.Token).ConfigureAwait(false);
+            if (tunnel.Handshake.InitialDownstreamBytes.Length != 0)
+                return (false, -1, "Unexpected proxy payload before latency probe.");
 
             // Complete full TLS handshake first so chained or local proxy gateways establish the upstream circuit
-            await using var ssl = new SslStream(netStream, leaveInnerStreamOpen: true);
+            await using var ssl = new SslStream(tunnel.Stream, leaveInnerStreamOpen: true);
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = testHost

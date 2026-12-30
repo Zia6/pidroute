@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using PidRoute.Core.Diagnostics;
+using PidRoute.Core.Transport;
 
 namespace PidRoute.Core.Updates;
 
@@ -44,7 +45,7 @@ public static class UpdateService
     public static string GetCurrentVersionString()
     {
         var ver = typeof(UpdateService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.11.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.12.0";
     }
 
     public static bool IsInstalledEdition()
@@ -344,7 +345,13 @@ Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
             ConnectTimeout = connectTimeout
         };
 
-        if (proxy is not null && !string.IsNullOrWhiteSpace(proxy.Host) && proxy.Port is > 0 and < 65536)
+        if (proxy is not null && proxy.Protocol.UsesTls())
+        {
+            handler.UseProxy = false;
+            handler.ConnectCallback = (context, token) =>
+                ProxyTunnel.OpenUpdateStreamAsync(proxy, context.DnsEndPoint, token);
+        }
+        else if (proxy is not null && !string.IsNullOrWhiteSpace(proxy.Host) && proxy.Port is > 0 and < 65536)
         {
             string scheme = proxy.Protocol == ProxyProtocol.Socks5 ? "socks5" : "http";
             string formattedHost = proxy.Host.Contains(':') && !proxy.Host.StartsWith('[') ? $"[{proxy.Host}]" : proxy.Host;

@@ -40,7 +40,7 @@
 
 Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTPS_PROXY`，直接发起底层 IPv4 / IPv6 TCP 连接。
 
-- **按应用精准路由** — 将选定的 Windows 可执行程序透明引导至你现有的 `HTTP CONNECT` 或 `SOCKS5` 代理服务器。
+- **按应用精准路由** — 将选定的 Windows 可执行程序透明引导至已有的 HTTP CONNECT 或 SOCKS5 代理服务器，可选 TLS 加密。
 - **派生子进程自动跟随** — 自动回溯最多 **6 层父子进程链**（`IDE → 终端 → language_server / python / git`），并校验进程创建时间戳防止 Windows PID 复用误匹配。
 - **实时可视化进程树** — 查看每个程序的联网方式和决定它的规则。短暂运行的命令行程序退出后仍可查看 60 秒。
 - **零虚拟网卡（Zero-TUN）** — 基于微软 WHQL 数字签名的 `WinDivert 2.2` 包过滤驱动，不创建虚拟网卡、不改写系统路由表与系统 DNS，不干扰企业内网、VPN 与本地容器环境。
@@ -128,9 +128,15 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 ![检查子进程的联网方式与规则来源](./docs/images/check_route_cn.png)
 
 ### 2. 多代理节点池与单应用独立出口
-- 支持同时管理多个 `HTTP CONNECT` 与 `SOCKS5` 代理服务器，并按 **Profile（配置方案）** 一键热切换。
+- 支持同时管理 `HTTP CONNECT`、`HTTPS`、`SOCKS5` 和 `SOCKS5 + TLS` 代理服务器，并按 **Profile（配置方案）** 一键热切换。
 - 每条应用规则可独立指定：**跟随默认代理**、**绑定特定代理节点**、**Direct（直连）** 或 **Block（禁止联网）**；删除被引用节点前自动做跨方案影响分析与 Fail-Closed 保护。
 - **端到端隧道 RTT 探测**：先穿透代理完成完整 TLS 握手，再对加密隧道内的 `HEAD /generate_204` 往返计时，真实反映上游代理链路应用层延迟而非本地环回口 `0 ms` 握手耗时。
+
+### 连接远程代理时使用 TLS
+
+如果节点支持加密连接，HTTP/1.1 CONNECT 套 TLS 选 **HTTPS**，SOCKS5 套 TLS 选 **SOCKS5 + TLS**。地址栏填写与证书匹配的主机名，无需加协议前缀。访问 HTTPS 网站和加密到代理节点的连接是两件事。普通 HTTP CONNECT 节点也能转发 HTTPS 网站的流量，本机节点没有明确提供 TLS 就保持原选项。
+
+PidRoute 会在发送代理认证信息前，用 Windows 信任链和节点地址校验证书。校验失败时结束应用连接。加密节点只能选另一台支持 TLS 的节点作为备用。两种加密模式都仅支持 TCP。旧版无法识别新协议，降级前请备份设置。
 
 ### 按应用开启 UDP（试验功能）
 
@@ -176,7 +182,7 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 | 项目 / README 来源 | 代理流量 | 子进程继承 | 侧重点 / 优于 PidRoute 的能力 |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP 支持 HTTP CONNECT / SOCKS5，可选 UDP 通过 SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 进程树、离线检查规则、配置方案。Windows x64 |
+| **PidRoute** | TCP 支持 HTTP CONNECT 和 SOCKS5，可选 TLS。UDP 通过 SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 进程树、离线检查规则、配置方案。Windows x64 |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP；SOCKS5 / HTTP | 未说明（not documented） | UDP；Windows、macOS、Linux、iOS、Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP；SOCKS5 | 可选，最多 256 层 | UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务 |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP | 可选子进程规则 | UDP、代理链、流量录制；用户态注入而非内核驱动 |

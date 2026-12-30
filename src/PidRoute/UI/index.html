@@ -1144,6 +1144,9 @@
     white-space: nowrap;
     transition: all 0.14s ease;
   }
+  #pxProtoSeg { flex-wrap: wrap; align-self: flex-start; gap: 2px; }
+  #pxProtoSeg button { padding: 0 9px; min-height: 27px; }
+  #pxProtoHint { margin-top: 5px; }
   button.seg-opt { background: none; border: none; font-family: inherit; }
   .seg-opt:hover { color: var(--text-secondary); }
   .seg-opt.selected {
@@ -2014,11 +2017,14 @@
           <input id="pxName" type="text" placeholder="例如: Local HTTP Proxy / SSH SOCKS5 / Corp Gateway" />
         </div>
         <div class="field">
-          <label data-i18n="nodeProtocol">代理协议</label>
-          <div class="segmented" id="pxProtoSeg">
-            <div class="seg-opt selected" data-proto="Http" onclick="selectModalProto('Http')">HTTP CONNECT</div>
-            <div class="seg-opt" data-proto="Socks5" onclick="selectModalProto('Socks5')">SOCKS5</div>
+          <label id="pxProtoLabel" data-i18n="nodeProtocol">代理协议</label>
+          <div class="segmented" id="pxProtoSeg" role="group" aria-labelledby="pxProtoLabel" aria-describedby="pxProtoHint">
+            <button type="button" class="seg-opt selected" data-proto="Http" onclick="selectModalProto('Http')">HTTP CONNECT</button>
+            <button type="button" class="seg-opt" data-proto="Socks5" onclick="selectModalProto('Socks5')">SOCKS5</button>
+            <button type="button" class="seg-opt" data-proto="Https" onclick="selectModalProto('Https')">HTTPS</button>
+            <button type="button" class="seg-opt" data-proto="Socks5Tls" onclick="selectModalProto('Socks5Tls')">SOCKS5 + TLS</button>
           </div>
+          <div class="rule-hint" id="pxProtoHint"></div>
         </div>
         <div class="grid-2">
           <div class="field">
@@ -2438,6 +2444,8 @@
       passwordChanged: '地址、端口、协议或账号有变动。请重填密码或选清除。',
       backupHint: '仅用于 TCP。主节点连接失败或握手超时，最多再试一次指定节点。认证失败或明确拒绝时不会切换。两者都失败时不转为直连。',
       backupRemove: '以下节点将失去备用节点', configureNode: '配置代理节点', nodeName: '节点名称',
+      tlsProxyHint: '节点须支持 TLS，地址须匹配受信任的证书。只支持 TCP，备用节点也必须使用 TLS。',
+      plainProxyHint: '与节点之间不额外加密。适合本机节点或可信网络。',
       nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
       nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
       nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
@@ -2583,6 +2591,8 @@
       passwordChanged: 'The endpoint or account changed. Re-enter the password or clear it.',
       backupHint: 'TCP only. Try this proxy once on connection failure or handshake timeout. No retry on authentication failure or an explicit refusal. If both fail, the connection fails.',
       backupRemove: 'These proxies will lose their backup', configureNode: 'Configure proxy', nodeName: 'Name',
+      tlsProxyHint: 'Requires a TLS proxy with a trusted certificate matching the host. TCP only. Backups must also use TLS.',
+      plainProxyHint: 'No extra encryption to the proxy. Use on localhost or a trusted network.',
       nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
       nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
       nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
@@ -2642,7 +2652,7 @@
       navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
       titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
-      titleProxies: 'Proxy Servers', descProxies: 'Manage HTTP CONNECT & SOCKS5 upstreams and assign distinct proxies per application.',
+      titleProxies: 'Proxy Servers', descProxies: 'Assign HTTP or SOCKS5 proxies to applications, with optional TLS to the proxy.',
       autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Ping All', addProxyBtn: 'New Proxy',
       titleLive: 'Live Activity', descLive: 'Proxied and blocked connections only. UDP is grouped by session.',
       clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Include children', spawnedOff: 'App only',
@@ -3023,12 +3033,20 @@
     }];
     for (const px of (appState.settings.proxies || [])) {
       items.push({
-        label: `${px.name} (${px.protocol.toUpperCase()} :${px.port})`,
+        label: `${px.name} (${proxyProtocolLabel(px.protocol)} :${px.port})`,
         active: r.proxyId === px.id,
         onSelect: () => { r.proxyId = px.id; persistSettings(); }
       });
     }
     showPopover(ev.currentTarget, items);
+  }
+
+  function proxyProtocolLabel(proto) {
+    return { Http: 'HTTP', Socks5: 'SOCKS5', Https: 'HTTPS', Socks5Tls: 'SOCKS5 + TLS' }[proto] || '—';
+  }
+
+  function tlsProtocol(proto) {
+    return proto === 'Https' || proto === 'Socks5Tls';
   }
 
   function transportLabel(rule) {
@@ -3530,7 +3548,7 @@
                 ${isDef ? `<span class="pill-tag">${t('defaultBadge')}</span>` : ''}
               </div>
               <div class="mono" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
-                ${px.protocol.toUpperCase()} · ${escapeHtml(px.host)}:${px.port}${px.username ? (px.hasPassword ? ' · DPAPI Auth' : ' · Auth') : ''}
+                ${proxyProtocolLabel(px.protocol)} · ${escapeHtml(px.host)}:${px.port}${px.username ? (px.hasPassword ? ' · DPAPI Auth' : ' · Auth') : ''}
               </div>
               ${backup ? `<div class="rule-target-line" title="${escapeHtml(backup.name)}">${t('backupProxy')} · ${escapeHtml(backup.name)}</div>` : ''}
             </div>
@@ -4123,7 +4141,7 @@
     document.getElementById('importError').textContent = '';
     const mapping = (label, slot) => `<div class="field"><label for="map-${slot}">${escapeHtml(label)}</label>
       <select id="map-${slot}" required><option value="">${t('mapProxy')}</option>
-      ${proxies.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${escapeHtml(p.protocol)}</option>`).join('')}</select></div>`;
+      ${proxies.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${proxyProtocolLabel(p.protocol)}</option>`).join('')}</select></div>`;
     document.getElementById('importMappings').innerHTML = (needsDefault ? mapping(t('importDefault'), 'default') : '') +
       file.proxyLabels.map((name, slot) => mapping(`#${slot + 1} · ${name}`, slot)).join('');
     document.getElementById('importRules').innerHTML = file.rules.map((r, index) => {
@@ -4211,7 +4229,7 @@
     const defName = defPx ? `${t('followDefault')} (${defPx.name})` : t('followDefault');
     const opts = [`<option value="default" ${(!selectedId || selectedId === 'default') ? 'selected' : ''}>${escapeHtml(defName)}</option>`];
     for (const px of (appState.settings.proxies || [])) {
-      opts.push(`<option value="${escapeHtml(px.id)}" ${selectedId === px.id ? 'selected' : ''}>${escapeHtml(px.name)} (${px.protocol.toUpperCase()} :${px.port})</option>`);
+      opts.push(`<option value="${escapeHtml(px.id)}" ${selectedId === px.id ? 'selected' : ''}>${escapeHtml(px.name)} (${proxyProtocolLabel(px.protocol)} :${px.port})</option>`);
     }
     return opts.join('');
   }
@@ -4410,24 +4428,29 @@
     return !warn;
   }
 
-  function selectModalProto(p) {
+  function selectModalProto(p, initialBackup = null) {
     modalProto = p;
+    const tls = tlsProtocol(p);
+    document.getElementById('pxProtoHint').textContent = t(tls ? 'tlsProxyHint' : 'plainProxyHint');
     document.getElementById('pxTestUdp').style.display = p === 'Socks5' ? '' : 'none';
+    const backup = document.getElementById('pxBackup');
+    const previous = initialBackup ?? backup.value;
+    backup.replaceChildren(new Option(t('noBackup'), ''));
+    for (const node of appState.settings.proxies) {
+      if (node.id === editingProxyId || (tls && !tlsProtocol(node.protocol))) continue;
+      backup.add(new Option(`${node.name} · ${proxyProtocolLabel(node.protocol)} :${node.port}`, node.id));
+    }
+    if ([...backup.options].some(option => option.value === previous)) backup.value = previous;
+    backup.disabled = backup.options.length < 2;
     invalidateProxyProbe();
-    document.querySelectorAll('#pxProtoSeg .seg-opt').forEach(b => b.classList.toggle('selected', b.dataset.proto === p));
+    document.querySelectorAll('#pxProtoSeg .seg-opt').forEach(b => {
+      b.classList.toggle('selected', b.dataset.proto === p);
+      b.setAttribute('aria-pressed', String(b.dataset.proto === p));
+    });
   }
 
   function openProxyModal(pxId) {
     editingProxyId = pxId;
-    const proxies = appState.settings.proxies;
-    const current = proxies.find(p => p.id === pxId);
-    const backup = document.getElementById('pxBackup');
-    backup.replaceChildren(new Option(t('noBackup'), ''));
-    for (const node of proxies) {
-      if (node.id !== pxId) backup.add(new Option(`${node.name} · ${node.protocol} :${node.port}`, node.id));
-    }
-    backup.value = current?.backupProxyId || '';
-    backup.disabled = backup.options.length < 2;
     document.getElementById('pxName').placeholder = 'Local HTTP Proxy';
     document.getElementById('pxUser').placeholder = t('nodeOptional');
     document.getElementById('pxModalTestMsg').textContent = '';
@@ -4437,7 +4460,7 @@
       const px = appState.settings.proxies.find(p => p.id === pxId);
       if (!px) return;
       document.getElementById('pxName').value = px.name;
-      selectModalProto(px.protocol);
+      selectModalProto(px.protocol, px.backupProxyId || '');
       document.getElementById('pxHost').value = px.host;
       document.getElementById('pxPort').value = px.port;
       document.getElementById('pxUser').value = px.username || '';
@@ -4445,7 +4468,7 @@
       document.getElementById('pxClearPassRow').style.display = px.hasPassword ? 'flex' : 'none';
     } else {
       document.getElementById('pxName').value = '';
-      selectModalProto('Http');
+      selectModalProto('Http', '');
       document.getElementById('pxHost').value = '127.0.0.1';
       document.getElementById('pxPort').value = 7890;
       document.getElementById('pxUser').value = '';
@@ -4469,7 +4492,7 @@
     }
     return {
       id: editingProxyId || ('px-' + Date.now()),
-      name: document.getElementById('pxName').value.trim() || `${modalProto.toUpperCase()} (${port})`,
+      name: document.getElementById('pxName').value.trim() || `${proxyProtocolLabel(modalProto)} (${port})`,
       protocol: modalProto,
       host, port,
       backupProxyId: document.getElementById('pxBackup').value || null,
@@ -4562,7 +4585,7 @@
       `节点「${impact.proxyName}」正被以下配置或规则显式引用。为避免流量意外走错出口，请选择后续处理方式（已建立的历史长连接不受影响，新连接按新策略执行）：`;
     document.getElementById('delProxyAffectedList').innerHTML = lines.map(l => `<div>${escapeHtml(l)}</div>`).join('');
     document.getElementById('delProxyReplacementSelect').innerHTML = remaining
-      .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.protocol.toUpperCase()} :${p.port})</option>`)
+      .map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${proxyProtocolLabel(p.protocol)} :${p.port})</option>`)
       .join('');
     document.getElementById('delProxyStrategy').value = 'RebindToReplacement';
     onDelProxyStrategyChange();

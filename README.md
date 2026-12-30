@@ -40,7 +40,7 @@ When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which 
 
 Windows applications and CLI toolchains can ignore System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY`, opening direct IPv4 or IPv6 TCP sockets instead.
 
-- **Pick an app** — Route selected Windows executables through your existing `HTTP CONNECT` or `SOCKS5` proxy server.
+- **Pick an app** — Route selected Windows executables through an existing HTTP CONNECT or SOCKS5 proxy, optionally over TLS.
 - **Follow child processes** — Automatically inherit routing rules up to **6 ancestor levels** (`IDE → shell → language_server / python / git`), verified with process creation timestamps against Windows PID reuse.
 - **See what's happening** — Expand any rule inline to inspect its live **multi-level process tree**, 60-second ephemeral CLI history, traffic counters, and TLS SNI hostnames. Follow a rule link to see why a child uses a different route.
 - **No TUN required** — Powered by Microsoft WHQL-signed `WinDivert 2.2` packet filtering. Leaves your OS routing table, corporate VPNs, WSL/Docker subnets, and unmatched apps untouched.
@@ -124,9 +124,15 @@ This offline preview uses the current profile and does not test connectivity. Se
 ![Check the route inherited by a child process](./docs/images/check_route.png)
 
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
-- Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
+- Manage multiple `HTTP CONNECT`, `HTTPS`, `SOCKS5` and `SOCKS5 + TLS` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
 - **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
+
+### Encrypt the connection to a remote proxy
+
+Select **HTTPS** for HTTP/1.1 CONNECT over TLS, or **SOCKS5 + TLS** for a SOCKS5 endpoint wrapped in TLS. Enter the server host without a scheme. Use the name listed on the certificate. A proxy must explicitly support the selected transport. A normal HTTP CONNECT proxy can already carry a website’s HTTPS traffic without supporting TLS on the connection to the proxy itself.
+
+PidRoute checks the proxy certificate using Windows trust and the configured host before proxy authentication. A certificate error terminates the application connection. Only another TLS proxy can serve as its fallback. Both encrypted transports are TCP-only. Keep the default plain HTTP or SOCKS5 for a local proxy that does not support TLS. Back up settings before downgrading as old versions do not recognize these protocols.
 
 ### Opt in to UDP per rule (experimental)
 
@@ -172,7 +178,7 @@ Choose **Profiles → Manage → Duplicate and switch** to edit an independent c
 
 | Project / README source | Proxied traffic | Child inheritance | Focus / advantages over PidRoute |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP via HTTP CONNECT / SOCKS5, optional UDP via SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, offline route explanations and profiles on Windows x64 |
+| **PidRoute** | TCP via HTTP CONNECT or SOCKS5 with optional TLS, UDP via SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, offline route explanations and profiles on Windows x64 |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |

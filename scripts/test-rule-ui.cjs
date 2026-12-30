@@ -459,3 +459,28 @@ test('editing a saved endpoint asks before using any stored credential', async t
   await page.locator('#pxTestUdp').click();
   assert.equal(await page.evaluate(() => window.udpProbe.host), 'changed.example');
 });
+
+test('encrypted proxies expose TLS-only backups, names and an explicit TCP limit', async t => {
+  const state = fixture();
+  state.settings.proxies.push(
+    { id: 'b', protocol: 'Socks5', host: 'localhost', port: 1080, name: 'Local' },
+    { id: 'e', protocol: 'Socks5Tls', host: 'relay.example', port: 1081, name: 'Secure' });
+  state.settings.profiles[0].defaultProxyId = 'p';
+  const page = await openRules(t, state);
+  await page.evaluate(() => { switchTab('proxies'); openProxyModal('p'); });
+  await page.locator('#pxBackup').selectOption('b');
+  await page.locator('[data-proto="Https"]').click();
+  assert.match(await page.locator('#pxProtoHint').innerText(), /证书.*TCP/);
+  assert.equal(await page.locator('#pxBackup').inputValue(), '');
+  assert.equal(await page.locator('#pxBackup option[value="b"]').count(), 0);
+  await page.locator('#pxBackup').selectOption('e');
+  await page.locator('[data-proto="Socks5Tls"]').click();
+  assert.equal(await page.locator('#pxBackup').inputValue(), 'e');
+  assert.equal(await page.locator('#pxTestUdp').isVisible(), false);
+  assert.equal(await page.locator('[data-proto="Socks5Tls"]').getAttribute('aria-pressed'), 'true');
+  await page.locator('#proxyModal .btn-primary').click();
+  assert.equal(await page.evaluate(() => window.writes[0].proxy.protocol), 'Socks5Tls');
+  assert.match(await page.locator('#proxiesContainer').innerText(), /SOCKS5 \+ TLS/);
+  await page.evaluate(() => openProxyModal('p'));
+  assert.equal(await page.locator('#pxBackup').inputValue(), 'e');
+});
