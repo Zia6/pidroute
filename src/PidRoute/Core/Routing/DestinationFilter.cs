@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -16,36 +17,58 @@ internal sealed partial class DestinationFilter
 {
     private const int MaxItems = 64;
     private const int MaxLength = 1024;
-    private readonly List<IPNetwork> _networks = [];
-    private readonly List<IPNetwork> _excludedNetworks = [];
-    private readonly List<PortRange> _ports = [];
-    private readonly List<PortRange> _excludedPorts = [];
+    // Normalize once while validating the settings, never inside a packet callback.
+    // Unconstrained fields reuse immutable full intervals, including port-only rules.
+    private static readonly Interval[] AllPorts = [new(1, ushort.MaxValue)];
+    private static readonly Interval[] AllV4 = [new(0, uint.MaxValue)];
+    private static readonly Interval[] AllV6 = [new(0, UInt128.MaxValue)];
+    private readonly Interval[] _ports, _ipv4, _ipv6;
 
     public static readonly DestinationFilter Any = new(null, null);
 
-    private readonly record struct PortRange(ushort First, ushort Last);
-
     private DestinationFilter(string? networks, string? ports)
     {
-        foreach (var item in Split(networks, "targetNetworks"))
+        _ipv4 = AllV4;
+        _ipv6 = AllV6;
+        _ports = AllPorts;
+        if (!string.IsNullOrWhiteSpace(networks))
         {
-            var token = Unwrap(item, out var exclude);
-            if (!TryParseNetwork(token, out var network))
-                throw new DestinationFormatException("targetNetworks", item);
-            (exclude ? _excludedNetworks : _networks).Add(network);
+            List<AddressRange> included = [], excluded = [];
+            foreach (var item in Split(networks, "targetNetworks"))
+            {
+                var token = Unwrap(item, out bool exclude);
+                if (!TryParseRange(token, out var range))
+                    throw new DestinationFormatException("targetNetworks", item);
+                (exclude ? excluded : included).Add(range);
+            }
+
+            _ipv4 = Allowed(AddressFamily.InterNetwork, AllV4);
+            _ipv6 = Allowed(AddressFamily.InterNetworkV6, AllV6);
+
+            // A positive entry restricts both families. An exclusion on its own
+            // leaves the opposite family unrestricted.
+            Interval[] Allowed(AddressFamily family, Interval[] all) =>
+                Interval.Allowed(included.Count == 0 ? all :
+                    included.Where(n => n.Family == family).Select(n => n.Values),
+                    excluded.Where(n => n.Family == family).Select(n => n.Values));
         }
 
-        foreach (var item in Split(ports, "targetPorts"))
+        if (!string.IsNullOrWhiteSpace(ports))
         {
-            var token = Unwrap(item, out var exclude);
-            int dash = token.IndexOf('-');
-            var first = dash < 0 ? token : token[..dash];
-            var last = dash < 0 ? token : token[(dash + 1)..];
-            if (!ushort.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var low) ||
-                !ushort.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var high) ||
-                low == 0 || low > high)
-                throw new DestinationFormatException("targetPorts", item);
-            (exclude ? _excludedPorts : _ports).Add(new(low, high));
+            List<Interval> included = [], excluded = [];
+            foreach (var item in Split(ports, "targetPorts"))
+            {
+                var token = Unwrap(item, out bool exclude);
+                int dash = token.IndexOf('-');
+                var first = dash < 0 ? token : token[..dash];
+                var last = dash < 0 ? token : token[(dash + 1)..];
+                if (!ushort.TryParse(first, NumberStyles.None, CultureInfo.InvariantCulture, out var low) ||
+                    !ushort.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out var high) ||
+                    low == 0 || low > high)
+                    throw new DestinationFormatException("targetPorts", item);
+                (exclude ? excluded : included).Add(new(low, high));
+            }
+            _ports = Interval.Allowed(included.Count == 0 ? AllPorts : included, excluded);
         }
     }
 
@@ -58,32 +81,17 @@ internal sealed partial class DestinationFilter
     public RuleCheck Test(ConnectionTarget target)
     {
         if (this == Any) return RuleCheck.Match;
-        if ((_ports.Count != 0 && !Contains(_ports, target.Port)) || Contains(_excludedPorts, target.Port))
-            return RuleCheck.Port;
+        if (_ports != AllPorts && !Interval.Contains(_ports, target.Port)) return RuleCheck.Port;
+        if (_ipv4 == AllV4 && _ipv6 == AllV6) return RuleCheck.Match;
         var address = target.Address.IsIPv4MappedToIPv6 ? target.Address.MapToIPv4() : target.Address;
-        if ((_networks.Count != 0 && !Contains(_networks, address)) || Contains(_excludedNetworks, address))
-            return RuleCheck.Address;
-        return RuleCheck.Match;
-    }
-
-    private static bool Contains(List<IPNetwork> networks, IPAddress address)
-    {
-        foreach (var network in networks)
-            if (network.Contains(address)) return true;
-        return false;
-    }
-
-    private static bool Contains(List<PortRange> ranges, ushort port)
-    {
-        foreach (var range in ranges)
-            if (port >= range.First && port <= range.Last) return true;
-        return false;
+        var set = address.AddressFamily == AddressFamily.InterNetwork ? _ipv4 : _ipv6;
+        return Interval.Contains(set, Number(address)) ? RuleCheck.Match : RuleCheck.Address;
     }
 
     private static string[] Split(string? text, string field)
     {
         if (string.IsNullOrWhiteSpace(text)) return [];
-        if (text.Length > MaxLength) throw new DestinationFormatException(field, "…");
+        if (text.Length > MaxLength || text.Contains('\0')) throw new DestinationFormatException(field, "…");
         var items = text.Split([',', ';', '，', '；', ' ', '\t', '\n', '\r'],
             StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (items.Length is 0 or > MaxItems) throw new DestinationFormatException(field, "…");
@@ -106,22 +114,42 @@ internal sealed partial class DestinationFilter
         return false;
     }
 
-    private static bool TryParseNetwork(string token, out IPNetwork network)
-    {
-        network = default;
-        int slash = token.IndexOf('/');
-        if (!TryParseAddress(slash == -1 ? token : token[..slash], out var ip)) return false;
-        int width = ip.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
-        int prefix = width;
-        if (slash >= 0 && (!int.TryParse(token.AsSpan(slash + 1), NumberStyles.None,
-                CultureInfo.InvariantCulture, out prefix) || prefix > width))
-            return false;
+    private readonly record struct AddressRange(AddressFamily Family, Interval Values);
 
-        // Refuse host bits after the prefix so an accidental "/8" never widens one host silently.
-        var bytes = ip.GetAddressBytes();
-        for (int bit = prefix; bit < width; bit++)
-            if ((bytes[bit / 8] & (0x80 >> (bit % 8))) != 0) return false;
-        network = new IPNetwork(ip, prefix);
+    private static UInt128 Number(IPAddress address)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out int length);
+        return length == 4 ? BinaryPrimitives.ReadUInt32BigEndian(bytes) : BinaryPrimitives.ReadUInt128BigEndian(bytes);
+    }
+
+    private static bool TryParseRange(string token, out AddressRange range)
+    {
+        range = default;
+        int separator = token.AsSpan().IndexOfAny('-', '/');
+        if (!TryParseAddress(separator < 0 ? token : token[..separator], out var ip)) return false;
+        var family = ip.AddressFamily;
+        UInt128 low = Number(ip);
+        UInt128 high = low;
+
+        if (separator >= 0 && token[separator] == '-')
+        {
+            if (!TryParseAddress(token[(separator + 1)..], out var end) || end.AddressFamily != family) return false;
+            high = Number(end);
+            if (low > high) return false;
+        }
+        else if (separator >= 0)
+        {
+            int width = family == AddressFamily.InterNetwork ? 32 : 128;
+            if (!int.TryParse(token.AsSpan(separator + 1), NumberStyles.None,
+                    CultureInfo.InvariantCulture, out int prefix) || prefix > width) return false;
+            int hostBits = width - prefix;
+            UInt128 mask = hostBits == 128 ? UInt128.MaxValue : (UInt128.One << hostBits) - 1;
+            // Reject host bits instead of silently broadening a mistyped network.
+            if ((low & mask) != 0) return false;
+            high = low | mask;
+        }
+        range = new(family, new(low, high));
         return true;
     }
 }

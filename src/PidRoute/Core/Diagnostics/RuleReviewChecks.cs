@@ -107,7 +107,7 @@ internal static class RuleReviewChecks
         // Exhaust the small port universe used by the generated cases and compare
         // set inclusion to the real packet matcher's result for every pair.
         var random = new Random(117);
-        var cases = new List<(DestinationFilter.Coverage Set, bool[] Matches)>();
+        var cases = new List<(DestinationFilter Set, bool[] Matches)>();
         for (int i = 0; i < 48; i++)
         {
             string Range()
@@ -116,7 +116,7 @@ internal static class RuleReviewChecks
                 return $"{low}-{random.Next(low, 33)}";
             }
             var filter = DestinationFilter.Compile(null, $"{Range()},{Range()},!{Range()},!{Range()}");
-            cases.Add((new(filter), Enumerable.Range(1, 32).Select(p =>
+            cases.Add((filter, Enumerable.Range(1, 32).Select(p =>
                 filter.Matches(new(IPAddress.Loopback, (ushort)p))).ToArray()));
         }
         check(cases.All(a => cases.All(b => a.Set.Covers(b.Set) == Enumerable.Range(0, 32)

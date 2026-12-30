@@ -2310,8 +2310,8 @@
         <details class="rule-targets" id="rmTargets">
           <summary><span data-i18n="targetHeading">只对指定目标生效</span></summary>
           <div class="field">
-            <label for="rmNetworks" data-i18n="targetNetworks">目标 IP 或网段</label>
-            <input id="rmNetworks" type="text" maxlength="1024" spellcheck="false" placeholder="10.0.0.0/8, 192.168.1.20, 2001:db8::/32" />
+            <label for="rmNetworks" data-i18n="targetNetworks">目标 IP、范围或网段</label>
+            <input id="rmNetworks" type="text" maxlength="1024" spellcheck="false" placeholder="192.168.1.10-192.168.1.25, 10.0.0.0/8, 2001:db8::/32" />
           </div>
           <div class="field">
             <label for="rmPorts" data-i18n="targetPorts">目标端口</label>
@@ -2712,10 +2712,10 @@
       domainTransportError: '域名规则只适用于 TCP。请改选 TCP 或清空域名。', domainOff: '域名识别已关闭，含域名的规则会跳过。可在设置里开启。',
       previewHost: '连接中可见的域名（可选）', previewNoHost: '未识别到域名', previewDomain: '域名不符',
       invalidHost: '请填一个具体的 TCP 域名，不含协议、路径、端口或通配符。',
-      targetNetworks: '目标 IP 或网段',
+      targetNetworks: '目标 IP、范围或网段',
       targetPorts: '目标端口',
       targetHint: '留空表示不限。多个值用逗号分隔，前面加 ! 表示排除，例如 !10.0.0.0/8。填了多栏时需要同时满足。不符合时继续看下一条规则。',
-      networkError: '请填 IPv4、IPv6 或网段，如 10.0.0.0/8。最多 64 项。域名请填到下方域名栏。',
+      networkError: '请填 IP、网段或连续范围，例如 192.168.1.10-192.168.1.25。两端需同为 IPv4 或 IPv6，较小地址在前。最多 64 项。',
       portError: '端口范围是 1–65535，可写 443, 8000-8099。最多 64 项。',
       ruleOrder: '同一程序从上到下匹配，第一条符合条件的规则生效。子进程优先匹配自己的规则。',
       positionName: '顺序', onlyPorts: '端口', conditionalAction: '按目标决定',
@@ -2910,10 +2910,10 @@
       domainTransportError: 'Domain rules require TCP. Choose TCP or clear the domain field.', domainOff: 'Hostname detection is off. Domain rules are skipped. Enable it in Settings.',
       previewHost: 'Visible hostname (optional)', previewNoHost: 'No visible hostname', previewDomain: 'Different domain',
       invalidHost: 'Enter a single TCP hostname without a wildcard, scheme, path or port.',
-      targetNetworks: 'Destination IP or network',
+      targetNetworks: 'Destination IP, range or network',
       targetPorts: 'Destination ports',
       targetHint: 'Leave blank for any. Separate entries with commas and prefix exclusions with !, e.g. !10.0.0.0/8. All filled fields must match. Other destinations continue to the next rule.',
-      networkError: 'Use IPv4, IPv6 or a network such as 10.0.0.0/8. Use the separate field below for domains.',
+      networkError: 'Enter an IP, network or range like 192.168.1.10-192.168.1.25. Use the same IP family, lower address first. Up to 64 entries.',
       portError: 'Use ports 1–65535 or ranges like 443, 8000-8099. Up to 64 entries.',
       ruleOrder: 'First match wins from top to bottom for the same program. A child’s own rules take priority.',
       positionName: 'Position', onlyPorts: 'Ports', conditionalAction: 'By destination',

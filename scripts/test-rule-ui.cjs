@@ -150,11 +150,14 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           }
           if (request.expectedRevision) state.revision += 'n';
           const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
+          const badNetwork = request.settings.profiles.flatMap(p => p.rules).find(r =>
+            r.targetNetworks === '192.0.2.25-192.0.2.10');
           const invalidLauncher = request.settings.profiles.flatMap(p => p.rules).find(r => r.launcher === '*.exe');
           const badHost = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetDomains &&
             (r.targetDomains.includes('://') || (r.transport || 'Tcp') !== 'Tcp'));
-          if (!rule && !invalidLauncher && !badHost) state.settings = request.settings;
-          const result = badHost ? { ok: false, invalidField: (badHost.transport || 'Tcp') === 'Tcp' ? 'targetDomains' : 'domainTransport',
+          if (!rule && !invalidLauncher && !badHost && !badNetwork) state.settings = request.settings;
+          const result = badNetwork ? { ok: false, invalidField: 'targetNetworks', invalidValue: badNetwork.targetNetworks, state }
+            : badHost ? { ok: false, invalidField: (badHost.transport || 'Tcp') === 'Tcp' ? 'targetDomains' : 'domainTransport',
             invalidValue: badHost.targetDomains, state } : invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
             ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
             : { ok: true, state };
@@ -1049,4 +1052,28 @@ test('closing the network editor discards local names synchronously and a rapid 
   await page.locator('#networkDialog').waitFor({ state: 'hidden' });
   assert.equal(await page.locator('.network-item').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.writes), []);
+});
+
+test('an invalid range keeps the rule draft and corrected IPv4 and IPv6 intervals survive editing', async t => {
+  const state = fixture();
+  state.settings.profiles[0].rules[0].processName = 'cursor.exe';
+  const page = await openRules(t, state);
+  await page.locator('#rule-block-ide .rule-more').click();
+  await page.getByText('复制并编辑').click();
+  await page.locator('#rmTargets summary').click();
+  const addresses = page.locator('#rmNetworks');
+  assert.match(await addresses.getAttribute('placeholder'), /192\.168\.1\.10-192\.168\.1\.25/);
+  await addresses.fill('192.0.2.25-192.0.2.10');
+  await page.locator('#rmSave').click();
+  assert.equal(await addresses.getAttribute('aria-invalid'), 'true');
+  assert.equal(await addresses.evaluate(el => el === document.activeElement), true);
+  assert.equal(await addresses.inputValue(), '192.0.2.25-192.0.2.10');
+  const value = '192.0.2.10-192.0.2.25, !192.0.2.16, 2001:db8::2-2001:db8::20';
+  await addresses.fill(value);
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].targetNetworks), value);
+  await page.locator('.rule-more').first().click();
+  await page.getByText('复制并编辑').click();
+  assert.equal(await addresses.inputValue(), value);
 });

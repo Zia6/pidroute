@@ -41,12 +41,11 @@ internal static class RuleReview
         };
     }
 
-    private sealed class Candidate(int index, AppRule rule, Scope program, DestinationFilter.Coverage targets)
+    private sealed class Candidate(int index, AppRule rule, Scope program)
     {
         internal int Index { get; } = index;
         private AppRule Rule { get; } = rule;
         private Scope Program { get; } = program;
-        private DestinationFilter.Coverage Destinations { get; } = targets;
 
         internal bool Covers(Candidate later)
         {
@@ -55,7 +54,7 @@ internal static class RuleReview
                 (Rule.Launcher is not null &&
                  !Rule.Launcher.Equals(later.Rule.Launcher, StringComparison.OrdinalIgnoreCase)))
                 return false;
-            return Program.Covers(later.Program) && Destinations.Covers(later.Destinations) &&
+            return Program.Covers(later.Program) && Rule.Destinations.Covers(later.Rule.Destinations) &&
                 Rule.Domains.Covers(later.Rule.Domains);
         }
     }
@@ -70,7 +69,7 @@ internal static class RuleReview
             var rule = rules[i];
             if (!rule.Enabled) continue;
             var program = new Scope(rule);
-            var targets = new DestinationFilter.Coverage(rule.Destinations);
+            var targets = rule.Destinations;
             string? issue = program.Empty ? "EmptyProgram" :
                 targets.NoPorts ? "EmptyPorts" :
                 targets.NoAddresses ? "EmptyNetworks" :
@@ -81,7 +80,7 @@ internal static class RuleReview
                 results.Add(new(i, rule.Id, issue));
                 continue;
             }
-            var current = new Candidate(i, rule, program, targets);
+            var current = new Candidate(i, rule, program);
             var covering = prior.Find(earlier => earlier.Covers(current));
             if (covering is not null)
             {

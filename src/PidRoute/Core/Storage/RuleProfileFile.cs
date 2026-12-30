@@ -52,7 +52,8 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 rule.IncludeSpawned, rule.Enabled, rule.TargetNetworks, rule.TargetPorts, rule.Transport, rule.Launcher, rule.TargetDomains);
         }).ToArray();
         // Older importers must reject a condition they cannot honor.
-        int version = rules.Any(r => r.Domains is not null) ? 4 :
+        int version = rules.Any(r => r.Networks?.Contains('-') == true) ? 5 :
+            rules.Any(r => r.Domains is not null) ? 4 :
             rules.Any(r => r.Launcher is not null) ? 3 :
             rules.Any(r => r.Transport != RuleTransport.Tcp) ? 2 : 1;
         var file = new RuleProfileFile(FormatName, version, profile.Name, [.. labels], rules);
@@ -106,7 +107,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
 
     private void Validate()
     {
-        if (Format != FormatName || Version is not (1 or 2 or 3 or 4) || !IsLabel(Name) ||
+        if (Format != FormatName || Version is < 1 or > 5 || !IsLabel(Name) ||
             Rules is null || Rules.Length > 512 || ProxyLabels is null || ProxyLabels.Length > 64 ||
             ProxyLabels.Any(label => !IsLabel(label)))
             throw new InvalidDataException("Unsupported or invalid profile.");
@@ -114,6 +115,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
         foreach (var rule in Rules)
         {
             if (rule is null || !Enum.IsDefined(rule.Transport) ||
+                (Version < 5 && rule.Networks?.Contains('-') == true) ||
                 (rule.Domains is not null && (Version < 4 || rule.Transport != RuleTransport.Tcp)) ||
                 (rule.Launcher is not null && (Version < 3 || !Routing.LauncherCondition.TryNormalize(rule.Launcher, out var launcher)
                  || launcher is null || launcher != rule.Launcher)) ||

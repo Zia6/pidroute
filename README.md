@@ -138,7 +138,11 @@ The condition accepts one exact executable path or process name and includes ind
 
 To connect directly to a company Git server and proxy other Git traffic, add your normal Git proxy rule. Choose **··· → Duplicate and edit**, select Direct, expand **Limit by destination** and enter your company network, e.g. `10.0.0.0/8`. Add port `443` to restrict it to HTTPS. Saving puts the copy above the original. Use **···** to reorder.
 
-The first matching rule for the program wins. If none matches, PidRoute checks eligible ancestors, nearest first, then defaults to Direct. Changes apply to new TCP connections and reset UDP associations. A blank field matches anything. When set, both fields must match. Each accepts up to 64 entries. Use IPv4, IPv6, CIDR and ports or ranges such as `443, 8000-8099`. Prefix exclusions with `!`, e.g. `10.0.0.0/8, !10.1.0.0/16`. Exclusions win. Matching uses the original destination IP. DNS hints do not affect rule selection. Loopback stays direct.
+**Match part of a network.** Enter `192.168.1.10-192.168.1.25, !192.168.1.16-192.168.1.18` and port `443`. This includes both endpoints and skips .16 through .18. Excluded connections continue to the next rule. IPv6 works too, for example `2001:db8::10-2001:db8::2f`. Use the same address family at both ends and omit spaces around the hyphen. Try the boundaries and exclusions with **Preview route**.
+
+Starting with v0.20, profiles containing address ranges export as version 5. Back up before downgrading and convert ranges to individual addresses or equivalent CIDRs for older builds.
+
+The first matching rule for the program wins. If none matches, PidRoute checks eligible ancestors, nearest first, then defaults to Direct. Changes apply to new TCP connections and reset UDP associations. A blank field matches anything. When set, both fields must match. Each accepts up to 64 entries. Use IPv4, IPv6, address ranges, CIDR and ports or port ranges such as `443, 8000-8099`. Prefix exclusions with `!`, e.g. `10.0.0.0/8, !10.1.0.0/16`. Exclusions win. Matching uses the original destination IP. DNS hints do not affect rule selection. Loopback stays direct.
 
 The tree labels conditional routes **By destination**. Traffic totals are attributed to the rule that handled each connection. **Back up before downgrading.** Versions before v0.6 ignore destination limits and may apply a narrow rule to every destination.
 
