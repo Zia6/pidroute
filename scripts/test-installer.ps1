@@ -91,6 +91,20 @@ function Wait-PidRoutePausedWindow([int] $PreviousId = -1) {
 $desktop = Start-Process -FilePath $exe -ArgumentList '--manage' -PassThru -WindowStyle Hidden
 try {
     if ((Wait-PidRoutePausedWindow).Id -ne $desktop.Id) { throw "Unexpected desktop instance." }
+    $settingsPath = Join-Path ([Environment]::GetFolderPath("ApplicationData")) 'PidRoute\settings.json'
+    $fresh = Get-Content -LiteralPath $settingsPath -Raw | ConvertFrom-Json
+    if ($fresh.autoStartEngine -ne $false -or $null -eq $fresh.proxies -or
+        $fresh.proxies.Count -ne 0 -or $fresh.defaultProxyId -or $fresh.profiles.Count -ne 1) {
+        throw "Fresh desktop must start paused with one profile and no assumed proxy."
+    }
+    $before = (Get-FileHash -LiteralPath $settingsPath).Hash
+    $example = Join-Path $root 'examples\route-checks.settings.json'
+    $report = & $exe --check-routes --settings $example | Out-String
+    if ($LASTEXITCODE -ne 0 -or ($report | ConvertFrom-Json).passed -ne 3 -or $desktop.HasExited -or
+        $before -ne (Get-FileHash -LiteralPath $settingsPath).Hash) {
+        throw "The installed CLI must finish independently without mutating desktop settings."
+    }
+    Write-Output "[PASS] Windows installer clean first run and independent CLI"
     $duplicate = Start-Process -FilePath $exe -ArgumentList '--manage' -PassThru -WindowStyle Hidden
     if (!$duplicate.WaitForExit(10000) -or $duplicate.ExitCode -ne 0 -or $desktop.HasExited) {
         throw "Management shortcut did not reuse the running desktop."

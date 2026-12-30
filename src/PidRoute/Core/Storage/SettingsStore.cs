@@ -19,7 +19,7 @@ public sealed record SettingsSaveResult(
 public interface ISettingsStore
 {
     string SettingsFilePath { get; }
-    SettingsLoadResult Load(Func<IReadOnlyList<DetectedLocalProxy>>? localProxyDetector = null);
+    SettingsLoadResult Load();
     SettingsSaveResult Save(AppSettings settings);
 }
 
@@ -97,10 +97,15 @@ public sealed class JsonSettingsStore : ISettingsStore
             using var document = JsonDocument.Parse(stream);
             var settings = document.RootElement;
             if (settings.ValueKind != JsonValueKind.Object) return false;
+            bool legacyProxy = settings.TryGetProperty("proxy", out var legacy) && legacy.ValueKind == JsonValueKind.Object;
+            bool hasProxy = settings.TryGetProperty("proxies", out var proxies)
+                ? proxies.ValueKind == JsonValueKind.Array && proxies.EnumerateArray().Any(p => p.ValueKind == JsonValueKind.Object)
+                : legacyProxy;
+            if (!hasProxy) return false;
             if (settings.TryGetProperty("autoStartEngine", out var enabled))
                 return enabled.ValueKind == JsonValueKind.True;
             // Settings from before the toggle always started the engine.
-            return settings.TryGetProperty("proxy", out var legacy) && legacy.ValueKind == JsonValueKind.Object;
+            return legacyProxy;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -183,7 +188,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         }
     }
 
-    public SettingsLoadResult Load(Func<IReadOnlyList<DetectedLocalProxy>>? localProxyDetector = null)
+    public SettingsLoadResult Load()
     {
         if (!File.Exists(_settingsPath))
         {
@@ -204,7 +209,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                 }
             }
 
-            var initial = CreateCleanDefaults(localProxyDetector);
+            var initial = CreateCleanDefaults();
             Save(initial);
             return new SettingsLoadResult(initial, WasCorruptOrRecovered: false, WarningMessage: null);
         }
@@ -266,7 +271,7 @@ public sealed class JsonSettingsStore : ISettingsStore
                 }
             }
 
-            var safeFallback = CreateCleanDefaults(localProxyDetector);
+            var safeFallback = CreateCleanDefaults();
             string fallbackWarn = $"settings.json 解析失败（原文件已完整保留为 {Path.GetFileName(preservedName)}，未被覆盖）。当前以临时默认配置启动。({primaryEx.Message})";
             return new SettingsLoadResult(safeFallback, WasCorruptOrRecovered: true, WarningMessage: fallbackWarn);
         }
@@ -543,59 +548,11 @@ public sealed class JsonSettingsStore : ISettingsStore
         return corruptCopy;
     }
 
-    public static AppSettings CreateCleanDefaults(Func<IReadOnlyList<DetectedLocalProxy>>? detector = null)
+    // A listener on a common port is not a verified proxy. New and recovery
+    // profiles start paused and empty until the user chooses an endpoint.
+    public static AppSettings CreateCleanDefaults() => new()
     {
-        IReadOnlyList<DetectedLocalProxy> detected = [];
-        if (detector is not null)
-        {
-            try { detected = detector(); } catch { }
-        }
-
-        var initialProxies = new List<ProxyServerConfig>();
-        if (detected.Count > 0)
-        {
-            foreach (var d in detected)
-            {
-                initialProxies.Add(new ProxyServerConfig
-                {
-                    Id = $"px-{d.Port}",
-                    Name = d.Hint,
-                    Protocol = d.SuggestedProtocol,
-                    Host = d.Host,
-                    Port = d.Port
-                });
-            }
-        }
-        else
-        {
-            initialProxies.Add(new ProxyServerConfig
-            {
-                Id = "px-default",
-                Name = "Local Proxy (7890)",
-                Protocol = ProxyProtocol.Http,
-                Host = "127.0.0.1",
-                Port = 7890
-            });
-        }
-
-        string defId = initialProxies[0].Id;
-        return new AppSettings
-        {
-            SchemaVersion = 3,
-            AutoStartEngine = false,
-            Proxies = initialProxies,
-            DefaultProxyId = defId,
-            ActiveProfileId = "prof-default",
-            Profiles =
-            [
-                new RoutingProfile
-                {
-                    Id = "prof-default",
-                    Name = "Default",
-                    DefaultProxyId = defId,
-                    Rules = []
-                }
-            ]
-        };
-    }
+        AutoStartEngine = false,
+        Profiles = [new RoutingProfile()]
+    };
 }

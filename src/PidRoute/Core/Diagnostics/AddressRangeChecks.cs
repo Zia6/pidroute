@@ -48,7 +48,7 @@ internal static class AddressRangeChecks
             "10.0.0.1-10.0.0.2\0", "10.1-10.2", "0x7f000001-127.0.0.5" }.All(Invalid),
             "Mixed families, reversed, incomplete and ambiguous ranges are rejected before saving");
 
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var rule = new AppRule { ProcessName = "git.exe", DisplayName = "By address", Action = RuleAction.Block,
             TargetNetworks = range, Transport = RuleTransport.Both };
         var second = new AppRule { ProcessName = "git.exe", DisplayName = "More specific",

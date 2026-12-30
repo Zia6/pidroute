@@ -8,7 +8,7 @@ internal static class ProfileChecks
 {
     public static void Run(Action<bool, string> check)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var primary = settings.Proxies.Single();
         primary.Host = "private-host.invalid";
         primary.Username = "private-account";

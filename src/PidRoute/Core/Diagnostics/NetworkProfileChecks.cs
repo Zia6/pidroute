@@ -8,7 +8,7 @@ internal static class NetworkProfileChecks
 {
     internal static void Run(Action<bool, string> check)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var personal = settings.ActiveProfileId;
         var office = "prof-work";
         settings.Profiles.Add(new() { Id = office, Name = "Work" });

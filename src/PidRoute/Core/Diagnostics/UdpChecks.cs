@@ -42,7 +42,7 @@ internal static class UdpChecks
 
     private static void CheckRules(Action<bool, string> check)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var old = JsonSerializer.Deserialize<AppRule>("""{"ProcessName":"test.exe","DisplayName":"Legacy"}""")!;
         settings.ActiveRules = [old];
         var v1 = RuleProfileFile.FromActiveProfile(settings);

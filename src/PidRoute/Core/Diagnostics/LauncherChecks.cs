@@ -24,7 +24,7 @@ internal static class LauncherChecks
         var fallback = new AppRule { DisplayName = "Normal git", ProcessName = "git", Action = RuleAction.Proxy };
         var scoped = new AppRule { DisplayName = "IDE git", ProcessName = "git", Action = RuleAction.Direct,
             Launcher = idePath, IncludeSpawned = false };
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         settings.ActiveRules = [scoped, fallback];
         ProcessMetadata? Lookup(uint pid) => processes.FirstOrDefault(p => p.Pid == pid);
         var target = new ConnectionTarget(IPAddress.Parse("203.0.113.11"), 443);

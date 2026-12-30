@@ -120,7 +120,7 @@ public sealed partial class MainForm : Form
         }
         else
         {
-            var loadRes = _settingsStore.Load(() => ProxyLatencyProber.DetectLocalProxiesAsync().GetAwaiter().GetResult());
+            var loadRes = _settingsStore.Load();
             _settings = loadRes.Settings;
             _storageWarning = loadRes.WarningMessage;
 
@@ -480,7 +480,7 @@ public sealed partial class MainForm : Form
         SetNetworkTimer();
         _webView.CoreWebView2.Navigate(ClientPage.Url);
 
-        if (_screenshotDir is null && !_keepStopped &&
+        if (_screenshotDir is null && !_keepStopped && _settings.Proxies.Count > 0 &&
             WinDivertEngine.IsAdministrator() && (_forceAutoStart || _settings.AutoStartEngine))
         {
             var (ok, err) = _engine.Start();
@@ -1424,7 +1424,7 @@ public sealed partial class MainForm : Form
     private bool TryRelaunchAsAdmin()
     {
         string? exe = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(exe) || _screenshotDir is not null || _allowExit ||
+        if (_settings.Proxies.Count == 0 || string.IsNullOrEmpty(exe) || _screenshotDir is not null || _allowExit ||
             WinDivertEngine.IsAdministrator()) return false;
 
         try
@@ -1456,6 +1456,11 @@ public sealed partial class MainForm : Form
 
     private void ToggleEngineFromTray()
     {
+        if (!_engine.IsRunning && _settings.Proxies.Count == 0)
+        {
+            ShowMainWindow();
+            return;
+        }
         if (_engine.IsRunning)
         {
             _engine.Stop();
@@ -1488,7 +1493,8 @@ public sealed partial class MainForm : Form
             ? $"PidRoute ({pxDesc} · Active)"
             : "PidRoute (Paused · Direct)";
         _trayProfiles.Text = _settings.Language == "en" ? "Switch profile" : "切换方案";
-        _trayToggleItem.Text = active ? "Pause Engine / 暂停分流" : "Start Engine / 启动分流";
+        _trayToggleItem.Text = active ? "Pause Engine / 暂停分流" :
+            _settings.Proxies.Count == 0 ? "Configure Proxy / 配置代理节点" : "Start Engine / 启动分流";
     }
 
     private void ShowMainWindow()

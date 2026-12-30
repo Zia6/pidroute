@@ -10,7 +10,7 @@ internal static class RouteCheckTests
 {
     internal static void Run(Action<bool, string> check)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var primary = settings.Proxies.Single();
         primary.Name = "Private node";
         var rule = new AppRule
@@ -75,7 +75,7 @@ internal static class RouteCheckTests
         pruned.Profiles.RemoveAt(0);
         pruned.EnsureValidStructure();
         check(pruned.LocalRouteChecks.Count == 0, "Deleting a profile also removes its local checks");
-        var bounded = JsonSettingsStore.CreateCleanDefaults();
+        var bounded = SelfTestSuite.SettingsWithTestProxy();
         for (int i = 1; i <= RouteChecks.PerProfileLimit; i++)
             RouteChecks.Add(bounded, direct with { Port = i });
         check(RouteChecks.Count(bounded) == 64 && RouteChecks.Add(bounded, direct) == (false, "Limit"),

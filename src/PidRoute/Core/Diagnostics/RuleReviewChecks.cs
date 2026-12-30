@@ -8,7 +8,7 @@ internal static class RuleReviewChecks
 {
     internal static void Run(Action<bool, string> check)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         AppRule Make(string name = "app") => new() { DisplayName = "Rule", ProcessName = name, Action = RuleAction.Direct };
         bool CoveredBy(AppRule earlier, AppRule later)
         {

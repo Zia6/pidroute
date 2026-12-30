@@ -138,6 +138,15 @@ public static class SelfTestSuite
         return failures == 0 ? 0 : 1;
     }
 
+    // Keep fixture-only endpoints out of real first-run configurations.
+    internal static AppSettings SettingsWithTestProxy()
+    {
+        var settings = JsonSettingsStore.CreateCleanDefaults();
+        settings.Proxies = [new() { Id = "px-default", Name = "Local Proxy (7890)" }];
+        settings.DefaultProxyId = settings.GetActiveProfile().DefaultProxyId = "px-default";
+        return settings;
+    }
+
     private static void TestProxyDraft(Action<bool, string> check)
     {
         var saved = new ProxyServerConfig { Host = "proxy.example", Port = 1080, Username = "demo",
@@ -1064,7 +1073,7 @@ public static class SelfTestSuite
             string cfgPath = Path.Combine(tempDir, "settings.json");
             var store = new JsonSettingsStore(cfgPath, new DpapiCredentialProtector());
 
-            var s1 = JsonSettingsStore.CreateCleanDefaults();
+            var s1 = SelfTestSuite.SettingsWithTestProxy();
             s1.Proxies[0].Username = "corp_user";
             s1.Proxies[0].Password = "UltraSecret#9921!";
 
@@ -1138,7 +1147,7 @@ public static class SelfTestSuite
                 "Legacy plaintext password migration sanitizes both settings.json and settings.json.bak");
 
             // Copy-on-write SettingsTransaction must leave live in-memory settings untouched when Save fails
-            var liveSettings = JsonSettingsStore.CreateCleanDefaults();
+            var liveSettings = SelfTestSuite.SettingsWithTestProxy();
             string originalProxyName = liveSettings.Proxies[0].Name;
             // Lock file exclusively to force Save() failure
             string lockedPath = Path.Combine(tempDir, "locked.json");
@@ -1162,7 +1171,7 @@ public static class SelfTestSuite
             // Missing primary settings.json must auto-recover from valid settings.json.bak
             string missingPath = Path.Combine(tempDir, "missing_primary.json");
             var missingStore = new JsonSettingsStore(missingPath, new DpapiCredentialProtector());
-            var savedBeforeLoss = JsonSettingsStore.CreateCleanDefaults();
+            var savedBeforeLoss = SelfTestSuite.SettingsWithTestProxy();
             savedBeforeLoss.Proxies[0].Name = "RecoveredBackupNode";
             missingStore.Save(savedBeforeLoss);
             File.Delete(missingPath);
@@ -1176,7 +1185,7 @@ public static class SelfTestSuite
             // Unwritable backup path must NOT report primary commit as failed or desync memory vs disk
             string bakBlockedPath = Path.Combine(tempDir, "bak_blocked.json");
             var bakBlockedStore = new JsonSettingsStore(bakBlockedPath, new DpapiCredentialProtector());
-            var initBakBlocked = JsonSettingsStore.CreateCleanDefaults();
+            var initBakBlocked = SelfTestSuite.SettingsWithTestProxy();
             bakBlockedStore.Save(initBakBlocked);
             File.Delete(bakBlockedPath + ".bak");
             // Create a directory at .bak path so backup rotation/write fails while primary remains writable

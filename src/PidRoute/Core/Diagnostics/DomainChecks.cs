@@ -31,7 +31,7 @@ internal static class DomainChecks
             "bad name", new string('a', 64) + ".com", string.Join(",", Enumerable.Repeat("a", 65)) }.All(Reject),
             "Domain conditions reject URLs, IPs, ambiguous labels, partial wildcards and excessive lists");
 
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var rule = new AppRule { DisplayName = "App", ProcessName = "app.exe", Action = RuleAction.Block,
             Launcher = "IDE.exe", TargetDomains = "*.example.com", TargetPorts = "443" };
         var parent = new AppRule { DisplayName = "IDE", ProcessName = "IDE", Action = RuleAction.Direct };
@@ -115,7 +115,7 @@ internal static class DomainChecks
         using var proxy = new TcpListener(IPAddress.Loopback, 0);
         destination.Start();
         proxy.Start();
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var node = settings.Proxies.Single();
         node.Host = "127.0.0.1";
         node.Protocol = ProxyProtocol.Http;

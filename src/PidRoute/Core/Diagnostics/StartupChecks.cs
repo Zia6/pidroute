@@ -36,6 +36,15 @@ internal static class StartupChecks
             bool Read() => JsonSettingsStore.WantsAutomaticRouting(root.FullName);
             check(!Read() && !root.EnumerateFileSystemInfos().Any() && !JsonSettingsStore.CreateCleanDefaults().AutoStartEngine,
                 "Fresh setup opens paused without creating any files in the launcher");
+            var store = new JsonSettingsStore(Path.Combine(root.CreateSubdirectory("Fresh").FullName, "settings.json"));
+            var setup = store.Load().Settings;
+            check(!setup.AutoStartEngine && setup.Proxies.Count == 0 && setup.DefaultProxyId is null &&
+                  setup.ActiveRules.Count == 0 && store.Load().Settings.Proxies.Count == 0,
+                "Fresh setup never scans listeners or assumes a proxy exists on a conventional port");
+            setup.Proxies.Add(new() { Id = "local", Port = 8123 });
+            setup.EnsureValidStructure();
+            check(store.Save(setup).Ok && store.Load().Settings is { DefaultProxyId: "local", Proxies: [{ Port: 8123 }] },
+                "The first explicitly saved proxy becomes the default and survives restart");
             string old = Path.Combine(root.CreateSubdirectory("Subflow").FullName, "settings.json");
             File.WriteAllText(old, """{"proxy":{"name":"legacy"}}""");
             check(Read() && !Directory.Exists(Path.Combine(root.FullName, "PidRoute")),
@@ -45,7 +54,11 @@ internal static class StartupChecks
             check(!Read() && !File.Exists(current), "Pending recovery waits for a normal settings load");
             File.WriteAllText(current, """{"autoStartEngine":false,"proxies":[]}""");
             check(!Read(), "An explicit pause takes precedence over backup and legacy settings");
-            File.WriteAllText(current, """{"autoStartEngine":true,"profiles":[]}""");
+            File.WriteAllText(current, """{"autoStartEngine":true,"proxies":[]}""");
+            check(!Read(), "An empty profile never requests admin rights even with automatic routing selected");
+            File.WriteAllText(current, """{"autoStartEngine":true,"proxies":[null]}""");
+            check(!Read(), "A malformed proxy list cannot by itself trigger a startup consent prompt");
+            File.WriteAllText(current, """{"autoStartEngine":true,"proxies":[{"port":8123}]}""");
             check(Read(), "An existing opt-in to automatic routing is preserved");
             foreach (string invalid in new[] { "{", "[]", "{}", """{"autoStartEngine":"yes"}""" })
             {

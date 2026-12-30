@@ -80,7 +80,7 @@ Grab the latest build from **[GitHub Releases](https://github.com/Zia6/pidroute/
 
 ### 2. Configure Your Proxy Server
 
-Open **Proxies → Scan Local Ports**, pick a candidate you recognize, verify its port and protocol, then click **Save**. A listening port can also belong to a development server. Discovery checks common local ports only. It does not save a proxy or contact a test website. Existing entries open for editing. Use **New Proxy** to enter a gateway and credentials manually.
+A new installation starts paused with an empty proxy list. Open **Proxies → Scan Local Ports**, pick a candidate you recognize, verify its port and protocol, then click **Save**. A listening port can also belong to a development server. Discovery checks common local ports only. It does not save a proxy or contact a test website. Existing entries open for editing. Use **New Proxy** to enter a gateway and credentials manually. After saving your first proxy, return to **Rules** to pick applications. Without a proxy, the routing switch takes you to setup without requesting elevation.
 
 ### 3. Select an Application &amp; Activate
 

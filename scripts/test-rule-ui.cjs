@@ -80,6 +80,7 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           return;
         }
         if (cmd === 'detectLocalProxies') {
+          window.scans = (window.scans || 0) + 1;
           const reply = () => receive({ data: { reqId, data: { proxies: state.listeners || [] } } });
           if (state.holdScan) window.releaseScan = reply;
           else queueMicrotask(reply);
@@ -111,7 +112,10 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
         }
         if (cmd === 'upsertProxy') {
           window.writes.push(request);
-          state.settings.proxies = state.settings.proxies.map(p => p.id === request.proxy.id ? request.proxy : p);
+          if (state.settings.proxies.some(p => p.id === request.proxy.id))
+            state.settings.proxies = state.settings.proxies.map(p => p.id === request.proxy.id ? request.proxy : p);
+          else state.settings.proxies.push(request.proxy);
+          state.settings.defaultProxyId ||= request.proxy.id;
           queueMicrotask(() => receive({ data: { reqId, data: { ok: true, state: structuredClone(state) } } }));
           return;
         }
@@ -223,7 +227,8 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
     };
   }, { state, preview, save });
   await page.goto(pathToFileURL(path.resolve(__dirname, '../src/PidRoute/UI/index.html')).href);
-  await page.locator('#rule-exp-ide').click();
+  if (state.fresh) await page.locator('#firstProxy').waitFor();
+  else await page.locator('#rule-exp-ide').click();
   return page;
 }
 
@@ -1426,6 +1431,58 @@ test('local proxy candidates discard an outstanding result on navigation or clos
     assert.equal(await page.locator('#localProxyPanel').isVisible(), false);
     assert.equal(await page.locator('#scanLocalProxies').isDisabled(), false);
     assert.equal(await page.locator('.scan-candidate').count(), 0);
+    assert.equal(await page.evaluate(() => window.writes.length), 0);
+  }
+});
+
+function emptyDesktop(admin = false) {
+  const state = fixture();
+  state.fresh = true;
+  state.isRunning = false;
+  state.isAdmin = admin;
+  state.settings.profiles[0].rules = [];
+  state.settings.proxies = [];
+  state.ruleTrees = {};
+  return state;
+}
+
+test('first run stays paused, avoids implicit detection or elevation and guides a manual save', async t => {
+  const page = await openRules(t, emptyDesktop());
+  assert.equal(await page.locator('#uacPill').isVisible(), false);
+  assert.match(await page.locator('#engineSwitch').getAttribute('title'), /先添加/);
+  await page.locator('#firstManual').click();
+  await page.locator('#pxPort').fill('8123');
+  await page.locator('#pxName').fill('Local dev');
+  await page.locator('#proxyModal .btn-primary').click();
+  await page.locator('#firstProxySaved').waitFor();
+  assert.equal(await page.locator('#sidebarProxyLabel').innerText(), 'Local dev');
+  await page.locator('#firstProxySaved button').click();
+  assert.equal(await page.locator('#tab-rules').isVisible(), true);
+  assert.equal(await page.locator('#firstProxy').count(), 0);
+  assert.match(await page.locator('#rulesContainer').innerText(), /添加应用/);
+  assert.equal(await page.locator('#uacPill').isVisible(), true);
+  assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'false');
+  assert.deepEqual(await page.evaluate(() => window.writes.map(w => w.cmd)), ['upsertProxy']);
+  assert.equal(await page.evaluate(() => window.scans), undefined);
+  assert.equal(await page.evaluate(() => window.testCalls), undefined);
+});
+
+test('first run asks for an endpoint instead of elevation when starting with no proxy', async t => {
+  for (const admin of [true, false]) {
+    const state = emptyDesktop(admin);
+    state.settings.language = 'en';
+    const page = await openRules(t, state);
+    await page.locator('#engineSwitch').click();
+    assert.ok(await page.locator('#tab-proxies').isVisible());
+    assert.ok(await page.locator('#btnTestAll').isDisabled());
+    assert.equal(await page.evaluate(() => window.writes.length), 0);
+    assert.equal(await page.evaluate(() => window.scans), undefined);
+    await page.locator('#nav-rules').click();
+    await page.locator('#firstScan').click();
+    assert.match(await page.locator('#localProxyStatus').innerText(), /No listeners/);
+    assert.equal(await page.locator('#proxiesContainer .empty-state').isVisible(), false);
+    assert.equal(await page.evaluate(() => window.scans), 1);
+    assert.equal(await page.evaluate(() => appState.settings.proxies.length), 0);
     assert.equal(await page.evaluate(() => window.writes.length), 0);
   }
 });

@@ -104,7 +104,7 @@ internal static class ProbeChecks
 
     private static async Task CheckOrderingAsync(Action<bool, string> check, CancellationToken ct)
     {
-        var settings = JsonSettingsStore.CreateCleanDefaults();
+        var settings = SelfTestSuite.SettingsWithTestProxy();
         var proxy = settings.Proxies.Single();
         var coordinator = new ProxyProbeCoordinator();
         var slow = coordinator.Begin(proxy, true);

@@ -1191,9 +1191,13 @@
     line-height: 1.55;
   }
   #proxyProbeNote { margin-bottom: 12px; }
+  #firstProxySaved:not([hidden]) { display:flex; gap:14px; justify-content:space-between; align-items:center; padding:12px 15px;
+    margin-bottom:14px; background:rgba(56,189,144,.07); border-radius:10px; color:#a4e9ce; font-size:12px; }
+  #firstProxySaved button { flex: none; }
   #localProxyPanel { margin-bottom: 14px; padding: 12px 15px; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); }
   #localProxyPanel > header { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
   #localProxyPanel > header button { flex: none; }
+  #localProxyPanel:not([hidden]) + #proxiesContainer > .empty-state { display: none; }
   #localProxyList { display: grid; margin-top: 7px; }
   #localProxyList:empty { display: none; }
   .scan-candidate { background: transparent; color: var(--text-primary); font: inherit; font-size: 12px; text-align: left;
@@ -1281,6 +1285,10 @@
   tr:last-child td { border-bottom: none; }
   tr:hover td { background: rgba(255, 255, 255, 0.018); }
 
+  #firstProxy { display: grid; justify-items: center; gap: 13px; padding: 36px 24px; }
+  #firstProxy h2 { margin: 0; font-weight: 600; font-size: 16px; color: var(--text-primary); }
+  #firstProxy p { margin: 0; max-width: 410px; color: var(--text-secondary); }
+  #firstProxy .actions-bar { justify-content: center; flex-wrap: wrap; }
   .empty-state {
     padding: 48px 24px;
     text-align: center;
@@ -1952,6 +1960,10 @@
         </div>
       </div>
       <div class="scroll-area">
+        <div id="firstProxySaved" hidden>
+          <span data-i18n="firstAfter"></span>
+          <button class="btn btn-sm" type="button" onclick="switchTab('rules')" data-i18n="firstNext"></button>
+        </div>
         <div id="proxyProbeNote" class="rule-hint" data-i18n="probeNotice"></div>
         <section id="localProxyPanel" hidden aria-labelledby="localProxyStatus">
           <header>
@@ -2836,6 +2848,8 @@
       titleRules: '应用规则', descRules: '选择应用如何联网。没有匹配规则时，默认直连。',
       discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
       titleProxies: '代理节点', descProxies: '添加已有的代理服务器，再为应用选择要用的节点。',
+      firstProxy: '先选择你要用的代理', firstHint: 'PidRoute 需要一个已有的代理。如果代理就在这台电脑上，可以扫描本机端口。如果你有服务器地址和端口，可以手动添加。',
+      firstManual: '手动添加', firstRequired: '请先添加一个代理节点，再开启分流。', firstNext: '下一步，选择应用', firstAfter: '节点已保存。可以回到应用规则，选择哪些程序使用它。',
       scanNotice: '这些端口有程序在监听，协议仅供参考。请核对后保存，扫描不会自动添加节点。',
       scanPending: '正在检查本机常用端口…', scanFailed: '无法读取本机端口，请重试。', scanNone: '常用端口没有响应。请确认本机代理已启动，或直接新建节点。',
       scanSaved: '已添加', scanEdit: '编辑', scanSuggest: '可能是', scanReview: '核对并添加', scanLocalName: '本机代理',
@@ -3052,6 +3066,8 @@
       titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
       titleProxies: 'Proxy Servers', descProxies: 'Assign HTTP or SOCKS5 proxies to applications, with optional TLS to the proxy.',
+      firstProxy: 'Choose a proxy to get started', firstHint: 'PidRoute uses a proxy you already have. Scan for one running on this PC or enter a server address and port.',
+      firstManual: 'Add manually', firstRequired: 'Add a proxy before starting routing.', firstNext: 'Choose applications', firstAfter: 'Proxy saved. Choose which applications should use it.',
       scanNotice: 'These ports have listeners. Protocols are suggestions. Review a candidate before saving it.',
       scanPending: 'Checking common local ports…', scanFailed: 'Could not read local ports. Try again.', scanNone: 'No listeners found on common ports. Start your local proxy or add a proxy manually.',
       scanSaved: 'Saved', scanEdit: 'Edit', scanSuggest: 'Suggested', scanReview: 'Review and add', scanLocalName: 'Local proxy',
@@ -3215,7 +3231,10 @@
 
   function switchTab(tab) {
     currentTab = tab;
-    if (tab !== 'proxies') localProxyPicker.close();
+    if (tab !== 'proxies') {
+      localProxyPicker.close();
+      document.getElementById('firstProxySaved').hidden = true;
+    }
     for (const k of ['rules', 'proxies', 'live', 'traffic', 'settings']) {
       document.getElementById('tab-' + k).style.display = (k === tab) ? 'flex' : 'none';
       document.getElementById('nav-' + k).classList.toggle('selected', k === tab);
@@ -3386,14 +3405,15 @@
     const unknownCount = appState.unknownPidFlows || 0;
     unknownNotice.hidden = unknownCount <= 0;
     unknownNotice.textContent = t('unknownPidNotice').replace('{n}', unknownCount.toLocaleString());
-    document.getElementById('uacPill').style.display = appState.isAdmin ? 'none' : 'inline-flex';
+    const configured = !!appState.settings.proxies?.length;
+    document.getElementById('uacPill').style.display = appState.isAdmin || !configured ? 'none' : 'inline-flex';
     const mod = document.getElementById('engineModule');
     mod.classList.toggle('running', appState.isRunning);
     const engine = document.getElementById('engineSwitch');
     engine.classList.toggle('on', appState.isRunning);
     engine.disabled = engineActionPending;
     engine.setAttribute('aria-checked', String(!!appState.isRunning));
-    engine.title = t(appState.isRunning ? 'engineOff' : appState.isAdmin ? 'engineOn' : 'uac');
+    engine.title = t(appState.isRunning ? 'engineOff' : !configured ? 'firstRequired' : appState.isAdmin ? 'engineOn' : 'uac');
     engine.setAttribute('aria-label', engine.title);
     document.getElementById('uacPill').title = t('uacWhy');
     document.getElementById('engineStatusText').textContent = appState.isRunning ? t('running') : t('paused');
@@ -3857,6 +3877,17 @@
         return !!(tree && treeContainsQuery(tree.roots, q));
       });
 
+    if (!q && !defPx && !allRules.length) {
+      box.innerHTML = `<div id="firstProxy" class="empty-state">
+        <h2>${t('firstProxy')}</h2>
+        <p>${t('firstHint')}</p>
+        <div class="actions-bar">
+          <button type="button" id="firstScan" class="btn btn-primary" onclick="switchTab('proxies');document.getElementById('scanLocalProxies').click()">${t('autoDetectBtn')}</button>
+          <button type="button" id="firstManual" class="btn" onclick="switchTab('proxies');openProxyModal(null)">${t('firstManual')}</button>
+        </div>
+      </div>`;
+      return;
+    }
     if (indexed.length === 0) {
       box.innerHTML = `<div class="empty-state">${t(q ? 'noSearchResults' : 'emptyRules')}</div>`;
       return;
@@ -3961,8 +3992,11 @@
 
   function renderProxies() {
     localProxyPicker.render();
+    if (getActiveProfile().rules?.length || !appState.settings.proxies?.length)
+      document.getElementById('firstProxySaved').hidden = true;
     const box = document.getElementById('proxiesContainer');
     const proxies = appState.settings.proxies || [];
+    document.getElementById('btnTestAll').disabled = isTestingAll || !proxies.length;
     const defPx = getDefaultProxy();
 
     if (proxies.length === 0) {
@@ -4979,6 +5013,12 @@
   let engineActionPending = false;
   async function onToggleEngine() {
     if (engineActionPending) return;
+    if (!appState.isRunning && !appState.settings.proxies?.length) {
+      switchTab('proxies');
+      showToast(t('firstRequired'), 'info', 4500);
+      document.getElementById('scanLocalProxies').focus();
+      return;
+    }
     engineActionPending = true;
     const controls = ['engineSwitch', 'uacPill'].map(id => document.getElementById(id));
     controls.forEach(el => el.disabled = true);
@@ -5361,6 +5401,7 @@
     if (!obj) return;
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
     const newPassword = clearPassword ? null : document.getElementById('pxPass').value || null;
+    const first = !appState.settings.proxies.length;
     const res = await rpc('upsertProxy', { proxy: obj, newPassword, clearPassword });
     if (res && res.ok === false && res.error) {
       showToast('保存节点失败: ' + res.error, 'error', 4800);
@@ -5368,6 +5409,8 @@
     }
     closeModal('proxyModal');
     if (res && res.state) applyFullState(res.state);
+    if (first && res?.ok && appState.settings.proxies.length && !getActiveProfile().rules?.length)
+      document.getElementById('firstProxySaved').hidden = false;
   }
 
   function setDefaultProxy(pxId) {
