@@ -49,6 +49,13 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'previewRoute') {
+          window.lastPreview = request.request;
+          const data = { ok: true, result: { action: 'Proxy', reason: 'Parent', proxyName: 'Local <work>',
+            steps: [{ position: 1, ruleName: 'Cursor', ruleId: 'ide', program: 'Cursor.exe', check: 'Match' }] } };
+          queueMicrotask(() => receive({ data: { reqId, data } }));
+          return;
+        }
         if (cmd === 'saveSettings') {
           window.writes.push(request);
           const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
@@ -234,4 +241,47 @@ test('a conditional process cannot promise a single route or a blanket direct ov
   assert.doesNotMatch(await row.innerText(), /改为直连|跟随 Cursor/);
   await row.getByRole('button', { name: /查看连接记录/ }).click();
   assert.ok(await page.locator('#tab-live').isVisible());
+});
+
+test('inspect a process tree with parents and open a narrow unsaved rule draft', async t => {
+  const page = await openRules(t, fixture());
+  await page.getByRole('button', { name: 'node.exe', exact: true }).click();
+  const dialog = page.locator('#routeDialog');
+  await dialog.locator('#routeAddress').fill('203.0.113.6');
+  await dialog.getByRole('button', { name: '查看结果' }).click();
+  assert.match(await dialog.locator('#routeResult').innerText(), /Local <work>/);
+  assert.equal(await dialog.locator('work').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.lastPreview), {
+    program: 'C:\\Tools\\node.exe', parents: ['Cursor.exe'], address: '203.0.113.6', port: 443
+  });
+  await dialog.locator('#routeAdd').click();
+  assert.equal(await page.locator('#rmExe').inputValue(), 'C:\\Tools\\node.exe');
+  assert.equal(await page.locator('#rmPorts').inputValue(), '443');
+  assert.equal(await page.locator('#rmNetworks').inputValue(), '203.0.113.6');
+  assert.equal(await page.locator('#rmSpawnSwitch').getAttribute('aria-checked'), 'false');
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+});
+
+test('freeze, search, compare recorded and current route, invalidate an edited result', async t => {
+  const state = fixture();
+  state.connections = [
+    { id: 1, processName: 'git.exe', matchedRule: 'Old Git', time: '12:00:01', action: 'Block', status: 'Blocked',
+      host: 'example.test', destinationPort: 443, destinationIp: '192.0.2.9', ipVersion: 'IPv4' },
+    { id: 2, processName: 'node.exe', action: 'Proxy', host: 'external.test', destinationPort: 22 }
+  ];
+  const page = await openRules(t, state);
+  await page.locator('#nav-live').click();
+  await page.locator('#freezeActivity').click();
+  await page.evaluate(() => { appState.connections = []; renderConnections(); });
+  await page.locator('#activitySearch').fill('old git');
+  assert.equal(await page.locator('#activityTotal').textContent(), '1 / 2');
+  await page.locator('.destination').click();
+  assert.match(await page.locator('#routeContext').innerText(), /阻止.*Old Git/);
+  assert.equal(await page.locator('#routeAddress').inputValue(), '192.0.2.9');
+  assert.match(await page.locator('#routeResult').innerText(), /代理/);
+  await page.locator('#routePort').fill('123');
+  assert.equal(await page.locator('#routeResult').textContent(), '');
+  await page.keyboard.press('Escape');
+  await page.locator('#freezeActivity').click();
+  assert.equal(await page.locator('#activityTotal').textContent(), '0 / 0');
 });

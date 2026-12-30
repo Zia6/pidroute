@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using PidRoute.Core.Driver;
 using PidRoute.Core.Routing;
 
 namespace PidRoute.Core.Diagnostics;
@@ -8,6 +9,7 @@ internal static class DestinationChecks
 {
     public static void Run(Action<bool, string> check)
     {
+        CheckPreview(check);
         var parent = new ProcessMetadata { Pid = 500, CreationFileTime = 5, ProcessName = "Code.exe" };
         var git = new ProcessMetadata { Pid = 502, ParentPid = 500, CreationFileTime = 8, ProcessName = "git.exe" };
         var limited = new AppRule
@@ -70,5 +72,47 @@ internal static class DestinationChecks
         check(tree[specific.Id].Roots.Single().Status == ProcessTreeNodeStatus.Conditional &&
               tree[generic.Id].TotalConnections == 1 && tree[specific.Id].TotalBytes == 91 && tree[generic.Id].TotalBytes == 3,
             "Process trees mark conditional routes and separate rule traffic even when a PID is reused");
+    }
+
+    private static void CheckPreview(Action<bool, string> check)
+    {
+        var settings = new AppSettings
+        {
+            Proxies = [new() { Id = "px", Name = "Work", Host = "192.0.2.51", Port = 7890,
+                Username = "private-user", Password = "private-password" }]
+        };
+        settings.EnsureValidStructure();
+        settings.ActiveRules = [
+            new() { ProcessName = "git", Enabled = false },
+            new() { ProcessName = "git", TargetPorts = "22" },
+            new() { ProcessName = "git", TargetNetworks = "10.0.0.0/8", Action = RuleAction.Direct },
+            new() { ProcessName = "code", IncludeSpawned = false },
+            new() { ExecutablePath = @"C:\IDE\Code.exe", DisplayName = "Code" }
+        ];
+        using var engine = new WinDivertEngine(settings);
+        var request = new RoutePreviewRequest("git.exe", [@"C:\IDE\Code.exe"], "203.0.113.8", 443);
+        RoutePreview? Evaluate(RoutePreviewRequest input) =>
+            RoutePreview.TryCreate(input, settings, engine.PreviewBypassReason, out _);
+        var inherited = Evaluate(request);
+        check(inherited is { Action: RuleAction.Proxy, Reason: "Parent", ProxyName: "Work" } &&
+              inherited.Steps.Select(s => s.Check).SequenceEqual(
+                  [RuleCheck.Disabled, RuleCheck.Port, RuleCheck.Address, RuleCheck.NoChildren, RuleCheck.Match]) &&
+              !JsonSerializer.Serialize(inherited).Contains("private-", StringComparison.Ordinal),
+            "Offline explanation uses real matching order, records each skip and never returns proxy credentials");
+        check(Evaluate(request with { Address = "10.0.0.3" }) is { Action: RuleAction.Direct, Reason: "Rule" } &&
+              Evaluate(request with { Parents = [] }) is { Action: RuleAction.Direct, Reason: "Default" },
+            "Preview distinguishes an explicit direct rule from the default");
+        check(Evaluate(request with { Address = "192.0.2.51", Port = 7890 })?.Reason == "Upstream" &&
+              new[] { "127.0.0.1", "224.1.2.3", "::1", "fe80::3", "ff02::1" }
+                  .All(ip => Evaluate(request with { Address = ip })?.Reason == "Local"),
+            "Preview respects the engine's proxy endpoint, loopback, link-local and multicast exclusions");
+        check(Evaluate(request with { Address = "example.test" }) is null &&
+              Evaluate(request with { Program = "git,other" }) is null &&
+              Evaluate(request with { Port = 65536 }) is null &&
+              Evaluate(request with { Parents = Enumerable.Repeat("a", 7).ToArray() }) is null,
+            "Preview rejects domains, compound process names, invalid ports and excess parents");
+        settings.ActiveRules[^1].ProxyId = "offline";
+        check(Evaluate(request) is { Action: RuleAction.Block, Reason: "MissingProxy" },
+            "Preview agrees with fail-closed behavior for missing bindings");
     }
 }

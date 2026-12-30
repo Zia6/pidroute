@@ -585,7 +585,7 @@ public sealed class WinDivertEngine : IDisposable
         }
 
         byte dstFirstOctet = (byte)(ip4->DstAddr & 0xFF);
-        if (dstFirstOctet == 127 || dstFirstOctet >= 224)
+        if (IsLocalOrMulticastV4(dstFirstOctet))
         {
             Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -923,6 +923,24 @@ public sealed class WinDivertEngine : IDisposable
     private static unsafe bool IsBothIpv6Loopback(WinDivertNative.WINDIVERT_IPV6HDR* ip6)
         => IsIpv6Loopback(ip6->SrcAddr) && IsIpv6Loopback(ip6->DstAddr);
 
+    private static bool IsLocalOrMulticastV4(byte firstOctet) => firstOctet == 127 || firstOctet >= 224;
+
+    // Use the same address and endpoint exemptions as the two packet paths, without opening a socket.
+    internal unsafe string? PreviewBypassReason(ConnectionTarget target)
+    {
+        var bytes = target.Address.GetAddressBytes();
+        if (bytes.Length == 4)
+        {
+            if (IsConfiguredProxyEndpointV4(BitConverter.ToUInt32(bytes), target.Port)) return "Upstream";
+            return IsLocalOrMulticastV4(bytes[0]) ? "Local" : null;
+        }
+        fixed (byte* address = bytes)
+        {
+            if (IsConfiguredProxyEndpointV6(address, target.Port)) return "Upstream";
+            return IsIpv6LocalOrMulticast(address) ? "Local" : null;
+        }
+    }
+
     private static unsafe bool IsIpv6LocalOrMulticast(byte* a)
     {
         if (IsIpv6Loopback(a)) return true;
@@ -956,6 +974,7 @@ public sealed class WinDivertEngine : IDisposable
             MatchedRuleId = eval.MatchedRule?.Id,
             MatchedRule = eval.MatchedRule?.DisplayName,
             AncestryPath = eval.FormatAncestryBreadcrumb(),
+            ObservedChain = eval.AncestryChain,
             ProxyName = proxyName,
             Host = !string.IsNullOrEmpty(dnsDom) ? $"{dnsDom} ({dstIp})" : dstIp.ToString(),
             DestinationIp = dstIp.ToString(),
@@ -998,6 +1017,10 @@ public sealed class WinDivertEngine : IDisposable
             return _cachedRuleTrees;
         }
     }
+
+    internal string[]? GetObservedProgramChain(long connectionId) =>
+        _recentConnections.FirstOrDefault(c => c.Id == connectionId)?.ObservedChain?
+            .Reverse().Select(p => string.IsNullOrWhiteSpace(p.FullPath) ? p.ProcessName : p.FullPath).ToArray();
 
     public List<object> GetRecentConnectionsSnapshot()
     {

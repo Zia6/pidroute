@@ -47,7 +47,7 @@ public interface IRuleMatcher
 /// </summary>
 public sealed class ProcessRuleMatcher : IRuleMatcher
 {
-    private const int MaxAncestorDepth = 6;
+    internal const int MaxAncestorDepth = 6;
 
     public RuleEvaluationResult Evaluate(
         uint pid,
@@ -56,6 +56,16 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         uint selfPid = 0,
         Func<uint, long, ProcessMetadata?>? parentLookup = null,
         ConnectionTarget? target = null)
+        => EvaluateCore(pid, rules, processLookup, selfPid, parentLookup, target, trace: null);
+
+    internal static RuleEvaluationResult EvaluateCore(
+        uint pid,
+        IReadOnlyList<AppRule> rules,
+        Func<uint, ProcessMetadata?> processLookup,
+        uint selfPid,
+        Func<uint, long, ProcessMetadata?>? parentLookup,
+        ConnectionTarget? target,
+        List<RuleTraceStep>? trace)
     {
         if (pid == 0 || (selfPid != 0 && pid == selfPid))
             return new RuleEvaluationResult(RuleAction.Direct, null, null);
@@ -64,13 +74,9 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         if (leaf is null)
             return new RuleEvaluationResult(RuleAction.Direct, null, null, IsUnknownProcess: true);
 
-        // 1. Direct match against the leaf process itself
-        foreach (var rule in rules)
-        {
-            if (!rule.Enabled) continue;
-            if (MatchesSingleProcess(leaf, rule) && MatchesDestination(rule, target))
-                return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: [leaf]);
-        }
+        var direct = FirstMatch(leaf, rules, inherited: false, target, trace);
+        if (direct is not null)
+            return new RuleEvaluationResult(direct.Action, direct, leaf, AncestryChain: [leaf]);
 
         // 2. Ancestor chain evaluation for rules that opt into IncludeSpawned
         var chainFromLeaf = new List<ProcessMetadata>(MaxAncestorDepth + 1) { leaf };
@@ -97,14 +103,11 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
             }
             chainFromLeaf.Add(parentMeta);
 
-            foreach (var rule in rules)
+            var inherited = FirstMatch(parentMeta, rules, inherited: true, target, trace);
+            if (inherited is not null)
             {
-                if (!rule.Enabled || !rule.IncludeSpawned) continue;
-                if (MatchesSingleProcess(parentMeta, rule) && MatchesDestination(rule, target))
-                {
-                    chainFromLeaf.Reverse();
-                    return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: chainFromLeaf);
-                }
+                chainFromLeaf.Reverse();
+                return new RuleEvaluationResult(inherited.Action, inherited, leaf, AncestryChain: chainFromLeaf);
             }
 
             childCreation = parentMeta.CreationFileTime;
@@ -114,10 +117,24 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         return new RuleEvaluationResult(RuleAction.Direct, null, leaf);
     }
 
-    // Without a destination the process tree can only identify the first candidate.
-    // It marks conditional candidates explicitly instead of promising one route for every site.
-    private static bool MatchesDestination(AppRule rule, ConnectionTarget? target)
-        => target is null || rule.Destinations.Matches(target.Value);
+    // The process tree asks for the first possible candidate without a destination.
+    // Packet workers never allocate explanation steps. Only the offline preview requests them.
+    private static AppRule? FirstMatch(ProcessMetadata process, IReadOnlyList<AppRule> rules,
+        bool inherited, ConnectionTarget? target, List<RuleTraceStep>? trace)
+    {
+        for (int i = 0; i < rules.Count; i++)
+        {
+            var rule = rules[i];
+            if (trace is null && (!rule.Enabled || (inherited && !rule.IncludeSpawned))) continue;
+            if (!MatchesSingleProcess(process, rule)) continue;
+            var reason = !rule.Enabled ? RuleCheck.Disabled
+                : inherited && !rule.IncludeSpawned ? RuleCheck.NoChildren
+                : target is null ? RuleCheck.Match : rule.Destinations.Test(target.Value);
+            trace?.Add(new(i + 1, rule.Id, rule.DisplayName, process.ProcessName, reason));
+            if (reason == RuleCheck.Match) return rule;
+        }
+        return null;
+    }
 
     public static bool MatchesSingleProcess(ProcessMetadata proc, AppRule rule)
     {

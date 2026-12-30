@@ -44,7 +44,7 @@ public static class UpdateService
     public static string GetCurrentVersionString()
     {
         var ver = typeof(UpdateService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.6.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.7.0";
     }
 
     public static bool IsInstalledEdition()

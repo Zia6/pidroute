@@ -664,6 +664,20 @@ public sealed class MainForm : Form
                 RelaunchAsAdmin();
                 break;
 
+            case "getConnectionPrograms":
+                SendReply(reqId, new { programs = _engine.GetObservedProgramChain(msg.GetProperty("id").GetInt64()) });
+                break;
+
+            case "previewRoute":
+            {
+                var request = msg.GetProperty("request").Deserialize<RoutePreviewRequest>(JsonOpts);
+                string? error = "Program";
+                var result = request is null ? null
+                    : RoutePreview.TryCreate(request, _settings, _engine.PreviewBypassReason, out error);
+                SendReply(reqId, new { ok = result is not null, result, error });
+                break;
+            }
+
             case "saveSettings":
             {
                 var settingsJson = msg.GetProperty("settings").GetRawText();

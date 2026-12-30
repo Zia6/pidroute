@@ -1,0 +1,68 @@
+using System.Text.Json.Serialization;
+
+namespace PidRoute.Core.Routing;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
+internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address }
+
+internal sealed record RuleTraceStep(int Position, string RuleId, string RuleName, string Program, RuleCheck Check);
+
+internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, string? Address, int Port);
+
+/// <summary>
+/// A read-only explanation based solely on supplied process names/paths and the current profile.
+/// The first parent is the immediate launcher. Never probe files, resolve host names or contact a server.
+/// </summary>
+internal sealed record RoutePreview(
+    RuleAction Action, string Reason, string? RuleId, string? ProxyName, IReadOnlyList<RuleTraceStep> Steps)
+{
+    public static RoutePreview? TryCreate(RoutePreviewRequest request, AppSettings settings,
+        Func<ConnectionTarget, string?> bypass, out string? error)
+    {
+        error = null;
+        if (request.Port is < 1 or > 65535) { error = "Port"; return null; }
+        if (!DestinationFilter.TryParseAddress(request.Address?.Trim() ?? "", out var address))
+        { error = "Address"; return null; }
+
+        var parents = request.Parents ?? [];
+        if (parents.Length > ProcessRuleMatcher.MaxAncestorDepth)
+        { error = "Parents"; return null; }
+
+        var chain = new ProcessMetadata[1 + parents.Length];
+        for (int i = 0; i < chain.Length; i++)
+        {
+            var entry = (i == 0 ? request.Program : parents[i - 1])?.Trim().Trim('"').Replace('/', '\\');
+            if (string.IsNullOrWhiteSpace(entry) || entry.Length > 1024 || entry.Any(char.IsControl)
+                || entry.IndexOfAny(['*', '?', '"', '<', '>', '|']) >= 0 || entry.EndsWith('\\')
+                || (entry.Contains('\\') ? !Path.IsPathFullyQualified(entry) : entry.IndexOfAny([',', ';', ':']) >= 0))
+            { error = i == 0 ? "Program" : "Parents"; return null; }
+
+            chain[i] = new ProcessMetadata
+            {
+                Pid = (uint)(100 + i),
+                ParentPid = i + 1 == chain.Length ? 0 : (uint)(101 + i),
+                ProcessName = Path.GetFileName(entry),
+                FullPath = entry.Contains('\\') ? entry : ""
+            };
+        }
+
+        var target = new ConnectionTarget(address, (ushort)request.Port);
+        if (bypass(target) is { } reason)
+            return new(RuleAction.Direct, reason, null, null, []);
+
+        var steps = new List<RuleTraceStep>();
+        var evaluation = ProcessRuleMatcher.EvaluateCore(chain[0].Pid, settings.ActiveRules,
+            id => chain[id - 100], 0, null, target, steps);
+        if (evaluation.MatchedRule is not { } rule)
+            return new(RuleAction.Direct, "Default", null, null, steps);
+
+        var source = evaluation.AncestryChain?.Count > 1 ? "Parent" : "Rule";
+        if (evaluation.Action != RuleAction.Proxy)
+            return new(evaluation.Action, source, rule.Id, null, steps);
+
+        var resolution = RoutingPolicyService.ResolveProxy(settings, rule);
+        return resolution.Proxy is null
+            ? new(RuleAction.Block, "MissingProxy", rule.Id, null, steps)
+            : new(RuleAction.Proxy, source, rule.Id, resolution.Proxy.Name, steps);
+    }
+}

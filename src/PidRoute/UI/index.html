@@ -1311,6 +1311,45 @@
   .direct-dialog::backdrop { background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(4px); }
   .direct-dialog .modal-dialog { width: min(440px, 90vw); }
   .direct-dialog .modal-content { line-height: 1.6; overflow-wrap: anywhere; }
+  #routeDialog .modal-dialog { width: min(555px, 94vw); max-height: 92vh; }
+  #routeDialog .modal-content { gap: 12px; }
+  #routeDialog .modal-head { gap: 12px; }
+  #routeDialog .modal-head small { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
+  #routeDialog details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+  #routeDialog textarea {
+    width: 100%; height: 68px; resize: vertical; background: #0b0b0e; margin-top: 6px;
+    border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px; color: var(--text-primary);
+    font: 12px/1.45 var(--font-mono, monospace); user-select: text;
+  }
+  #routeDialog .grid-2 > * { min-width: 0; }
+  #routeProgram { min-width: 0; }
+  #routeContext, #routeHint { color: var(--text-secondary); font-size: 12px; }
+  #routeContext:empty, #routeResult:empty { display: none; }
+  #routeContext { padding: 8px 12px; border-left: 2px solid #85abf5; background: rgba(114,162,244,.07); }
+  .route-answer { border-radius: 9px; background: rgba(255,255,255,.045); padding: 11px 13px; }
+  .route-answer strong { font-size: 15px; display: block; margin-bottom: 4px; }
+  .route-answer small { display: block; color: var(--text-secondary); font-size: 12px; }
+  .route-answer.proxy strong { color: #78dfb4; }
+  .route-answer.block strong, .route-error { color: #ffab9d; }
+  .route-step {
+    width: 100%; display: flex; align-items: center; gap: 10px; color: var(--text-secondary);
+    background: transparent; border: 0; border-bottom: 1px solid var(--border-hairline);
+    padding: 9px 3px; cursor: pointer; font-size: 12px; text-align: left;
+  }
+  .route-step:hover { background: rgba(255,255,255,.035); }
+  .route-step span:first-child { flex: 1; color: #a6caff; }
+  .route-step.is-match span:last-child { color: #78dfb4; }
+  .route-tree-btn, button.destination { cursor: pointer; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
+  .route-tree-btn:hover, button.destination:hover .cell-host { color: #a6caff; text-decoration: underline; }
+  button.destination { width: 100%; padding: 0; }
+  #tab-live .search-box { flex: 1; width: auto; min-width: 0; }
+  #freezeActivity[aria-pressed="true"] { color: #ffce90; }
+  #tab-rules .search-box { min-width: 100px; flex: 1; max-width: 360px; }
+  #rulesSummaryMeta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #testRouteBtn { flex-shrink: 0; }
+  .route-input-group { display: flex; gap: 8px; }
+  .route-input-group .btn { flex-shrink: 0; }
+
   #directTitle { overflow-wrap: anywhere; }
   .direct-label, .direct-effect { color: var(--text-secondary); font-size: 12px; }
   .direct-target {
@@ -1780,6 +1819,10 @@
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input id="ruleSearchInput" type="text" placeholder="筛选应用或进程..." oninput="renderRules()" />
         </div>
+        <button type="button" class="btn btn-sm" id="testRouteBtn" onclick="openRoutePreview()">
+          <svg viewBox="0 0 24 24"><path d="M4 4v13a3 3 0 0 0 3 3h12M4 9h10a3 3 0 0 0 3-3V3M14 17l3 3-3 3"/></svg>
+          <span data-i18n="testRoute">检查规则</span>
+        </button>
         <div id="rulesSummaryMeta" class="summary-meta"></div>
       </div>
 
@@ -1833,6 +1876,14 @@
             <span id="btnClearConn">清空</span>
           </button>
         </div>
+      </div>
+      <div class="sub-toolbar">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input id="activitySearch" type="search" oninput="renderConnections()" />
+        </div>
+        <span id="activityTotal" class="summary-meta"></span>
+        <button type="button" id="freezeActivity" class="btn btn-sm" aria-pressed="false" onclick="toggleActivityFreeze()"></button>
       </div>
       <div class="scroll-area">
         <div class="inset-surface table-scroll">
@@ -2192,6 +2243,46 @@
     </div>
   </div>
 
+  <dialog id="routeDialog" class="direct-dialog" aria-labelledby="routeTitle">
+    <form class="modal-dialog" onsubmit="event.preventDefault(); runRoutePreview()" oninput="invalidateRoutePreview()">
+      <div class="modal-head">
+        <span id="routeTitle" data-i18n="testRoute">检查规则</span>
+        <small data-i18n="previewLocal"></small>
+      </div>
+      <div class="modal-content">
+        <div id="routeContext"></div>
+        <div class="field">
+          <label for="routeProgram" data-i18n="previewProgram"></label>
+          <div class="route-input-group">
+            <input type="text" id="routeProgram" maxlength="1024" spellcheck="false" placeholder="C:\Tools\git.exe" required />
+            <button type="button" class="btn" onclick="pickPreviewProgram()" data-i18n="previewBrowse"></button>
+          </div>
+        </div>
+        <details id="routeFamily">
+          <summary data-i18n="previewParents"></summary>
+          <textarea id="routeParents" spellcheck="false" maxlength="6250" placeholder="C:\Tools\Code.exe"></textarea>
+        </details>
+        <div class="grid-2">
+          <div class="field">
+            <label for="routeAddress" data-i18n="previewAddress"></label>
+            <input type="text" id="routeAddress" spellcheck="false" maxlength="64" placeholder="192.0.2.1" required />
+          </div>
+          <div class="field">
+            <label for="routePort" data-i18n="previewPort"></label>
+            <input type="number" id="routePort" min="1" max="65535" step="1" value="443" required />
+          </div>
+        </div>
+        <div id="routeHint"></div>
+        <div role="status" id="routeResult" aria-live="polite"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-i18n="previewDone" onclick="document.getElementById('routeDialog').close()"></button>
+        <button type="button" class="btn" id="routeAdd" data-i18n="previewAdd" onclick="ruleFromPreview()" style="display:none"></button>
+        <button class="btn btn-primary" type="submit" data-i18n="previewRun"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="directDialog" class="direct-dialog" aria-labelledby="directTitle" aria-describedby="directScope directChildren directEffect directWhen">
     <form method="dialog" class="modal-dialog">
       <div class="modal-head" id="directTitle"></div>
@@ -2272,6 +2363,21 @@
       lblRelayPort: '本地中继端口',
       relayHint: '一般无需修改。暂停并重新开启分流后生效。',
       ruleTitle: '应用规则',
+      testRoute: '检查规则', previewLocal: '只在本机推演，不会发起连接', previewBrowse: '选择程序',
+      previewProgram: '程序路径或名称', previewAddress: '目标 IP 地址', previewPort: 'TCP 端口',
+      previewParents: '启动它的程序（可选，每行一个，最近的在前）',
+      previewHint: '使用当前方案检查新连接。只填程序名时，无法判断路径和文件夹规则。',
+      previewStopped: '分流已暂停。以下是开启后的预计结果。', previewDone: '关闭', previewRun: '查看结果',
+      previewAdd: '为此目标添加规则', previewMatch: '已匹配', previewDisabled: '规则已关闭',
+      previewNoChildren: '仅限主程序', previewPortMiss: '端口不符', previewAddressMiss: '地址不符',
+      previewRule: '该程序使用下方匹配的规则。', previewParent: '程序本身没有匹配，使用启动它的程序的规则。',
+      previewDefault: '没有符合条件的规则，默认直连。', previewMissingProxy: '匹配到代理规则，但没有可用的代理配置，因此阻止连接。',
+      previewLocalAddress: '本机回环或保留地址不经过应用规则。', previewUpstream: '这是已配置的代理地址。为避免循环连接，PidRoute 会跳过它。',
+      invalidProgram: '请填写程序名或完整路径。', invalidAddress: '请输入完整的 IPv4 或 IPv6 地址，不能填域名或网段。',
+      invalidParents: '请逐行填写程序名或完整路径，最多 6 层。', invalidPort: '请输入 1 到 65535 之间的端口。',
+      observed: '当时的记录', observedHint: '只带入当时记录到的程序链。下方按当前规则重新检查。',
+      activitySearch: '搜索程序、规则、地址、端口或代理…', freezeActivity: '暂停刷新', resumeActivity: '继续刷新',
+      activityHint: '点击目标地址查看当前规则。暂停刷新不会停止分流。',
       targetHeading: '限定目标地址和端口（可选）',
       targetNetworks: '目标 IP 或网段',
       targetPorts: '目标 TCP 端口',
@@ -2379,6 +2485,21 @@
       lblRelayPort: 'Local relay port',
       relayHint: 'Usually left unchanged. Pause and resume routing to apply.',
       ruleTitle: 'Application rule',
+      testRoute: 'Check rules', previewLocal: 'Offline preview. No connection is made.', previewBrowse: 'Browse',
+      previewProgram: 'Program path or name', previewAddress: 'Destination IP', previewPort: 'TCP port',
+      previewParents: 'Parent programs (optional, one per line, nearest first)',
+      previewHint: 'Uses the current profile for new connections. Provide full paths to include file and folder rules.',
+      previewStopped: 'Routing is paused. This shows what would happen when enabled.', previewDone: 'Close', previewRun: 'Check route',
+      previewAdd: 'Add a rule for this target', previewMatch: 'Matched', previewDisabled: 'Rule disabled',
+      previewNoChildren: 'Main app only', previewPortMiss: 'Different port', previewAddressMiss: 'Different address',
+      previewRule: 'The application matches the rule below.', previewParent: 'No rule matched the application directly. It inherits a parent rule.',
+      previewDefault: 'No eligible rule matched. The default is Direct.', previewMissingProxy: 'The matched rule has no configured proxy. The connection is blocked.',
+      previewLocalAddress: 'Loopback and reserved destinations skip application rules.', previewUpstream: 'This is a configured proxy endpoint. PidRoute skips it to prevent loops.',
+      invalidProgram: 'Provide a program name or absolute path.', invalidAddress: 'Enter a single IPv4 or IPv6 address, not a hostname or network.',
+      invalidParents: 'Use up to six program names or absolute paths, one per line.', invalidPort: 'Use a port between 1 and 65535.',
+      observed: 'Recorded', observedHint: 'The recorded chain may be partial. Results below use current rules.',
+      activitySearch: 'Search apps, rules, hosts, ports or proxies…', freezeActivity: 'Pause view', resumeActivity: 'Resume view',
+      activityHint: 'Click a destination to check current rules. Pausing the view keeps routing active.',
       targetHeading: 'Limit by destination (optional)',
       targetNetworks: 'Destination IP or network',
       targetPorts: 'Destination TCP ports',
@@ -2478,6 +2599,8 @@
   let editingRuleIcon = null;
   let editingRuleScope = 'ExactPath';
   let liveFilter = 'ALL';
+  let frozenConnections = null;
+  let routeRevision = 0;
   const testingProxyIds = new Set();
   let isTestingAll = false;
   let isCheckingUpdate = false;
@@ -2688,6 +2811,11 @@
     if (!isTestingAll) document.getElementById('btnTestAllLabel').textContent = t('testAllBtn');
     document.getElementById('btnAddProxy').textContent = t('addProxyBtn');
     document.getElementById('titleLive').textContent = t('titleLive');
+    const search = document.getElementById('activitySearch');
+    search.placeholder = t('activitySearch');
+    search.setAttribute('aria-label', t('activitySearch'));
+    document.getElementById('freezeActivity').title = t('activityHint');
+    document.getElementById('routeParents').setAttribute('aria-label', t('previewParents'));
     document.getElementById('descLive').textContent = t('descLive');
     document.getElementById('btnClearConn').textContent = t('clearBtn');
     document.getElementById('discoverModalTitle').textContent = t('discoverTitle');
@@ -2871,10 +2999,11 @@
     return { route, markup: badge + warning + reason };
   }
 
-  function renderTreeNodesRecursive(rule, nodes, isRootLevel, rulesById) {
+  function renderTreeNodesRecursive(rule, nodes, isRootLevel, rulesById, parents = []) {
     if (!nodes || nodes.length === 0) return '';
     return nodes.map(node => {
       const decision = treeDecision(rule, node, rulesById);
+      const family = [node.executablePath || node.processName, ...parents];
       const dotClass = node.isExited ? 'hollow' : decision.route.toLowerCase();
       const seconds = node.exitedAgoSeconds;
       const exited = !seconds ? t('nodeExited') : appState.settings.language === 'en'
@@ -2895,7 +3024,7 @@
         : '';
 
       const childrenHtml = (node.children && node.children.length > 0)
-        ? `<div class="pt-children">${renderTreeNodesRecursive(rule, node.children, false, rulesById)}</div>`
+        ? `<div class="pt-children">${renderTreeNodesRecursive(rule, node.children, false, rulesById, family)}</div>`
         : '';
 
       const rowHtml = `
@@ -2903,7 +3032,7 @@
           <div class="pt-left">
             <div class="pt-identity" title="${escapeHtml(node.executablePath || node.processName)}">
               <span class="pt-node-dot ${dotClass}"></span>
-              <span class="pt-proc-name mono">${escapeHtml(node.processName)}</span>
+              <button type="button" class="pt-proc-name mono route-tree-btn" title="${t('testRoute')}" data-family="${escapeHtml(JSON.stringify(family))}" onclick="openRoutePreview(JSON.parse(this.dataset.family))">${escapeHtml(node.processName)}</button>
               <span class="pt-pid mono">PID ${node.pid}</span>
               ${ghostBadge}
             </div>
@@ -3301,13 +3430,124 @@
     renderConnections();
   }
 
+  function invalidateRoutePreview() {
+    routeRevision++;
+    document.getElementById('routeResult').replaceChildren();
+    document.getElementById('routeAdd').style.display = 'none';
+  }
+
+  function openRoutePreview(programs = [], connection = null) {
+    invalidateRoutePreview();
+    const dialog = document.getElementById('routeDialog');
+    document.getElementById('routeProgram').value = programs[0] || '';
+    document.getElementById('routeFamily').open = programs.length > 1;
+    document.getElementById('routeParents').value = programs.slice(1, 7).join('\n');
+    document.getElementById('routeAddress').value = connection?.destinationIp || '';
+    document.getElementById('routePort').value = connection?.destinationPort || 443;
+    document.getElementById('routeContext').textContent = connection ?
+      [t('observed'), connection.time, t(connection.action), connection.proxyName, connection.matchedRule,
+       t('observedHint')].filter(Boolean).join(' · ') : '';
+    document.getElementById('routeHint').textContent = [!appState.isRunning && t('previewStopped'), t('previewHint')].filter(Boolean).join(' ');
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector('.modal-content').scrollTop = 0;
+    document.getElementById(programs[0] ? 'routeAddress' : 'routeProgram').focus();
+    if (connection?.destinationIp) runRoutePreview();
+  }
+
+  async function pickPreviewProgram() {
+    const picked = await rpc('pickExe');
+    if (!picked?.picked) return;
+    invalidateRoutePreview();
+    document.getElementById('routeProgram').value = picked.executablePath;
+  }
+
+  async function inspectConnection(id) {
+    const record = (frozenConnections ?? appState.connections ?? []).find(c => String(c.id) === id);
+    if (!record) return;
+    const revision = ++routeRevision;
+    const data = Number.isSafeInteger(record.id) ? await rpc('getConnectionPrograms', { id: record.id }) : null;
+    if (revision !== routeRevision || currentTab !== 'live') return;
+    const names = record.ancestryPath?.split(' ▸ ').reverse();
+    openRoutePreview(data?.programs?.length ? data.programs : (names || [record.processName]), record);
+  }
+
+  function previewInput() {
+    return {
+      program: document.getElementById('routeProgram').value.trim().replace(/^"|"$/g, ''),
+      parents: document.getElementById('routeParents').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
+      address: document.getElementById('routeAddress').value.trim(),
+      port: Number(document.getElementById('routePort').value)
+    };
+  }
+
+  async function runRoutePreview() {
+    const revision = ++routeRevision;
+    const response = await rpc('previewRoute', { request: previewInput() });
+    const dialog = document.getElementById('routeDialog');
+    if (revision !== routeRevision || !dialog.open) return;
+    const target = document.getElementById('routeResult');
+    document.getElementById('routeAdd').style.display = 'none';
+    if (!response?.ok) {
+      target.innerHTML = `<div class="route-error">${escapeHtml(t('invalid' + (response?.error || 'Program')))}</div>`;
+    } else {
+      const { action, reason, proxyName, steps } = response.result;
+      const explanation = reason === 'Local' ? 'LocalAddress' : reason;
+      const heading = [t(action), proxyName].filter(Boolean).join(' · ');
+      const lines = steps.map(step => {
+        const check = ['Port', 'Address'].includes(step.check) ? step.check + 'Miss' : step.check;
+        return `<button type="button" data-rule="${escapeHtml(step.ruleId)}" class="route-step ${check === 'Match' ? 'is-match' : ''}"
+          onclick="document.getElementById('routeDialog').close(); jumpToRuleTree(this.dataset.rule)">
+          <span>#${step.position} · ${escapeHtml(step.ruleName || step.program)} ↗</span>
+          <span>${escapeHtml(step.program)}</span><span>${escapeHtml(t('preview' + check))}</span></button>`;
+      }).join('');
+      target.innerHTML = `<div class="route-answer ${action.toLowerCase()}"><strong>${escapeHtml(heading)}</strong>
+        <small>${escapeHtml(t('preview' + explanation))}</small></div>${lines}`;
+      if (reason !== 'Local' && reason !== 'Upstream') {
+        document.getElementById('routeAdd').style.display = '';
+      }
+    }
+    target.firstElementChild?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function ruleFromPreview() {
+    const { program, address, port } = previewInput();
+    document.getElementById('routeDialog').close();
+    const file = program.split(/[\\/]/).pop();
+    openRuleModal(null);
+    document.getElementById('rmName').value = `${file} · ${address}`;
+    document.getElementById('rmProc').value = file;
+    if (file !== program) {
+      document.getElementById('rmExe').value = program;
+      selectRuleScope('ExactPath');
+    }
+    document.getElementById('rmTargets').open = true;
+    document.getElementById('rmNetworks').value = address;
+    document.getElementById('rmPorts').value = String(port);
+    setRuleSpawn(false);
+  }
+
+  function toggleActivityFreeze() {
+    frozenConnections = frozenConnections === null ? [...(appState.connections || [])] : null;
+    renderConnections();
+  }
+
   function renderConnections() {
     const tbody = document.getElementById('connTableBody');
     const empty = document.getElementById('connEmpty');
-    let list = appState.connections || [];
+    const all = frozenConnections ?? appState.connections ?? [];
+    const query = document.getElementById('activitySearch').value.trim().toLowerCase();
+    const button = document.getElementById('freezeActivity');
+    button.textContent = t(frozenConnections ? 'resumeActivity' : 'freezeActivity');
+    button.setAttribute('aria-pressed', String(frozenConnections !== null));
+    let list = !query ? all : all.filter(c =>
+      [c.processName, c.pid, c.matchedRule, c.ancestryPath, c.proxyName, c.host, c.destinationIp,
+       c.destinationPort, c.status, t(c.status), c.action, t(c.action)]
+        .some(value => String(value ?? '').toLowerCase().includes(query)));
     if (liveFilter === 'Proxy') list = list.filter(c => c.action === 'Proxy');
     else if (liveFilter === 'Block') list = list.filter(c => c.action === 'Block');
     else if (liveFilter === 'IPv6') list = list.filter(c => c.ipVersion === 'IPv6');
+    document.getElementById('activityTotal').textContent = `${list.length} / ${all.length}`;
+    empty.textContent = t(all.length ? 'noSearchResults' : 'connEmpty');
 
     if (list.length === 0) {
       tbody.innerHTML = '';
@@ -3336,9 +3576,9 @@
               ${ruleSub}
               ${ancestrySub}
             </td>
-            <td><div class="destination mono" title="${escapeHtml(c.host + ':' + c.destinationPort)}">
-              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort}</span>${v6Tag}
-            </div></td>
+            <td><button type="button" class="destination mono" data-connection="${escapeHtml(String(c.id))}" onclick="inspectConnection(this.dataset.connection)" title="${escapeHtml(c.host + ':' + c.destinationPort + ' · ' + t('testRoute'))}">
+              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort} ↗</span>${v6Tag}
+            </button></td>
             <td class="cell-route">${routeBadge}</td>
             <td class="mono cell-latency">${lat}</td>
             <td class="mono cell-traffic"><span>↑ ${formatBytes(c.sent)}</span><span>↓ ${formatBytes(c.received)}</span></td>
@@ -3678,7 +3918,10 @@
     ev.stopPropagation();
     const profile = getActiveProfile();
     const rule = profile.rules[idx];
-    const items = [{ label: t('duplicateRule'), onSelect: () => openRuleModal(idx, true) }];
+    const items = [
+      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || '']) },
+      { label: t('duplicateRule'), onSelect: () => openRuleModal(idx, true) }
+    ];
     const move = (label, to) => {
       if (to < 0 || to >= profile.rules.length || to === idx) return;
       items.push({ label: t(label), onSelect() {
@@ -4130,6 +4373,7 @@
 
   async function clearConnections() {
     await rpc('clearConnections');
+    frozenConnections = null;
     appState.connections = [];
     renderConnections();
   }

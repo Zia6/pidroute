@@ -114,6 +114,14 @@ The first matching rule for the program wins. If none matches, PidRoute checks e
 
 The tree labels conditional routes **By destination**. Traffic totals are attributed to the rule that handled each connection. **Back up before downgrading.** Versions before v0.6 ignore destination limits and may apply a narrow rule to every destination.
 
+### Check why a connection takes a route
+
+Choose **Check rules** or click a program in the process tree. Enter an IP and TCP port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.
+
+This offline preview uses the current profile and does not test connectivity. Search or pause the activity view and select a destination to compare its recorded action with current rules. The recorded chain can be partial. Add any missing parent paths manually. **Add a rule for this target** creates an unsaved draft for one program, IP and port.
+
+![Check the route inherited by a child process](./docs/images/check_route.png)
+
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.

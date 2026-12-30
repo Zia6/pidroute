@@ -52,13 +52,17 @@ internal sealed class DestinationFilter
         => string.IsNullOrWhiteSpace(networks) && string.IsNullOrWhiteSpace(ports)
             ? Any : new(networks, ports);
 
-    public bool Matches(ConnectionTarget target)
+    public bool Matches(ConnectionTarget target) => Test(target) == RuleCheck.Match;
+
+    public RuleCheck Test(ConnectionTarget target)
     {
-        if (this == Any) return true;
+        if (this == Any) return RuleCheck.Match;
         if ((_ports.Count != 0 && !Contains(_ports, target.Port)) || Contains(_excludedPorts, target.Port))
-            return false;
+            return RuleCheck.Port;
         var address = target.Address.IsIPv4MappedToIPv6 ? target.Address.MapToIPv4() : target.Address;
-        return (_networks.Count == 0 || Contains(_networks, address)) && !Contains(_excludedNetworks, address);
+        if ((_networks.Count != 0 && !Contains(_networks, address)) || Contains(_excludedNetworks, address))
+            return RuleCheck.Address;
+        return RuleCheck.Match;
     }
 
     private static bool Contains(List<IPNetwork> networks, IPAddress address)

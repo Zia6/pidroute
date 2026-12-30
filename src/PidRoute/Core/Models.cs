@@ -199,6 +199,9 @@ public sealed class ConnectionRecord
     public string? MatchedRuleId { get; init; }
     public string? MatchedRule { get; init; }
     public string? AncestryPath { get; init; }
+    // Retain the observed portion of the process chain in memory until this connection rolls off.
+    // It is read on demand by the inspector, never included in logs or the polling response.
+    internal IReadOnlyList<ProcessMetadata>? ObservedChain { get; init; }
     public string? ProxyName { get; set; }
     public string Host { get; set; } = "";
     public string DestinationIp { get; init; } = "";
