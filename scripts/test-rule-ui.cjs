@@ -49,6 +49,22 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'pickProfile') {
+          const file = { name: 'Work', proxyLabels: ['Local <test>'], rules: [
+            { name: 'Git <script>', action: 'Proxy', proxySlot: 0, program: 'git.exe',
+              includeSpawned: true, enabled: true, networks: '10.0.0.0/8', ports: '443' },
+            { name: 'Node', action: 'Proxy', proxySlot: null, program: 'node.exe', enabled: false }
+          ] };
+          queueMicrotask(() => receive({ data: { reqId, data: { ok: true, token: 'preview', file } } }));
+          return;
+        }
+        if (cmd === 'importProfile' || cmd === 'switchProfile') {
+          window.writes.push(request);
+          if (cmd === 'importProfile') state.settings.profiles.push({ id: 'prof-new', name: request.name, rules: [] });
+          else state.settings.activeProfileId = request.profileId;
+          queueMicrotask(() => receive({ data: { reqId, data: { ok: true, state: structuredClone(state) } } }));
+          return;
+        }
         if (cmd === 'previewRoute') {
           window.lastPreview = request.request;
           const data = { ok: true, result: { action: 'Proxy', reason: 'Parent', proxyName: 'Local <work>',
@@ -284,4 +300,52 @@ test('freeze, search, compare recorded and current route, invalidate an edited r
   await page.keyboard.press('Escape');
   await page.locator('#freezeActivity').click();
   assert.equal(await page.locator('#activityTotal').textContent(), '0 / 0');
+});
+
+test('duplicate and rename preserve independent rule IDs and original conditions', async t => {
+  const state = fixture();
+  state.settings.profiles[0].rules[0].targetPorts = '22';
+  const page = await openRules(t, state);
+  await page.locator('#manageProfiles').click();
+  await page.getByText('复制并切换').click();
+  await page.locator('#dlgInput').fill('On the road');
+  await page.locator('#dlgOkBtn').click();
+  const result = await page.evaluate(() => appState.settings);
+  const [original, copy] = result.profiles;
+  assert.equal(copy.name, 'On the road');
+  assert.equal(result.activeProfileId, copy.id);
+  assert.equal(original.rules[0].id, 'ide');
+  assert.notEqual(copy.rules[0].id, 'ide');
+  assert.equal(copy.rules[0].targetPorts, '22');
+  await page.locator('#manageProfiles').click();
+  await page.getByText('重命名').click();
+  await page.locator('#dlgInput').fill('Work');
+  await page.locator('#dlgOkBtn').click();
+  await page.getByText(/不重复/).waitFor();
+  assert.equal(await page.evaluate(() => window.writes.length), 1);
+});
+
+test('import displays untrusted labels as text, requires local proxy mapping and does not auto-activate', async t => {
+  const page = await openRules(t, fixture());
+  await page.locator('#manageProfiles').click();
+  await page.getByRole('button', { name: '导入方案', exact: true }).click();
+  const dialog = page.locator('#importDialog');
+  await dialog.waitFor();
+  assert.equal(await dialog.locator('script, test').count(), 0);
+  assert.match(await dialog.innerText(), /Git <script>.*代理/);
+  assert.equal(await dialog.locator('#importName').inputValue(), 'Work (2)');
+  await dialog.locator('#commitImport').click();
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await dialog.locator('#map-default').selectOption('p');
+  await dialog.locator('#map-0').selectOption('p');
+  await dialog.locator('#commitImport').click();
+  await dialog.waitFor({ state: 'hidden' });
+  const request = await page.evaluate(() => window.writes[0]);
+  assert.equal(request.token, 'preview');
+  assert.deepEqual(request.bindings, ['p']);
+  assert.equal(request.defaultProxyId, 'p');
+  assert.equal(await page.evaluate(() => getActiveProfile().id), 'dev');
+  await page.locator('#profileTrigger').click();
+  await page.locator('.popover-item').filter({ hasText: 'Work (2)' }).click();
+  assert.equal(await page.evaluate(() => getActiveProfile().id), 'prof-new');
 });

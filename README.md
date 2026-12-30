@@ -127,6 +127,14 @@ This offline preview uses the current profile and does not test connectivity. Se
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
 - **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
 
+### Back up, copy and switch profiles
+
+Choose **Profiles → Manage → Duplicate and switch** to edit an independent copy of a profile. Right-click the tray icon to switch profiles for new connections.
+
+- **Export current profile** saves a `.pidroute.json` file with program paths, rule order, destination filters and referenced proxy names. Proxy configurations, logins, passwords, icons and activity history are omitted. Review names, addresses and paths before sharing.
+- **Import profile** previews the rules and lets you map proxy references to local nodes. Import always creates a separate inactive profile. Review paths if applications are installed elsewhere on this PC.
+- The interchange format supports up to 1 MiB, 512 rules and 64 named proxy references. Raw `settings.json` files and UNC executable paths are not supported.
+
 ### 3. Fragment-Safe TLS 1.3 SNI Remote Hostname Resolution (No MITM)
 - Reassembles initial client TCP payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` handshakes**—to extract the plaintext `server_name` (SNI) or HTTP `Host` header.
 - Delegates hostname resolution cleanly to your upstream proxy (`CONNECT host:443` / SOCKS5 `ATYP=0x03`), avoiding split-DNS mismatches and dual-stack IPv6 timeouts **without installing root CA certificates or decrypting TLS**.

@@ -1268,6 +1268,8 @@
     z-index: 200;
     min-width: 190px;
     max-width: 260px;
+    max-height: min(360px, 60vh);
+    overflow-y: auto;
     background: var(--bg-popover);
     border: 1px solid var(--border-strong);
     box-shadow: var(--specular-top), 0 16px 38px rgba(0, 0, 0, 0.65);
@@ -1311,6 +1313,16 @@
   .direct-dialog::backdrop { background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(4px); }
   .direct-dialog .modal-dialog { width: min(440px, 90vw); }
   .direct-dialog .modal-content { line-height: 1.6; overflow-wrap: anywhere; }
+  #importDialog .modal-dialog { width: min(568px, 94vw); max-height: 92vh; }
+  #importDialog .modal-content { gap: 12px; }
+  #importMappings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  #importMappings select { max-width: 100%; }
+  .import-entry { padding: 9px 0; border-bottom: 1px solid var(--border-hairline); font-size: 12px; }
+  .import-entry:last-child { border-bottom: none; }
+  #importRules { padding: 0 12px; border: 1px solid var(--border-strong); border-radius: 9px; }
+  .import-entry span { display: block; color: var(--text-secondary); font-size: 11px; }
+  #importError { color: #ffab9d; font-size: 12px; }
+  #importError:empty { display: none; }
   #routeDialog .modal-dialog { width: min(555px, 94vw); max-height: 92vh; }
   #routeDialog .modal-content { gap: 12px; }
   #routeDialog .modal-head { gap: 12px; }
@@ -1739,7 +1751,7 @@
         <span id="lblProfile" data-i18n="lblProfile">配置方案</span>
         <div style="display:flex;gap:6px;">
           <button class="text-link-btn" onclick="createNewProfile()" id="btnNewProf" data-i18n="btnNewProf">+ 新建</button>
-          <button class="text-link-btn danger" id="btnDelProfile" data-i18n="btnDelProfile" style="display:none;" onclick="deleteCurrentProfile()">删除</button>
+          <button class="text-link-btn" id="manageProfiles" data-i18n="manageProfiles" onclick="openProfileTools(event)">管理</button>
         </div>
       </div>
       <button id="profileTrigger" class="dropdown-trigger" onclick="openProfilePopover(event)">
@@ -2243,6 +2255,27 @@
     </div>
   </div>
 
+  <dialog id="importDialog" class="direct-dialog" aria-labelledby="importTitle">
+    <form class="modal-dialog" onsubmit="event.preventDefault(); confirmProfileImport()">
+      <div class="modal-head"><span id="importTitle" data-i18n="importProfile"></span></div>
+      <div class="modal-content">
+        <div class="rule-hint" data-i18n="importHint"></div>
+        <div class="field">
+          <label for="importName" data-i18n="profileName"></label>
+          <input type="text" id="importName" required maxlength="128" />
+        </div>
+        <div id="importMappings"></div>
+        <div id="importSummary" class="rule-hint"></div>
+        <div id="importRules"></div>
+        <div id="importError" role="alert"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-i18n="cancel" onclick="document.getElementById('importDialog').close()"></button>
+        <button id="commitImport" class="btn btn-primary" type="submit" data-i18n="saveProfile"></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="routeDialog" class="direct-dialog" aria-labelledby="routeTitle">
     <form class="modal-dialog" onsubmit="event.preventDefault(); runRoutePreview()" oninput="invalidateRoutePreview()">
       <div class="modal-head">
@@ -2332,7 +2365,14 @@
       lblMenuSection: '功能',
       lblProfile: '配置方案',
       btnNewProf: '+ 新建',
-      btnDelProfile: '删除',
+      btnDelProfile: '删除当前方案', manageProfiles: '管理', profileName: '方案名称',
+      renameProfile: '重命名', copyProfile: '复制并切换', exportProfile: '导出当前方案', importProfile: '导入方案',
+      profileTaken: '请使用不重复的名称，最多 128 个字符。', profileError: '方案保存失败。',
+      profilePrivacy: '导出规则、程序路径、目标地址和引用的节点名称，不导出节点账号或密码。分享前请检查文件里的路径和名称。',
+      importHint: '先核对规则，为节点选择本机对应项。保存后新增一个方案，不会切换当前方案或覆盖现有规则。',
+      importDefault: '方案默认节点', mapProxy: '选择本机节点', requiresProxy: '请先添加需要的代理节点。',
+      saveProfile: '另存为新方案', savedProfile: '已导入，可在方案列表中切换。', exportedProfile: '方案已导出。',
+      rulesInFile: '条规则', switchedProfile: '已切换到',
       dlgCancelBtn: '取消',
       dlgOkBtn: '确定',
       timeout: '超时',
@@ -2454,7 +2494,14 @@
       lblMenuSection: 'Routing',
       lblProfile: 'Profile',
       btnNewProf: '+ New',
-      btnDelProfile: 'Delete',
+      btnDelProfile: 'Delete current profile', manageProfiles: 'Manage', profileName: 'Profile name',
+      renameProfile: 'Rename', copyProfile: 'Duplicate and switch', exportProfile: 'Export current profile', importProfile: 'Import profile',
+      profileTaken: 'Choose a unique name, up to 128 characters.', profileError: 'Could not save the profile.',
+      profilePrivacy: 'The file contains rules, program paths, destinations and assigned proxy names. Proxy logins and passwords are omitted. Review paths and names before sharing.',
+      importHint: 'Review rules and assign local proxies. Saving creates a separate profile without switching or replacing any existing rules.',
+      importDefault: 'Profile default', mapProxy: 'Choose a local proxy', requiresProxy: 'Add local proxies before importing.',
+      saveProfile: 'Save as new profile', savedProfile: 'Imported. Switch to it from the profile list.', exportedProfile: 'Profile exported.',
+      rulesInFile: 'rules', switchedProfile: 'Switched to',
       dlgCancelBtn: 'Cancel',
       dlgOkBtn: 'OK',
       timeout: 'Timed out',
@@ -2673,7 +2720,7 @@
     const rect = anchorEl.getBoundingClientRect();
     let left = rect.left;
     let top = rect.bottom + 5;
-    if (left + 210 > window.innerWidth) left = window.innerWidth - 220;
+    left = Math.min(left, window.innerWidth - pop.offsetWidth - 10);
     if (top + pop.offsetHeight > window.innerHeight) top = rect.top - pop.offsetHeight - 5;
     pop.style.left = Math.max(8, left) + 'px';
     pop.style.top = Math.max(8, top) + 'px';
@@ -2768,7 +2815,19 @@
   }
 
   function applyFullState(st) {
+    const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
+    if (changedProfile) {
+      document.getElementById('ruleSearchInput').value = '';
+      document.getElementById('popoverMenu').classList.remove('open');
+      expandedRuleIds.clear();
+      drawerRenderSig.clear();
+      if (document.getElementById('routeDialog').open) {
+        invalidateRoutePreview();
+        document.getElementById('routeDialog').close();
+      }
+      showToast(t('switchedProfile') + ' · ' + getActiveProfile().name);
+    }
     if (st.storageWarning && st.storageWarning !== shownStorageWarning) {
       shownStorageWarning = st.storageWarning;
       setTimeout(() => showToast(st.storageWarning, 'warning', 5500), 120);
@@ -2859,7 +2918,7 @@
     const profs = appState.settings.profiles || [];
     const curProf = getActiveProfile();
     document.getElementById('profileTriggerLabel').textContent = `${curProf.name} (${(curProf.rules || []).length})`;
-    document.getElementById('btnDelProfile').style.display = profs.length > 1 ? 'inline' : 'none';
+    document.getElementById('profileTriggerLabel').title = curProf.name;
 
     const activeRulesCount = (curProf.rules || []).filter(r => r.enabled).length;
     document.getElementById('rulesCountBadge').textContent = activeRulesCount;
@@ -2873,9 +2932,11 @@
     showPopover(ev.currentTarget, profs.map(p => ({
       label: `${p.name} (${(p.rules || []).length})`,
       active: p.id === appState.settings.activeProfileId,
-      onSelect: () => {
-        appState.settings.activeProfileId = p.id;
-        persistSettings();
+      onSelect: async () => {
+        if (appState.settings.activeProfileId === p.id) return;
+        const res = await rpc('switchProfile', { profileId: p.id });
+        if (res.state) applyFullState(res.state);
+        if (!res.ok) showToast(res.error || t('profileError'), 'error');
       }
     })));
   }
@@ -3877,30 +3938,141 @@
     }
   }
 
+  function openProfileTools(ev) {
+    ev.stopPropagation();
+    const items = [
+      { label: t('renameProfile'), onSelect: () => changeProfileName(false) },
+      { label: t('copyProfile'), onSelect: () => changeProfileName(true) },
+      { label: t('exportProfile'), onSelect: exportProfile },
+      { label: t('importProfile'), onSelect: pickProfile }
+    ];
+    if (appState.settings.profiles.length > 1) items.push({ label: t('btnDelProfile'), onSelect: deleteCurrentProfile });
+    showPopover(ev.currentTarget, items);
+  }
+
+  function validProfileName(name, exceptId = null) {
+    return name.trim().length > 0 && name.trim().length <= 128 && !/[\x00-\x1f\x7f]/.test(name) &&
+      !appState.settings.profiles.some(p => p.id !== exceptId && p.name.trim().toUpperCase() === name.trim().toUpperCase());
+  }
+
+  function uniqueProfileName(base) {
+    base = base.replace(/[\x00-\x1f\x7f]/g, ' ').trim() || t('profileName');
+    let name = base.slice(0, 128);
+    for (let n = 2; !validProfileName(name); n++) name = base.slice(0, 112) + ' (' + n + ')';
+    return name;
+  }
+
+  async function saveProfiles(draft) {
+    const res = await rpc('saveSettings', { settings: draft });
+    if (res.state) applyFullState(res.state);
+    if (!res.ok) showToast(res.error || t('profileError'), 'error');
+  }
+
   async function createNewProfile() {
-    const isEn = appState.settings && appState.settings.language === 'en';
-    const name = await showPromptDialog(
-      isEn ? 'New Routing Profile' : '新建分流方案',
-      isEn ? 'Enter a name for the new routing profile:' : '请输入新配置方案的名称：',
-      'Work');
-    if (!name || !name.trim()) return;
-    const id = 'prof-' + Date.now();
-    appState.settings.profiles.push({ id, name: name.trim(), defaultProxyId: appState.settings.defaultProxyId, rules: [] });
-    appState.settings.activeProfileId = id;
-    persistSettings();
+    const en = appState.settings.language === 'en';
+    const name = await showPromptDialog(en ? 'New profile' : '新建方案', t('profileName'), uniqueProfileName(en ? 'Work' : '工作'));
+    if (name == null) return;
+    if (!validProfileName(name)) return showToast(t('profileTaken'), 'warning');
+    const draft = structuredClone(appState.settings);
+    const id = 'prof-' + crypto.randomUUID();
+    draft.profiles.push({ id, name: name.trim(), defaultProxyId: getDefaultProxy()?.id || null, rules: [] });
+    draft.activeProfileId = id;
+    await saveProfiles(draft);
+  }
+
+  async function changeProfileName(duplicate) {
+    const current = getActiveProfile();
+    const suggested = duplicate ? uniqueProfileName(current.name + ' · ' + t('duplicateName')) : current.name;
+    const name = await showPromptDialog(t(duplicate ? 'copyProfile' : 'renameProfile'), t('profileName'), suggested);
+    if (name == null) return;
+    if (getActiveProfile().id !== current.id) return showToast(t('changedRule'), 'warning');
+    if (!validProfileName(name, duplicate ? null : current.id)) return showToast(t('profileTaken'), 'warning');
+    const draft = structuredClone(appState.settings);
+    const source = draft.profiles.find(p => p.id === current.id);
+    if (duplicate) {
+      const copy = structuredClone(source);
+      copy.id = 'prof-' + crypto.randomUUID();
+      copy.name = name.trim();
+      copy.rules.forEach(rule => { rule.id = 'rule-' + crypto.randomUUID(); });
+      draft.profiles.push(copy);
+      draft.activeProfileId = copy.id;
+    } else source.name = name.trim();
+    await saveProfiles(draft);
   }
 
   async function deleteCurrentProfile() {
     if (appState.settings.profiles.length <= 1) return;
     const cur = getActiveProfile();
-    const isEn = appState.settings && appState.settings.language === 'en';
-    const ok = await showConfirmDialog(
-      isEn ? 'Delete Profile' : '删除配置方案',
-      isEn ? `Delete profile "${cur.name}" and all its rules?` : `确定删除配置方案「${cur.name}」及其包含的规则吗？`);
-    if (!ok) return;
-    appState.settings.profiles = appState.settings.profiles.filter(p => p.id !== appState.settings.activeProfileId);
-    appState.settings.activeProfileId = appState.settings.profiles[0].id;
-    persistSettings();
+    const en = appState.settings.language === 'en';
+    const ok = await showConfirmDialog(t('btnDelProfile'), en ? `Delete "${cur.name}" and all its rules?` : `确定删除「${cur.name}」及其全部规则吗？`);
+    if (!ok || cur.id !== getActiveProfile().id) return;
+    const draft = structuredClone(appState.settings);
+    draft.profiles = draft.profiles.filter(p => p.id !== cur.id);
+    draft.activeProfileId = draft.profiles[0].id;
+    await saveProfiles(draft);
+  }
+
+  async function exportProfile() {
+    const current = getActiveProfile();
+    if (!await showConfirmDialog(t('exportProfile') + ' · ' + current.name, t('profilePrivacy'))) return;
+    if (getActiveProfile().id !== current.id) return showToast(t('changedRule'), 'warning');
+    const res = await rpc('exportProfile');
+    if (!res.canceled) showToast(res.ok ? t('exportedProfile') : res.error, res.ok ? 'success' : 'error');
+  }
+
+  async function pickProfile() {
+    const res = await rpc('pickProfile');
+    if (res.canceled) return;
+    if (!res.ok) return showToast(res.error, 'error');
+    const file = res.file;
+    const dialog = document.getElementById('importDialog');
+    const proxies = appState.settings.proxies;
+    const needsDefault = file.rules.some(r => r.action === 'Proxy' && r.proxySlot == null);
+    if (!proxies.length && (needsDefault || file.proxyLabels.length)) return showToast(t('requiresProxy'), 'warning');
+    dialog.dataset.token = res.token;
+    document.getElementById('importName').value = uniqueProfileName(file.name);
+    document.getElementById('importSummary').textContent = file.rules.length + ' ' + t('rulesInFile');
+    document.getElementById('importError').textContent = '';
+    const mapping = (label, slot) => `<div class="field"><label for="map-${slot}">${escapeHtml(label)}</label>
+      <select id="map-${slot}" required><option value="">${t('mapProxy')}</option>
+      ${proxies.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} · ${escapeHtml(p.protocol)}</option>`).join('')}</select></div>`;
+    document.getElementById('importMappings').innerHTML = (needsDefault ? mapping(t('importDefault'), 'default') : '') +
+      file.proxyLabels.map((name, slot) => mapping(`#${slot + 1} · ${name}`, slot)).join('');
+    document.getElementById('importRules').innerHTML = file.rules.map((r, index) => {
+      const proxy = r.action === 'Proxy' ? (r.proxySlot == null ? t('importDefault') : `#${r.proxySlot + 1} · ${file.proxyLabels[r.proxySlot]}`) : '';
+      const summary = [t(r.action), proxy, r.includeSpawned ? t('spawnedOn') : t('spawnedOff'), !r.enabled && t('previewDisabled')].filter(Boolean);
+      return `<div class="import-entry">${index + 1}. ${escapeHtml(r.name)} · ${escapeHtml(summary.join(' · '))}
+        <span class="mono">${escapeHtml([r.program, r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
+    }).join('');
+    dialog.showModal();
+    dialog.querySelector('.modal-content').scrollTop = 0;
+  }
+
+  async function confirmProfileImport() {
+    const dialog = document.getElementById('importDialog');
+    const name = document.getElementById('importName').value.trim();
+    const error = document.getElementById('importError');
+    if (!validProfileName(name)) {
+      error.textContent = t('profileTaken');
+      document.getElementById('importName').focus();
+      return;
+    }
+    const save = document.getElementById('commitImport');
+    if (save.disabled) return;
+    save.disabled = true;
+    try {
+      const bindings = [...dialog.querySelectorAll('select:not(#map-default)')].map(select => select.value);
+      const defaultProxyId = document.getElementById('map-default')?.value || getDefaultProxy()?.id || null;
+      const res = await rpc('importProfile', { token: dialog.dataset.token, name, bindings, defaultProxyId });
+      if (res.state) applyFullState(res.state);
+      if (!res.ok) {
+        error.textContent = res.error || t('profileError');
+        error.scrollIntoView({ block: 'nearest' });
+        return;
+      }
+      dialog.close();
+      showToast(t('savedProfile'), 'success');
+    } finally { save.disabled = false; }
   }
 
   async function onToggleEngine() {

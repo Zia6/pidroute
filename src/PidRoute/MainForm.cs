@@ -14,7 +14,7 @@ using PidRoute.Core.Updates;
 
 namespace PidRoute;
 
-public sealed class MainForm : Form
+public sealed partial class MainForm : Form
 {
     private readonly WebView2 _webView;
     private readonly NotifyIcon _trayIcon;
@@ -139,7 +139,7 @@ public sealed class MainForm : Form
         if (!string.IsNullOrEmpty(_storageWarning))
             _engine.AddLog($"[Storage] {_storageWarning}");
         if (!demoMode)
-            HydrateAllProfileRuleIcons();
+            HydrateActiveProfileRuleIcons();
 
         Text = "PidRoute";
         FormBorderStyle = FormBorderStyle.None;
@@ -164,6 +164,10 @@ public sealed class MainForm : Form
         var menu = new ContextMenuStrip();
         _trayToggleItem = new ToolStripMenuItem("Start Engine / 启动分流", null, (_, _) => ToggleEngineFromTray());
         menu.Items.Add(_trayToggleItem);
+        _trayProfiles.Text = _settings.Language == "en" ? "Switch profile" : "切换方案";
+        _trayProfiles.DropDownOpening += (_, _) => RefreshTrayProfiles();
+        _trayProfiles.DropDownItems.Add("…");
+        menu.Items.Add(_trayProfiles);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Open PidRoute / 打开主界面", null, (_, _) => ShowMainWindow());
         menu.Items.Add("Check for Updates / 检查更新", null, async (_, _) =>
@@ -354,17 +358,12 @@ public sealed class MainForm : Form
         catch { }
     }
 
-    private void HydrateAllProfileRuleIcons()
+    private void HydrateActiveProfileRuleIcons()
     {
-        foreach (var prof in _settings.Profiles)
+        foreach (var rule in _settings.ActiveRules)
         {
-            foreach (var r in prof.Rules)
-            {
-                if (string.IsNullOrEmpty(r.IconDataUrl) && !string.IsNullOrEmpty(r.ExecutablePath))
-                {
-                    r.IconDataUrl = _engine.ProcessTracker.GetIconDataUrl(r.ExecutablePath);
-                }
-            }
+            if (string.IsNullOrEmpty(rule.IconDataUrl) && !string.IsNullOrEmpty(rule.ExecutablePath))
+                rule.IconDataUrl = _engine.ProcessTracker.GetIconDataUrl(rule.ExecutablePath);
         }
     }
 
@@ -635,7 +634,7 @@ public sealed class MainForm : Form
                 if (!string.IsNullOrEmpty(warning))
                     _engine.AddLog($"[Storage Warning] {warning}");
                 _settings = committed;
-                HydrateAllProfileRuleIcons();
+                HydrateActiveProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
                 SendReply(reqId, new { ok = true, ruleName = resolvedRuleName, warning, state = BuildFullState() });
@@ -666,6 +665,13 @@ public sealed class MainForm : Form
 
             case "getConnectionPrograms":
                 SendReply(reqId, new { programs = _engine.GetObservedProgramChain(msg.GetProperty("id").GetInt64()) });
+                break;
+
+            case "switchProfile":
+            case "exportProfile":
+            case "pickProfile":
+            case "importProfile":
+                HandleProfileRequest(reqId, cmd, msg);
                 break;
 
             case "previewRoute":
@@ -721,7 +727,7 @@ public sealed class MainForm : Form
                 if (!string.IsNullOrEmpty(saveRes.BackupWarning))
                     _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
                 _settings = parsed;
-                HydrateAllProfileRuleIcons();
+                HydrateActiveProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
                 SendReply(reqId, new { ok = true, error = (string?)null, warning = saveRes.BackupWarning, state = BuildFullState() });
@@ -1475,6 +1481,7 @@ public sealed class MainForm : Form
         _trayIcon.Text = active
             ? $"PidRoute ({pxDesc} · Active)"
             : "PidRoute (Paused · Direct)";
+        _trayProfiles.Text = _settings.Language == "en" ? "Switch profile" : "切换方案";
         _trayToggleItem.Text = active ? "Pause Engine / 暂停分流" : "Start Engine / 启动分流";
     }
 
