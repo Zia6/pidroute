@@ -603,10 +603,19 @@ public sealed partial class MainForm : Form
                 if (string.IsNullOrEmpty(procName) && !string.IsNullOrEmpty(exePath))
                     procName = Path.GetFileName(exePath);
 
-                var plan = ChildDirectPlan.Describe(_settings.GetActiveProfile(), exePath, procName);
+                string? requested = msg.TryGetProperty("launcher", out var launchedBy) ? launchedBy.GetString() : null;
+                if (!LauncherCondition.TryNormalize(requested, out var launcher))
+                {
+                    SendReply(reqId, new { ok = false, error = _settings.Language == "en"
+                        ? "Cannot identify the launcher." : "无法识别启动来源。" });
+                    break;
+                }
+                var profile = _settings.GetActiveProfile();
+                var plan = ChildDirectPlan.Describe(profile, exePath, procName, launcher);
                 if (cmd == "previewChildDirect")
                 {
-                    SendReply(reqId, new { ok = true, preview = plan });
+                    var all = launcher is null ? plan : ChildDirectPlan.Describe(profile, exePath, procName);
+                    SendReply(reqId, new { ok = true, preview = all, limitedPreview = launcher is null ? null : plan });
                     break;
                 }
 
@@ -732,7 +741,7 @@ public sealed partial class MainForm : Form
                 }
 
                 try { parsed.EnsureValidStructure(); }
-                catch (DestinationFormatException error)
+                catch (RuleFieldFormatException error)
                 {
                     SendReply(reqId, new
                     {

@@ -20,6 +20,10 @@ public sealed class ProcessTreeNodeView
     public string ProcessName { get; init; } = "";
     public string ExecutablePath { get; init; } = "";
     public int Depth { get; set; }
+    // A scoped tree starts at the matched program. The inspector needs the
+    // observed path above that root to reproduce the same launcher decision.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? LauncherParents { get; internal set; }
     public ProcessTreeNodeStatus Status { get; init; }
     public string EffectiveAction { get; init; } = "Direct";
     public string? OverriddenByRuleId { get; init; }
@@ -386,13 +390,14 @@ public sealed class RuleProcessTreeService
             // also belongs to this rule's tree so multi-process apps (Electron / Chromium / VS Code)
             // group cleanly under their true top-level parent process.
             var directMatches = unified.Values
-                .Where(n => ProcessRuleMatcher.MatchesSingleProcess(n.Meta, rule))
+                .Where(n => ProcessRuleMatcher.MatchesSingleProcess(n.Meta, rule) &&
+                    (rule.Launcher is null || FindLauncherParents(n, rule.Launcher, unified) is not null))
                 .ToList();
 
             var directSet = directMatches.Select(n => n.Key).ToHashSet();
 
             var topRoots = directMatches
-                .Where(n => !HasAncestorInRule(n, rule, directSet, unified))
+                .Where(n => !HasAncestorInRule(n, directSet, unified))
                 .OrderBy(n => n.IsExited ? 1 : 0)
                 .ThenBy(n => n.Meta.ProcessName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(n => n.Meta.Pid)
@@ -410,8 +415,10 @@ public sealed class RuleProcessTreeService
                     evalByKey,
                     summary,
                     visited);
-                if (builtRoot is not null)
-                    summary.Roots.Add(builtRoot);
+                if (builtRoot is null) continue;
+                if (rule.Launcher is { } launcher)
+                    builtRoot.LauncherParents = FindLauncherParents(rootNode, launcher, unified);
+                summary.Roots.Add(builtRoot);
             }
         }
 
@@ -443,9 +450,24 @@ public sealed class RuleProcessTreeService
             pid => pid == leaf.Meta.Pid ? leaf.Meta : null, selfPid, LookupParent);
     }
 
+    private static string[]? FindLauncherParents(UnifiedNode leaf, string launcher,
+        Dictionary<ProcInstanceKey, UnifiedNode> unified)
+    {
+        var chain = new List<string>();
+        var current = leaf;
+        while (chain.Count < ProcessRuleMatcher.MaxAncestorDepth &&
+               current.ParentKey is { } key && key.Pid > 4 && unified.TryGetValue(key, out var parent))
+        {
+            if (parent.Key == leaf.Key || !IsValidParentCreationTime(parent.Meta, current.Meta)) return null;
+            chain.Add(string.IsNullOrWhiteSpace(parent.Meta.FullPath) ? parent.Meta.ProcessName : parent.Meta.FullPath);
+            if (LauncherCondition.Matches(launcher, parent.Meta)) return chain.ToArray();
+            current = parent;
+        }
+        return null;
+    }
+
     private static bool HasAncestorInRule(
         UnifiedNode node,
-        AppRule rule,
         HashSet<ProcInstanceKey> directSet,
         Dictionary<ProcInstanceKey, UnifiedNode> unified)
     {
@@ -456,8 +478,6 @@ public sealed class RuleProcessTreeService
                 return true;
             if (!unified.TryGetValue(cur.Value, out var pNode))
                 break;
-            if (rule.IncludeSpawned && ProcessRuleMatcher.MatchesSingleProcess(pNode.Meta, rule))
-                return true;
             cur = pNode.ParentKey;
         }
         return false;

@@ -101,11 +101,26 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 - **Read the decision.** Expand a rule to see Proxy, Direct, or Block. “Follows Cursor” uses the Cursor rule. A link such as “Rule · Git” opens the other rule that takes priority.
 - **Preview vs. history.** The tree previews the policy for new connections, including when routing is paused. Activity only logs proxied or blocked connections. Direct traffic is not counted.
 - **60-Second Ephemeral ("Ghost") Nodes**: Short-lived CLI subprocesses such as `git-remote-https.exe` or `curl.exe` that exit in under a second remain inspectable in the tree for 60 seconds after termination.
-- **Go direct.** Review the scope before confirming. This applies across the current profile, even when another app starts the same executable. Without a path, all programs with that name match.
+- **Go direct.** When a launcher is available, the default change only affects new TCP connections from that launcher. Choose **All launchers** to apply across the profile. If the path is missing, programs with the same name match within the chosen scope.
 - **Change it back.** The rule moves to the top of the list. New rules include children by default. Existing rules keep their child setting and are enabled. Delete a newly added rule or restore the previous action and enabled state of an updated rule as appropriate.
 - **Strict Rule Scopes**: Explicit `ExactPath`, `Directory`, and `ProcessName` boundaries prevent a single-EXE rule from accidentally capturing unrelated executables in the same directory.
 - **Exited-parent inheritance**: Observed `IDE → cmd → git` chains can still inherit after `cmd` exits. Metadata is keyed by PID and creation time; lookups reject newer reused PIDs and known lifetime gaps. Referenced ancestors remain available to routing and the tree beyond the display's 60-second ghost window, with a 60-second unreferenced grace period and a hard **4,096-tombstone cap** (capacity pressure can discard ancestry).
 - **Polling limit**: A synchronous startup snapshot and non-overlapping polls about every **250 ms** collect parents even without network activity. An intermediate that starts and exits entirely between polls can still be missed; this is not complete process-lifecycle tracking. Add a direct rule for important child executables when needed.
+
+### Use a different route for Git started by VS Code
+
+1. Duplicate a Git rule. Open **Limit by launching program**, pick the full path to `Code.exe` and choose **Direct**. Put the copy above the general Git proxy rule.
+2. Choose **Check rules** and enter the Git path, address and port. Enter `cmd.exe` and the path to VS Code on separate parent lines, closest first. Run the same check with the parents cleared to compare.
+3. Alternatively, choose **Go direct** on an inherited child in the process tree. The new launcher-specific rule does not include further descendants by default.
+
+The condition accepts one exact executable path or process name and includes indirect launches up to six ancestors from the connecting process. If the path or launcher cannot be observed within that bound, the next eligible rule is considered. This applies to future launches, not just one PID. Launcher-scoped profiles require v0.13 or later. Back up local settings before downgrading, as older versions can ignore this condition.
+
+<details>
+<summary>Example — limit a Python direct rule to VS Code</summary>
+
+![Review the launcher and program before changing a child rule](./docs/images/launcher.png)
+
+</details>
 
 ### Route one application by destination
 

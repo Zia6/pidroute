@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace PidRoute.Core.Routing;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address, Transport }
+internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address, Transport, Launcher }
 
 internal sealed record RuleTraceStep(int Position, string RuleId, string RuleName, string Program, RuleCheck Check);
 
@@ -57,7 +57,7 @@ internal sealed record RoutePreview(
         if (evaluation.MatchedRule is not { } rule)
             return new(RuleAction.Direct, "Default", null, null, steps);
 
-        var source = evaluation.AncestryChain?.Count > 1 ? "Parent" : "Rule";
+        var source = evaluation.MatchedDepth > 0 ? "Parent" : "Rule";
         if (evaluation.Action != RuleAction.Proxy)
             return new(evaluation.Action, source, rule.Id, null, steps);
 

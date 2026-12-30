@@ -1314,6 +1314,9 @@
     overflow: visible;
   }
   .direct-dialog::backdrop { background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(4px); }
+  #directModeGroup[hidden] { display: none; }
+  #directModeGroup, #directMode { min-width:0; width:100%; }
+  #directLauncher { margin-top: 5px; overflow-wrap:anywhere; }
   .direct-dialog .modal-dialog { width: min(440px, 90vw); }
   .direct-dialog .modal-content { line-height: 1.6; overflow-wrap: anywhere; }
   #importDialog .modal-dialog { width: min(568px, 94vw); max-height: 92vh; }
@@ -2159,6 +2162,17 @@
           </div>
         </div>
         <div id="rmActionHint" class="rule-hint"></div>
+        <details class="rule-targets" id="rmLauncherGroup">
+          <summary data-i18n="launcherHeading"></summary>
+          <div class="field">
+            <label for="rmLauncher" data-i18n="launcherLabel"></label>
+            <div class="route-input-group">
+              <input type="text" id="rmLauncher" maxlength="1024" spellcheck="false" placeholder="C:\Tools\Code.exe" aria-describedby="rmLauncherHint" />
+              <button type="button" class="btn btn-sm" onclick="pickRuleLauncher()" data-i18n="previewBrowse"></button>
+            </div>
+          </div>
+          <div class="rule-hint" id="rmLauncherHint" data-i18n="launcherHint"></div>
+        </details>
         <details class="rule-targets" id="rmTargets">
           <summary><span data-i18n="targetHeading">只对指定目标生效</span></summary>
           <div class="field">
@@ -2358,6 +2372,11 @@
           <div class="direct-label" id="directScopeLabel"></div>
           <div class="direct-target mono" id="directTarget"></div>
         </div>
+        <div class="field" id="directModeGroup" hidden>
+          <label for="directMode" data-i18n="directMode"></label>
+          <select id="directMode" aria-describedby="directLauncher directScope"></select>
+          <div id="directLauncher" class="rule-hint mono"></div>
+        </div>
         <div><p id="directScope"></p><p id="directChildren"></p></div>
         <div class="direct-effect"><p id="directEffect"></p><p id="directWhen"></p></div>
       </div>
@@ -2457,6 +2476,13 @@
       udpInvalid: '这个节点不能转发 UDP。请选支持 UDP 的 SOCKS5 节点，或只对 TCP 生效。',
       udpBlocked: 'UDP 将被阻止', udpError: 'UDP 分流异常，部分流量可能直连。请检查日志。',
       previewProgram: '程序路径或名称', previewAddress: '目标 IP 地址', previewPort: '端口',
+      launcherHeading: '仅在指定程序启动时生效（可选）', launcherLabel: '启动来源的完整路径或程序名',
+      launcherHint: '例如填写 Code.exe，只处理由 VS Code 启动的程序。包含间接启动，最多回溯 6 层。留空不限来源。',
+      launcherError: '填写一个程序名或完整的 .exe 路径，不支持通配符。', launcherFrom: '由 {name} 启动',
+      previewLauncher: '未找到指定启动来源', directMode: '哪些启动方式使用直连？',
+      directScoped: '仅由 {name} 启动时', directAll: '所有启动方式',
+      directLimitedPath: '从 {from} 启动这个 {app} 时才直连，包括间接启动。其他来源仍按原规则处理。',
+      directLimitedName: '找不到目标路径。从 {from} 直接或间接启动的所有 {app} 都会直连，其他来源不变。',
       previewParents: '启动它的程序（可选，每行一个，最近的在前）',
       previewHint: '使用当前方案检查新连接。只填程序名时，无法判断路径和文件夹规则。',
       previewStopped: '分流已暂停。以下是开启后的预计结果。', previewDone: '关闭', previewRun: '查看结果',
@@ -2532,7 +2558,7 @@
       directFailed: '未能保存直连规则', previewFailed: '无法查看影响范围，请刷新后重试。',
       directScope: '生效范围', directPath: '这个程序将跳过 PidRoute 的代理。当前方案中，其他应用从同一路径启动它时也会直连。',
       directName: '无法获取路径，只能按名称匹配。当前方案中，其他文件夹里的同名程序也会直连。',
-      directChildren: '它启动的子进程如果没有单独的规则，也会直连。', directOnly: '这条规则不适用于子进程。',
+      directChildren: '它启动的子进程如果没有单独的规则，也会直连。', directOnly: '它再启动的子进程不受这条规则影响。',
       directNew: '将在列表顶部新建直连规则。',
       directWhen: '只影响新建的 TCP 连接。', directWhenPaused: '分流已暂停，开启后才会影响新的 TCP 连接。',
       discoverTitle: '选择正在运行的应用',
@@ -2604,6 +2630,13 @@
       udpInvalid: 'Choose a SOCKS5 proxy with UDP support or select TCP only.',
       udpBlocked: 'UDP blocked', udpError: 'UDP routing has a problem. Some traffic may go direct. Check the logs.',
       previewProgram: 'Program path or name', previewAddress: 'Destination IP', previewPort: 'Port',
+      launcherHeading: 'Limit by launching program (optional)', launcherLabel: 'Launcher path or process name',
+      launcherHint: 'For example, Code.exe matches programs launched from VS Code. Includes indirect launches up to six levels. Leave blank for any launcher.',
+      launcherError: 'Use a single process name or an absolute .exe path without wildcards.', launcherFrom: 'From {name}',
+      previewLauncher: 'Launcher not found', directMode: 'When should this program go direct?',
+      directScoped: 'Only when launched by {name}', directAll: 'All launchers',
+      directLimitedPath: 'This copy of {app} goes direct only when launched from {from}, including indirect launches. Other launches keep their current rules.',
+      directLimitedName: 'The path is unknown. All copies of {app} launched from {from}, directly or indirectly, go direct. Other launches are unchanged.',
       previewParents: 'Parent programs (optional, one per line, nearest first)',
       previewHint: 'Uses the current profile for new connections. Provide full paths to include file and folder rules.',
       previewStopped: 'Routing is paused. This shows what would happen when enabled.', previewDone: 'Close', previewRun: 'Check route',
@@ -3157,7 +3190,7 @@
     if (!nodes || nodes.length === 0) return '';
     return nodes.map(node => {
       const decision = treeDecision(rule, node, rulesById);
-      const family = [node.executablePath || node.processName, ...parents];
+      const family = [node.executablePath || node.processName, ...(isRootLevel && node.launcherParents || parents)];
       const dotClass = node.isExited ? 'hollow' : decision.route.toLowerCase();
       const seconds = node.exitedAgoSeconds;
       const exited = !seconds ? t('nodeExited') : appState.settings.language === 'en'
@@ -3174,7 +3207,7 @@
         : `<span>${escapeHtml(t(decision.route === 'Direct' ? 'directStats' : 'nodeIdle'))}</span>`;
 
       const exemptBtn = canOfferChildDirectExempt(rule, node)
-        ? `<button type="button" class="pt-exempt-btn" data-proc="${escapeHtml(node.processName || '')}" data-exe="${escapeHtml(node.executablePath || '')}" onclick="reviewChildDirect(this)" aria-label="${escapeHtml(node.processName + ' · ' + t('changeDirect'))}">${escapeHtml(t('changeDirect'))}</button>`
+        ? `<button type="button" class="pt-exempt-btn" data-proc="${escapeHtml(node.processName || '')}" data-exe="${escapeHtml(node.executablePath || '')}" data-launcher="${escapeHtml(family.at(-1) || '')}" onclick="reviewChildDirect(this)" aria-label="${escapeHtml(node.processName + ' · ' + t('changeDirect'))}">${escapeHtml(t('changeDirect'))}</button>`
         : '';
 
       const childrenHtml = (node.children && node.children.length > 0)
@@ -3278,8 +3311,7 @@
     }
   }
 
-  function confirmChildDirect(plan) {
-    const dialog = document.getElementById('directDialog');
+  function renderChildDirect(plan) {
     const isEn = appState.settings.language === 'en';
     const byPath = plan.scope === 'ExactPath';
     const profile = getActiveProfile();
@@ -3298,17 +3330,39 @@
     document.getElementById('directTitle').textContent = t('directTitle').replace('{app}', () => program);
     document.getElementById('directScopeLabel').textContent = t('directScope') + ' · ' + profile.name;
     document.getElementById('directTarget').textContent = plan.target;
-    document.getElementById('directScope').textContent = t(byPath ? 'directPath' : 'directName');
+    document.getElementById('directLauncher').textContent = plan.launcher || '';
+    document.getElementById('directScope').textContent = plan.launcher
+      ? t(byPath ? 'directLimitedPath' : 'directLimitedName')
+          .replace(/\{from\}|\{app\}/g, field => field === '{app}' ? program : plan.launcher.split(/[\\/]/).pop())
+      : t(byPath ? 'directPath' : 'directName');
     document.getElementById('directChildren').textContent = t(plan.includeSpawned ? 'directChildren' : 'directOnly');
     document.getElementById('directEffect').textContent = effect;
     document.getElementById('directWhen').textContent = t(appState.isRunning ? 'directWhen' : 'directWhenPaused');
     document.getElementById('directApply').textContent = t('confirmDirect');
     document.getElementById('directCancel').textContent = t('cancel');
+  }
 
+  function confirmChildDirect(all, limited) {
+    const dialog = document.getElementById('directDialog');
+    const mode = document.getElementById('directMode');
+    const group = document.getElementById('directModeGroup');
+    mode.replaceChildren();
+    group.hidden = !limited?.launcher;
+    if (!group.hidden) {
+      const label = limited.launcher.split(/[\\/]/).pop();
+      mode.add(new Option(t('directScoped').replace('{name}', () => label), 'limited'));
+    }
+    mode.add(new Option(t('directAll'), 'all'));
+    const selected = () => mode.value === 'limited' ? limited : all;
+    mode.onchange = () => renderChildDirect(selected());
+    renderChildDirect(selected());
     // Escape must never reuse the previous confirmation.
     dialog.returnValue = 'cancel';
     return new Promise(resolve => {
-      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'apply'), { once: true });
+      dialog.addEventListener('close', () => {
+        mode.onchange = null;
+        resolve(dialog.returnValue === 'apply' ? selected() : null);
+      }, { once: true });
       dialog.showModal();
     });
   }
@@ -3316,7 +3370,7 @@
   let reviewingDirect = false;
   async function reviewChildDirect(button) {
     if (reviewingDirect) return;
-    const target = { processName: button.dataset.proc, executablePath: button.dataset.exe };
+    const target = { processName: button.dataset.proc, executablePath: button.dataset.exe, launcher: button.dataset.launcher || null };
     reviewingDirect = true;
     try {
       const response = await rpc('previewChildDirect', target);
@@ -3324,9 +3378,9 @@
         showToast(response?.error || t('previewFailed'), 'error');
         return;
       }
-      const { preview } = response;
-      if (!await confirmChildDirect(preview)) return;
-      const result = await rpc('exemptSubprocess', { ...target, preview });
+      const preview = await confirmChildDirect(response.preview, response.limitedPreview);
+      if (!preview) return;
+      const result = await rpc('exemptSubprocess', { ...target, launcher: preview.launcher || null, preview });
       if (result?.state) applyFullState(result.state);
       if (!result?.ok) {
         showToast([t('directFailed'), result?.error].filter(Boolean).join(' · '), 'error', 5000);
@@ -3407,6 +3461,7 @@
             (r.executablePath || '').toLowerCase().includes(q) ||
             (r.targetNetworks || '').toLowerCase().includes(q) ||
             (r.targetPorts || '').toLowerCase().includes(q) ||
+            (r.launcher || '').toLowerCase().includes(q) ||
             (r.transport === 'Both' ? 'tcp udp' : (r.transport || 'Tcp').toLowerCase()).includes(q) ||
             (r.directoryPrefix || '').toLowerCase().includes(q)) {
           return true;
@@ -3430,7 +3485,8 @@
         : `<span>${escapeHtml((r.displayName || r.processName || 'A')[0].toUpperCase())}</span>`;
       const transport = transportLabel(r);
       const blocked = r.action === 'Proxy' && r.transport && r.transport !== 'Tcp' && proxyForRule(r)?.protocol !== 'Socks5';
-      const destination = [transport, blocked && t('udpBlocked'), r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
+      const launcher = r.launcher && t('launcherFrom').replace('{name}', () => r.launcher);
+      const destination = [transport, blocked && t('udpBlocked'), launcher, r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
       const effScope = inferRuleScope(r);
       const isEn = appState.settings && appState.settings.language === 'en';
       let scopeBadge = isEn ? 'Process' : '进程名';
@@ -3614,6 +3670,15 @@
     if (connection?.destinationIp) runRoutePreview();
   }
 
+  async function pickRuleLauncher() {
+    const context = ruleEditorContext;
+    const picked = await rpc('pickExe');
+    if (!picked?.picked || ruleEditorContext !== context) return;
+    const input = document.getElementById('rmLauncher');
+    input.value = picked.executablePath;
+    input.dispatchEvent(new Event('input'));
+  }
+
   async function pickPreviewProgram() {
     const picked = await rpc('pickExe');
     if (!picked?.picked) return;
@@ -3672,7 +3737,7 @@
   }
 
   function ruleFromPreview() {
-    const { program, address, port, isUdp } = previewInput();
+    const { program, parents, address, port, isUdp } = previewInput();
     document.getElementById('routeDialog').close();
     const file = program.split(/[\\/]/).pop();
     openRuleModal(null);
@@ -3685,6 +3750,10 @@
     document.getElementById('rmTargets').open = true;
     document.getElementById('rmNetworks').value = address;
     document.getElementById('rmPorts').value = String(port);
+    if (parents.length) {
+      document.getElementById('rmLauncher').value = parents.at(-1);
+      document.getElementById('rmLauncherGroup').open = true;
+    }
     document.getElementById('rmTransport').value = isUdp ? 'Udp' : 'Tcp';
     syncRuleAction();
     setRuleSpawn(false);
@@ -4148,7 +4217,7 @@
       const proxy = r.action === 'Proxy' ? (r.proxySlot == null ? t('importDefault') : `#${r.proxySlot + 1} · ${file.proxyLabels[r.proxySlot]}`) : '';
       const summary = [t(r.action), proxy, r.includeSpawned ? t('spawnedOn') : t('spawnedOff'), !r.enabled && t('previewDisabled')].filter(Boolean);
       return `<div class="import-entry">${index + 1}. ${escapeHtml(r.name)} · ${escapeHtml(summary.join(' · '))}
-        <span class="mono">${escapeHtml([transportLabel(r), r.program, r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
+        <span class="mono">${escapeHtml([transportLabel(r), r.program, r.launcher && t('launcherFrom').replace('{name}', () => r.launcher), r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
     }).join('');
     dialog.showModal();
     dialog.querySelector('.modal-content').scrollTop = 0;
@@ -4197,7 +4266,7 @@
     const profile = getActiveProfile();
     const rule = profile.rules[idx];
     const items = [
-      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || ''], null, rule.transport) },
+      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || '', ...(rule.launcher ? [rule.launcher] : [])], null, rule.transport) },
       { label: t('duplicateRule'), onSelect: () => openRuleModal(idx, true) }
     ];
     const move = (label, to) => {
@@ -4297,6 +4366,9 @@
     editingRuleIdx = duplicate ? null : idx;
     ruleEditorContext = { profileId: profile.id, sourceId: source?.id, index: idx ?? 0, source: JSON.stringify(source) };
     document.getElementById('rmTransport').value = source?.transport || 'Tcp';
+    document.getElementById('rmLauncher').value = source?.launcher || '';
+    document.getElementById('rmLauncherGroup').open = !!source?.launcher;
+    document.getElementById('rmLauncher').removeAttribute('aria-invalid');
     document.getElementById('rmNetworks').value = source?.targetNetworks || '';
     document.getElementById('rmPorts').value = source?.targetPorts || '';
     document.getElementById('rmTargets').open = !!(source?.targetNetworks || source?.targetPorts);
@@ -4373,6 +4445,7 @@
       directoryPrefix: editingRuleScope === 'Directory' ? dir : null,
       action: document.getElementById('rmAction').value,
       transport: document.getElementById('rmTransport').value,
+      launcher: document.getElementById('rmLauncher').value.trim() || null,
       proxyId: document.getElementById('rmProxyId').value,
       includeSpawned: document.getElementById('rmSpawnSwitch').classList.contains('on'),
       enabled: source?.enabled ?? true,
@@ -4394,11 +4467,12 @@
       if (res?.ok) { closeModal('ruleModal'); return; }
       if (res?.invalidField) {
         const ports = res.invalidField === 'targetPorts';
-        document.getElementById('rmTargets').open = true;
-        const input = document.getElementById(ports ? 'rmPorts' : 'rmNetworks');
+        const launcher = res.invalidField === 'launcher';
+        document.getElementById(launcher ? 'rmLauncherGroup' : 'rmTargets').open = true;
+        const input = document.getElementById(launcher ? 'rmLauncher' : ports ? 'rmPorts' : 'rmNetworks');
         input.setAttribute('aria-invalid', 'true');
         input.oninput = () => { input.removeAttribute('aria-invalid'); error.textContent = ''; };
-        error.textContent = `${res.invalidValue} · ${t(ports ? 'portError' : 'networkError')}`;
+        error.textContent = `${res.invalidValue} · ${t(launcher ? 'launcherError' : ports ? 'portError' : 'networkError')}`;
         input.focus();
       } else {
         error.textContent = res?.error || t('changedRule');

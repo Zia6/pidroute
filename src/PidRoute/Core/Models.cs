@@ -114,6 +114,7 @@ public sealed class AppRule
     public string? DirectoryPrefix { get; set; }
     public RuleAction Action { get; set; } = RuleAction.Proxy;
     public RuleTransport Transport { get; set; } = RuleTransport.Tcp;
+    public string? Launcher { get; set; }
 
     public bool AppliesTo(bool udp) => Transport == RuleTransport.Both ||
         Transport == (udp ? RuleTransport.Udp : RuleTransport.Tcp);
@@ -157,6 +158,7 @@ public sealed class AppRule
         DirectoryPrefix = DirectoryPrefix,
         Action = Action,
         Transport = Transport,
+        Launcher = Launcher,
         ProxyId = ProxyId,
         TargetNetworks = TargetNetworks,
         TargetPorts = TargetPorts,
@@ -343,6 +345,9 @@ public sealed class AppSettings
             {
                 if (!Enum.IsDefined(rule.Transport))
                     throw new InvalidDataException("Unknown rule transport.");
+                if (!LauncherCondition.TryNormalize(rule.Launcher, out string? launcher))
+                    throw new RuleFieldFormatException("launcher", rule.Launcher!);
+                rule.Launcher = launcher;
                 _ = rule.Destinations;
                 rule.MatchScope ??= rule.GetEffectiveScope();
                 if (string.IsNullOrWhiteSpace(rule.ProxyId))

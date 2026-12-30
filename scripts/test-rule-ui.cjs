@@ -86,14 +86,16 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
         if (cmd === 'saveSettings') {
           window.writes.push(request);
           const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
-          if (!rule) state.settings = request.settings;
-          const result = rule
+          const invalidLauncher = request.settings.profiles.flatMap(p => p.rules).find(r => r.launcher === '*.exe');
+          if (!rule && !invalidLauncher) state.settings = request.settings;
+          const result = invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
             ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
             : { ok: true, state };
           queueMicrotask(() => receive({ data: { reqId, data: structuredClone(result) } }));
           return;
         }
-        const data = cmd === 'previewChildDirect' ? { ok: true, preview }
+        const data = cmd === 'previewChildDirect' ? { ok: true, preview, limitedPreview: state.scoped && request.launcher
+          ? { ...preview, launcher: request.launcher, includeSpawned: false } : null }
           : cmd === 'exemptSubprocess' ? save : state;
         queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
       }
@@ -483,4 +485,47 @@ test('encrypted proxies expose TLS-only backups, names and an explicit TCP limit
   assert.match(await page.locator('#proxiesContainer').innerText(), /SOCKS5 \+ TLS/);
   await page.evaluate(() => openProxyModal('p'));
   assert.equal(await page.locator('#pxBackup').inputValue(), 'e');
+});
+
+test('direct from the process tree defaults to the observed launcher with an explicit all-app alternative', async t => {
+  const state = fixture();
+  state.scoped = true;
+  const root = state.ruleTrees.ide.roots[0];
+  root.executablePath = 'C:\\Tools\\Cursor.exe';
+  const plan = { profileId: 'dev', target: 'C:\\Tools\\node.exe', scope: 'ExactPath', includeSpawned: true };
+  const page = await openRules(t, state, plan, { ok: true });
+  await page.locator('.pt-exempt-btn').click();
+  assert.equal(await page.locator('#directMode').inputValue(), 'limited');
+  assert.equal(await page.locator('#directLauncher').innerText(), root.executablePath);
+  assert.match(await page.locator('#directScope').innerText(), /其他来源/);
+  await page.locator('#directMode').selectOption('all');
+  assert.match(await page.locator('#directScope').innerText(), /其他应用/);
+  await page.locator('#directMode').selectOption('limited');
+  await page.locator('#directApply').click();
+  await page.locator('#toastStack .success').waitFor();
+  const [write] = await page.evaluate(() => window.writes);
+  assert.equal(write.launcher, root.executablePath);
+  assert.equal(write.preview.launcher, root.executablePath);
+  assert.equal(write.preview.includeSpawned, false);
+});
+
+test('launcher conditions keep the observed root chain, reject wildcards and survive editing', async t => {
+  const state = fixture();
+  state.settings.profiles[0].rules[0].processName = 'Cursor.exe';
+  state.settings.profiles[0].rules[0].launcher = 'Code.exe';
+  state.ruleTrees.ide.roots[0].launcherParents = ['cmd.exe', 'C:\\IDE\\Code.exe'];
+  const page = await openRules(t, state);
+  await page.getByRole('button', { name: 'node.exe', exact: true }).click();
+  assert.equal(await page.locator('#routeParents').inputValue(), 'Cursor.exe\ncmd.exe\nC:\\IDE\\Code.exe');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => openRuleModal(0));
+  assert.equal(await page.locator('#rmLauncher').inputValue(), 'Code.exe');
+  await page.locator('#rmLauncher').fill('*.exe');
+  await page.locator('#rmSave').click();
+  await page.locator('#rmLauncher[aria-invalid=true]').waitFor();
+  assert.match(await page.locator('#ruleSaveError').innerText(), /通配符/);
+  await page.locator('#rmLauncher').fill('cmd.exe');
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.writes.at(-1).settings.profiles[0].rules[0].launcher), 'cmd.exe');
 });

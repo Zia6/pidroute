@@ -15,7 +15,8 @@ public sealed record RuleEvaluationResult(
     ProcessMetadata? LeafProcess,
     bool IsUnknownProcess = false,
     IReadOnlyList<ProcessMetadata>? AncestryChain = null,
-    bool DependsOnProtocol = false)
+    bool DependsOnProtocol = false,
+    int MatchedDepth = 0)
 {
     /// <summary>
     /// Formats a root-to-leaf process penetration breadcrumb (e.g. "Code.exe ▸ cmd.exe ▸ python.exe")
@@ -75,68 +76,74 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         if (leaf is null)
             return new RuleEvaluationResult(RuleAction.Direct, null, null, IsUnknownProcess: true);
 
-        var direct = FirstMatch(leaf, rules, inherited: false, target, trace);
-        if (direct is not null)
-            return new RuleEvaluationResult(direct.Action, direct, leaf, AncestryChain: [leaf]);
-
-        // 2. Ancestor chain evaluation for rules that opt into IncludeSpawned
-        var chainFromLeaf = new List<ProcessMetadata>(MaxAncestorDepth + 1) { leaf };
-        uint curParent = leaf.ParentPid;
-        long childCreation = leaf.CreationFileTime;
-        for (int depth = 0; depth < MaxAncestorDepth && curParent > 4; depth++)
+        // Load ancestry on demand. A launcher condition may look ahead without
+        // consuming an ancestor's own chance to match, or widening the six-level
+        // identity-checked walk. An ordinary leaf match performs no parent lookup.
+        List<ProcessMetadata>? chain = null;
+        bool exhausted = false;
+        ProcessMetadata? At(int depth)
         {
-            var parentMeta = parentLookup is null
-                ? processLookup(curParent)
-                : parentLookup(curParent, childCreation);
-            if (parentMeta is null)
-                break;
-
-            // Creation-time monotonic check prevents recycled Windows PIDs from inheriting unrelated rules
-            if (childCreation > 0 && parentMeta.CreationFileTime > 0 && parentMeta.CreationFileTime > childCreation)
-                break;
-
-            // An exited ancestor's PID can be reused by a descendant. Only a repeated
-            // instance is a cycle. The chain is at most seven nodes, so scan it in place.
-            foreach (var visited in chainFromLeaf)
+            if (depth == 0) return leaf;
+            if (depth > MaxAncestorDepth) return null;
+            chain ??= new(MaxAncestorDepth + 1) { leaf };
+            while (chain.Count <= depth && !exhausted)
             {
-                if (visited.Pid == parentMeta.Pid && visited.CreationFileTime == parentMeta.CreationFileTime)
-                    return new RuleEvaluationResult(RuleAction.Direct, null, leaf);
+                var child = chain[^1];
+                uint parentPid = child.ParentPid;
+                if (parentPid <= 4) { exhausted = true; break; }
+                var parent = parentLookup is null ? processLookup(parentPid) :
+                    parentLookup(parentPid, child.CreationFileTime);
+                if (parent is null || parent.Pid != parentPid ||
+                    (child.CreationFileTime > 0 && parent.CreationFileTime > child.CreationFileTime))
+                { exhausted = true; break; }
+                foreach (var visited in chain)
+                {
+                    if (visited.Pid == parent.Pid && visited.CreationFileTime == parent.CreationFileTime)
+                    { exhausted = true; break; }
+                }
+                if (!exhausted) chain.Add(parent);
             }
-            chainFromLeaf.Add(parentMeta);
-
-            var inherited = FirstMatch(parentMeta, rules, inherited: true, target, trace);
-            if (inherited is not null)
-            {
-                chainFromLeaf.Reverse();
-                return new RuleEvaluationResult(inherited.Action, inherited, leaf, AncestryChain: chainFromLeaf);
-            }
-
-            childCreation = parentMeta.CreationFileTime;
-            curParent = parentMeta.ParentPid;
+            return depth < chain.Count ? chain[depth] : null;
         }
 
-        return new RuleEvaluationResult(RuleAction.Direct, null, leaf);
-    }
-
-    // The process tree asks for the first possible candidate without a destination.
-    // Packet workers never allocate explanation steps. Only the offline preview requests them.
-    private static AppRule? FirstMatch(ProcessMetadata process, IReadOnlyList<AppRule> rules,
-        bool inherited, ConnectionTarget? target, List<RuleTraceStep>? trace)
-    {
-        for (int i = 0; i < rules.Count; i++)
+        for (int depth = 0; At(depth) is { } process; depth++)
         {
-            var rule = rules[i];
-            if (trace is null && (!rule.Enabled || (inherited && !rule.IncludeSpawned))) continue;
-            if (!MatchesSingleProcess(process, rule)) continue;
-            var reason = !rule.Enabled ? RuleCheck.Disabled
-                : inherited && !rule.IncludeSpawned ? RuleCheck.NoChildren
-                : target is null ? RuleCheck.Match
-                : !rule.AppliesTo(target.Value.IsUdp) ? RuleCheck.Transport
-                : rule.Destinations.Test(target.Value);
-            trace?.Add(new(i + 1, rule.Id, rule.DisplayName, process.ProcessName, reason));
-            if (reason == RuleCheck.Match) return rule;
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (trace is null && (!rule.Enabled || (depth > 0 && !rule.IncludeSpawned))) continue;
+                if (!MatchesSingleProcess(process, rule)) continue;
+                var reason = !rule.Enabled ? RuleCheck.Disabled
+                    : depth > 0 && !rule.IncludeSpawned ? RuleCheck.NoChildren
+                    : target is null ? RuleCheck.Match
+                    : !rule.AppliesTo(target.Value.IsUdp) ? RuleCheck.Transport
+                    : rule.Destinations.Test(target.Value);
+
+                int through = depth;
+                if (reason == RuleCheck.Match && rule.Launcher is { } launcher)
+                {
+                    reason = RuleCheck.Launcher;
+                    for (int parent = depth + 1; At(parent) is { } candidate; parent++)
+                    {
+                        if (!LauncherCondition.Matches(launcher, candidate)) continue;
+                        through = parent;
+                        reason = RuleCheck.Match;
+                        break;
+                    }
+                }
+                trace?.Add(new(i + 1, rule.Id, rule.DisplayName, process.ProcessName, reason));
+                if (reason != RuleCheck.Match) continue;
+
+                // Include the launcher only if it was required to justify this
+                // decision. Never leak lookahead from an earlier skipped rule.
+                if (through == 0) return new(rule.Action, rule, leaf, AncestryChain: [leaf]);
+                var observed = new ProcessMetadata[through + 1];
+                for (int n = 0; n <= through; n++) observed[through - n] = chain![n];
+                return new(rule.Action, rule, leaf, AncestryChain: observed, MatchedDepth: depth);
+            }
         }
-        return null;
+
+        return new(RuleAction.Direct, null, leaf);
     }
 
     public static bool MatchesSingleProcess(ProcessMetadata proc, AppRule rule)

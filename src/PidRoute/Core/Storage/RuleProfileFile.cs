@@ -49,10 +49,11 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 _ => rule.ProcessName
             };
             return new PortableRule(rule.DisplayName, scope, program ?? "", rule.Action, SlotFor(rule),
-                rule.IncludeSpawned, rule.Enabled, rule.TargetNetworks, rule.TargetPorts, rule.Transport);
+                rule.IncludeSpawned, rule.Enabled, rule.TargetNetworks, rule.TargetPorts, rule.Transport, rule.Launcher);
         }).ToArray();
-        // Old importers must reject profiles with UDP rules instead of broadening them to TCP.
-        int version = rules.Any(r => r.Transport != RuleTransport.Tcp) ? 2 : 1;
+        // Older importers must reject a condition they cannot honor.
+        int version = rules.Any(r => r.Launcher is not null) ? 3 :
+            rules.Any(r => r.Transport != RuleTransport.Tcp) ? 2 : 1;
         var file = new RuleProfileFile(FormatName, version, profile.Name, [.. labels], rules);
         file.Validate();
         return file;
@@ -104,7 +105,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
 
     private void Validate()
     {
-        if (Format != FormatName || Version is not (1 or 2) || !IsLabel(Name) ||
+        if (Format != FormatName || Version is not (1 or 2 or 3) || !IsLabel(Name) ||
             Rules is null || Rules.Length > 512 || ProxyLabels is null || ProxyLabels.Length > 64 ||
             ProxyLabels.Any(label => !IsLabel(label)))
             throw new InvalidDataException("Unsupported or invalid profile.");
@@ -112,6 +113,8 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
         foreach (var rule in Rules)
         {
             if (rule is null || !Enum.IsDefined(rule.Transport) ||
+                (rule.Launcher is not null && (Version < 3 || !Routing.LauncherCondition.TryNormalize(rule.Launcher, out var launcher)
+                 || launcher is null || launcher != rule.Launcher)) ||
                 (Version == 1 && rule.Transport != RuleTransport.Tcp) || !Enum.IsDefined(rule.Scope) || !Enum.IsDefined(rule.Action) ||
                 !IsLabel(rule.Name) || string.IsNullOrWhiteSpace(rule.Program) ||
                 rule.Program.Length > 1024 || rule.Program.Any(char.IsControl) ||
@@ -167,6 +170,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 Enabled = rule.Enabled,
                 Action = rule.Action,
                 Transport = rule.Transport,
+                Launcher = rule.Launcher,
                 ProxyId = rule.ProxySlot is int slot ? bindings[slot] : "default",
                 TargetNetworks = rule.Networks,
                 TargetPorts = rule.Ports
@@ -177,4 +181,5 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
 
 internal sealed record PortableRule(string Name, RuleMatchScope Scope, string Program, RuleAction Action,
     int? ProxySlot, bool IncludeSpawned, bool Enabled, string? Networks, string? Ports,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] RuleTransport Transport = RuleTransport.Tcp);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] RuleTransport Transport = RuleTransport.Tcp,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Launcher = null);

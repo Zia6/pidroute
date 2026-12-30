@@ -2,7 +2,7 @@ namespace PidRoute.Core.Routing;
 
 /// <summary>
 /// Describes the exact change shown before saving a direct rule from the process tree.
-/// A rule is shared by the active profile, regardless of which parent opened the dialog.
+/// A restricted change never edits an unrestricted rule for the same executable.
 /// </summary>
 internal sealed record ChildDirectPlan(
     string ProfileId,
@@ -13,14 +13,17 @@ internal sealed record ChildDirectPlan(
     string? ExistingRuleName,
     RuleAction? ExistingAction,
     bool? ExistingEnabled,
-    bool IncludeSpawned)
+    bool IncludeSpawned,
+    string? Launcher = null)
 {
-    public static ChildDirectPlan Describe(RoutingProfile profile, string executablePath, string processName)
+    public static ChildDirectPlan Describe(RoutingProfile profile, string executablePath, string processName,
+        string? launcher = null)
     {
         bool hasPath = !string.IsNullOrWhiteSpace(executablePath);
         var scope = hasPath ? RuleMatchScope.ExactPath : RuleMatchScope.ProcessName;
         var target = hasPath ? NormalizePath(executablePath) : processName.Trim();
         int index = profile.Rules.FindIndex(rule =>
+            string.Equals(rule.Launcher, launcher, StringComparison.OrdinalIgnoreCase) &&
             rule.Transport == RuleTransport.Tcp && rule.Destinations == DestinationFilter.Any &&
             rule.GetEffectiveScope() == scope &&
             string.Equals(hasPath ? NormalizePath(rule.ExecutablePath) : rule.ProcessName?.Trim(),
@@ -28,7 +31,7 @@ internal sealed record ChildDirectPlan(
 
         var existing = index < 0 ? null : profile.Rules[index];
         return new(profile.Id, scope, target, index, existing?.Id, existing?.DisplayName,
-            existing?.Action, existing?.Enabled, existing?.IncludeSpawned ?? true);
+            existing?.Action, existing?.Enabled, existing?.IncludeSpawned ?? (launcher is null), launcher);
     }
 
     // Apply only to the transaction's private copy after verifying the preview.
@@ -38,6 +41,7 @@ internal sealed record ChildDirectPlan(
         {
             DisplayName = friendlyName,
             MatchScope = Scope,
+            Launcher = Launcher,
             ProcessName = processName,
             ExecutablePath = Scope == RuleMatchScope.ExactPath ? Target : null,
             IncludeSpawned = IncludeSpawned,
