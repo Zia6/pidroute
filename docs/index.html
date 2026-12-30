@@ -421,7 +421,7 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.21.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.22.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
       <h1 data-i18n="heroTitle">看清并控制每个子进程走哪条网络路径。</h1>
@@ -430,12 +430,12 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.21.0/PidRoute-Setup-v0.21.0-x64.exe">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.22.0/PidRoute-Setup-v0.22.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.21.0/PidRoute-Portable-v0.21.0-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.22.0/PidRoute-Portable-v0.22.0-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
@@ -446,7 +446,7 @@
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.21.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.22.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
@@ -496,8 +496,8 @@
 
         <div class="bento-card">
           <div class="bento-icon"><svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-          <h3 data-i18n="f5Title">Unified-Delay 真实延迟测速</h3>
-          <p data-i18n="f5Desc">穿透代理完成真实 TLS 握手后再对加密隧道内的 /generate_204 请求计时，准确测量远端节点真实 RTT，拒绝本地环回口 0 ms 假响应。</p>
+          <h3 data-i18n="f5Title">节点测速和故障诊断</h3>
+          <p data-i18n="f5Desc">查看建立隧道后的 HTTP 往返时间。测试失败时，分清是连不上节点、认证被拒绝，还是测试站点响应异常。</p>
         </div>
 
         <div class="bento-card">
@@ -577,8 +577,8 @@
         </div>
         <div class="step-card">
           <div class="step-num">STEP 02</div>
-          <h4 data-i18n="s2Title">一键扫描本机代理</h4>
-          <p data-i18n="s2Desc">在「代理节点」页点击「扫描本机端口」，自动识别本机活跃的 HTTP CONNECT / SOCKS5 代理或本地调试端口并测速。</p>
+          <h4 data-i18n="s2Title">核对本机代理</h4>
+          <p data-i18n="s2Desc">在「代理节点」里点「扫描本机端口」。选择自己的代理，核对协议和端口后保存。扫描不会自动添加节点。</p>
         </div>
         <div class="step-card">
           <div class="step-num">STEP 03</div>
@@ -637,7 +637,7 @@
       f2Title: '零虚拟网卡（Zero-TUN）', f2Desc: '不创建虚拟网卡，不接管全局路由与系统 DNS。默认只处理 TCP。需要 UDP 时，可在指定应用的规则中开启。',
       f3Title: '同一个应用，按目标分流', f3Desc: '让 Git 访问内网时直连，其他连接走代理。按 IPv4、IPv6、网段、协议和端口设置例外，复制规则后可直接调整优先级。',
       f4Title: '按可见域名分流', f4Desc: '让同一个应用按域名选择代理或直连。支持子域名和排除项，仅读取 TCP 连接中可见的 TLS SNI 或 HTTP Host。看不到名称时继续匹配下一条规则。',
-      f5Title: 'Unified-Delay 真实延迟测速', f5Desc: '穿透代理完成真实 TLS 握手后再对加密隧道内的 /generate_204 请求计时，准确测量端到端隧道应用层 RTT，拒绝本地环回口 0 ms 假响应。',
+      f5Title: '节点测速和故障诊断', f5Desc: '查看建立隧道后的 HTTP 往返时间。测试失败时，分清是连不上节点、认证被拒绝，还是测试站点响应异常。',
       f6Title: '原生黑曜石无边框质感', f6Desc: 'Windows 11 DWM 硬件圆角阴影与 Mica 暗色材质，支持高分屏 DPI 自适应、多套 Profile 热切换、中英双语与系统托盘轻量常驻。',
       cmpHeading: '同类开源方案对比',
       cmpSub: '截至 2026-12-30。其他项目信息来自各自公开的 README，未逐一实测。“未说明”仅表示 README 没有写明。',
@@ -650,7 +650,7 @@
       alTraffic: 'TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游', alChild: '墓碑 + 嵌套 Job Objects', alFocus: '支持 UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截',
       qsHeading: '30 秒快速上手',
       s1Title: '安装或解压便携版', s1Desc: '新配置默认暂停。安装版可从开始菜单选择「仅管理规则」，便携版可用 --manage 打开。',
-      s2Title: '一键扫描本机代理', s2Desc: '在「代理节点」页点击「扫描本机端口」，自动识别本机活跃的 HTTP CONNECT / SOCKS5 代理或本地调试端口并测速。',
+      s2Title: '核对本机代理', s2Desc: '在「代理节点」里点「扫描本机端口」。选择自己的代理，核对协议和端口后保存。扫描不会自动添加节点。',
       s3Title: '勾选应用开启分流', s3Desc: '从「运行中应用」添加程序。打开左上角开关，按 Windows 提示确认权限，再在目标程序中发起新连接。'
     },
     en: {
@@ -665,7 +665,7 @@
       f2Title: 'Zero Virtual NIC (Zero-TUN)', f2Desc: 'Leaves your OS routing table and DNS untouched. TCP is the default. Enable experimental UDP per application when needed.',
       f3Title: 'Different routes for one app', f3Desc: 'Let Git connect directly to your office network and use a proxy elsewhere. Match IPv4, IPv6, CIDR, protocol and port, then duplicate or reorder rules.',
       f4Title: 'Route by Visible Hostname', f4Desc: 'Route one app by domain, subdomain or exception. TCP rules use visible TLS SNI or HTTP Host and skip to the next rule when the name is unavailable.',
-      f5Title: 'Unified-Delay End-to-End Ping', f5Desc: 'Completes a real TLS handshake over the proxy tunnel before timing an encrypted /generate_204 round-trip for authentic end-to-end tunnel RTT.',
+      f5Title: 'Proxy tests and diagnostics', f5Desc: 'Measure HTTP round trips through the tunnel. See whether the connection, proxy authentication or test site failed.',
       f6Title: 'Native Obsidian Frameless UI', f6Desc: 'Windows 11 DWM rounded corners, dark Mica surfaces, High-DPI scaling, multiple hot-swappable profiles, bilingual UI, and background tray daemon.',
       cmpHeading: 'How PidRoute Compares',
       cmpSub: 'As of 2026-12-30. Competitor features are based on the linked public READMEs. We did not test each app. “Not documented” means the README does not specify that behavior.',
@@ -678,7 +678,7 @@
       alTraffic: 'TCP + UDP; SOCKS5 / HTTP CONNECT upstream options', alChild: 'Tombstones + nested Job Objects', alFocus: 'UDP, persistent WFP kill switch, managed CLI commands, DNS interception',
       qsHeading: 'Up and Running in 30 Seconds',
       s1Title: 'Install or unzip', s1Desc: 'New configurations start paused. Choose Manage rules from the Start menu or use --manage with the portable app.',
-      s2Title: 'Scan Local Proxy Ports', s2Desc: 'Click "Scan Local Ports" in Proxies to auto-detect active local HTTP CONNECT, SOCKS5, SSH tunnel, or debug proxy listeners and test RTT.',
+      s2Title: 'Review a local proxy', s2Desc: 'Choose Scan Local Ports in Proxies. Review the suggested protocol and port before saving your proxy. Discovery never adds a proxy automatically.',
       s3Title: 'Select Apps & Activate', s3Desc: 'Choose Running Apps, pick an app, turn routing on and confirm Windows permissions if prompted. Open a new connection in that app.'
     }
   };

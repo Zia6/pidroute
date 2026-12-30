@@ -17,24 +17,24 @@ public static class ProxyLatencyProber
     // This is deliberately a capability check, not a reachability claim. It
     // performs the relay's real negotiation but sends no UDP payload or DNS query
     // to a third-party test endpoint, and never updates the TCP latency display.
-    internal static async Task<(bool Ok, string? Error)> CheckUdpSupportAsync(ProxyServerConfig proxy,
+    internal static async Task<ProbeReport> CheckUdpSupportAsync(ProxyServerConfig proxy,
         CancellationToken cancellationToken = default)
     {
+        var stage = ProbeStage.Connect;
+        if (proxy.Protocol != ProxyProtocol.Socks5) return new(ProbeStage.Udp, ProbeIssue.UdpUnsupported);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
         try
         {
             using var client = new TcpClient();
-            _ = await Socks5Connector.OpenUdpControlAsync(client, proxy, deadline.Token).ConfigureAwait(false);
-            return (true, null);
+            _ = await Socks5Connector.OpenUdpControlAsync(client, proxy, deadline.Token, s => stage = s)
+                .ConfigureAwait(false);
+            return new(ProbeStage.Udp);
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is IOException or SocketException or ArgumentException or OperationCanceledException)
         {
-            return (false, "Timeout");
-        }
-        catch (Exception ex) when (ex is IOException or SocketException or ArgumentException)
-        {
-            return (false, ex.Message);
+            return ProbeReport.FailedAt(stage, ex);
         }
     }
 
@@ -42,29 +42,39 @@ public static class ProxyLatencyProber
         ProxyServerConfig cfg,
         string testHost = "cp.cloudflare.com",
         ushort testPort = 443,
-        ProxyConnectorRegistry? registry = null)
+        ProxyConnectorRegistry? registry = null) =>
+        (await DiagnoseAsync(cfg, testHost, testPort, registry).ConfigureAwait(false)).ToLatency();
+
+    internal static async Task<ProbeReport> DiagnoseAsync(
+        ProxyServerConfig cfg, string testHost = "cp.cloudflare.com", ushort testPort = 443,
+        ProxyConnectorRegistry? registry = null, CancellationToken cancellationToken = default)
     {
         var connectors = registry ?? ProxyConnectorRegistry.CreateDefault();
+        var stage = ProbeStage.Connect;
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        cts.CancelAfter(TimeSpan.FromMilliseconds(6500));
         try
         {
-            using var cts = new CancellationTokenSource(6500);
             var request = new ProxyConnectRequest(testHost, IPAddress.None, testPort, cfg);
-            using var tunnel = await ProxyTunnel.ConnectAsync(request, connectors, cts.Token).ConfigureAwait(false);
-            if (tunnel.Handshake.InitialDownstreamBytes.Length != 0)
-                return (false, -1, "Unexpected proxy payload before latency probe.");
+            using var tunnel = await ProxyTunnel.ConnectAsync(request, connectors, cts.Token, onStage: s => stage = s)
+                .ConfigureAwait(false);
+            if (tunnel.Handshake.InitialDownstreamBytes.Length != 0) return new(stage, ProbeIssue.Protocol);
 
-            // Complete full TLS handshake first so chained or local proxy gateways establish the upstream circuit
+            // Report proxy TLS failures separately from a test site's certificate failure.
+            stage = ProbeStage.TargetTls;
             await using var ssl = new SslStream(tunnel.Stream, leaveInnerStreamOpen: true);
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = testHost
             }, cts.Token).ConfigureAwait(false);
 
-            return await MeasureHttp204RoundTripAsync(ssl, testHost, cts.Token).ConfigureAwait(false);
+            stage = ProbeStage.Response;
+            return await MeasureResponseAsync(ssl, testHost, cts.Token).ConfigureAwait(false);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
-            return (false, -1, ex.Message);
+            return ProbeReport.FailedAt(stage, ex);
         }
     }
 
@@ -75,7 +85,10 @@ public static class ProxyLatencyProber
     public static async Task<(bool Ok, int LatencyMs, string Message)> MeasureHttp204RoundTripAsync(
         Stream tunnelStream,
         string testHost,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        (await MeasureResponseAsync(tunnelStream, testHost, ct).ConfigureAwait(false)).ToLatency();
+
+    internal static async Task<ProbeReport> MeasureResponseAsync(Stream tunnelStream, string testHost, CancellationToken ct)
     {
         byte[] probeReq = Encoding.ASCII.GetBytes(
             $"HEAD /generate_204 HTTP/1.1\r\nHost: {testHost}\r\nUser-Agent: PidRoute/0.5\r\nConnection: close\r\n\r\n");
@@ -102,18 +115,17 @@ public static class ProxyLatencyProber
         sw.Stop();
 
         if (total == 0)
-            return (false, -1, "Empty probe response over tunnel.");
+            return new(ProbeStage.Response, ProbeIssue.Closed);
 
         if (lineEnd < 0)
-            return (false, -1, "Incomplete or malformed HTTP status line from probe target.");
+            return new(ProbeStage.Response, ProbeIssue.Protocol);
 
         string statusLine = Encoding.ASCII.GetString(buf, 0, lineEnd).Trim();
         int statusCode = HttpConnectConnector.ParseHttpStatusCode(statusLine);
-        if (statusCode is not (204 or 200))
-            return (false, -1, $"Probe rejected with unexpected status: {statusLine}");
-
+        if (statusCode < 0) return new(ProbeStage.Response, ProbeIssue.Protocol);
+        if (statusCode is not (204 or 200)) return new(ProbeStage.Response, ProbeIssue.TargetStatus, statusCode);
         int rtt = Math.Max(1, (int)sw.ElapsedMilliseconds);
-        return (true, rtt, $"{rtt} ms (HTTP RTT)");
+        return new(ProbeStage.Response, HttpCode: statusCode, RttMs: rtt);
     }
 
     public static async Task<List<DetectedLocalProxy>> DetectLocalProxiesAsync()

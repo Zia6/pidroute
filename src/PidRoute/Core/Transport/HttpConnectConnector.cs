@@ -62,7 +62,7 @@ public sealed class HttpConnectConnector : IProxyConnector
         string statusLine = Encoding.ASCII.GetString(respBuf, 0, firstLineEnd > 0 ? firstLineEnd : headerEnd).Trim();
         int statusCode = ParseHttpStatusCode(statusLine);
         if (statusCode != 200)
-            throw new IOException($"HTTP CONNECT rejected ({statusLine})");
+            throw ProxyNegotiationException.Http(statusCode);
 
         int leftoverLen = totalRead - headerEnd;
         if (leftoverLen <= 0)
@@ -75,16 +75,14 @@ public sealed class HttpConnectConnector : IProxyConnector
 
     internal static int ParseHttpStatusCode(string statusLine)
     {
-        if (!statusLine.StartsWith("HTTP/1.", StringComparison.OrdinalIgnoreCase))
-            return -1;
-
-        int firstSpace = statusLine.IndexOf(' ');
-        if (firstSpace < 0) return -1;
-
-        ReadOnlySpan<char> rest = statusLine.AsSpan(firstSpace).TrimStart();
-        if (rest.Length < 3) return -1;
-
-        return int.TryParse(rest[..3], out int code) ? code : -1;
+        // Require an exact three-digit status. A prefix such as "200" in
+        // "2000" or "200OK" does not establish a tunnel.
+        if (!statusLine.StartsWith("HTTP/1.0 ", StringComparison.OrdinalIgnoreCase) &&
+            !statusLine.StartsWith("HTTP/1.1 ", StringComparison.OrdinalIgnoreCase)) return -1;
+        ReadOnlySpan<char> rest = statusLine.AsSpan(9).TrimStart(' ');
+        if (rest.Length < 3 || (rest.Length > 3 && rest[3] != ' ')) return -1;
+        if (rest[0] is < '1' or > '5' || !char.IsAsciiDigit(rest[1]) || !char.IsAsciiDigit(rest[2])) return -1;
+        return (rest[0] - '0') * 100 + (rest[1] - '0') * 10 + rest[2] - '0';
     }
 
     internal static int FindHeaderEnd(ReadOnlySpan<byte> span)

@@ -232,7 +232,8 @@ internal static class UdpChecks
             // Windows can reset this socket instead of sending an orderly FIN.
             closed = true;
         }
-        check(correct && result.Ok == accept && (result.Error is null) == accept &&
+        check(correct && result.Ok == accept && result.Stage == ProbeStage.Udp &&
+              (accept || result is { Issue: ProbeIssue.UdpUnsupported, SocksReply: 7 }) &&
               closed && !sink.Client.Poll(0, SelectMode.SelectRead)
               && proxy.LastLatencyMs == 456,
             $"UDP capability check {(accept ? "acceptance" : "denial")} closes control without payload or TCP latency changes");

@@ -80,7 +80,7 @@ Grab the latest build from **[GitHub Releases](https://github.com/Zia6/pidroute/
 
 ### 2. Configure Your Proxy Server
 
-Open **Proxies** → click **Scan Local Ports** to detect active local `HTTP CONNECT` / `SOCKS5` listeners (or click **New Proxy** to add an upstream gateway with optional DPAPI-encrypted credentials) → click **Ping** to verify end-to-end tunnel RTT.
+Open **Proxies → Scan Local Ports**, pick a candidate you recognize, verify its port and protocol, then click **Save**. A listening port can also belong to a development server. Discovery checks common local ports only. It does not save a proxy or contact a test website. Existing entries open for editing. Use **New Proxy** to enter a gateway and credentials manually.
 
 ### 3. Select an Application &amp; Activate
 
@@ -202,7 +202,20 @@ The JSON report uses the same order as the desktop and omits programs, paths, de
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT`, `HTTPS`, `SOCKS5` and `SOCKS5 + TLS` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
-- **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
+- **Test** and **Test all** contact `cp.cloudflare.com` through each selected proxy. They do not switch to a backup. The figure measures the round trip from sending `HEAD /generate_204` to receiving the HTTP status line after tunnel setup and TLS. Setup time and download speed are separate measurements. Up to four tests run concurrently.
+
+### What to check after a failed proxy test
+
+| Where the check stopped | What to look at |
+| --- | --- |
+| DNS failed or connection refused | Proxy hostname and port. For a local proxy, check whether it is running |
+| Proxy TLS | Certificate, hostname and system clock. Keep verification enabled |
+| Proxy negotiation, HTTP 407 | The credentials and authentication method required by the proxy |
+| Proxy negotiation, HTTP 403 | Whether the proxy permits access to the test destination |
+| Test site TLS or response | The tunnel opened. Try the actual application to distinguish a test-site issue from a proxy outage |
+| Previous test failed without a reason | Older results contain a failure marker only. Run a new test for details |
+
+Detailed diagnostics stay in memory for this session. Only the latency or a failure marker is stored in settings. Editing the protocol, host, port or credentials clears the old result. **Check UDP** negotiates only with the selected proxy and leaves TCP latency unchanged.
 
 ### Encrypt the connection to a remote proxy
 

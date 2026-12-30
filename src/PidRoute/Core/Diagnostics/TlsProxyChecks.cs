@@ -45,6 +45,8 @@ internal static class TlsProxyChecks
                 DisableCertificateDownloads = true
             };
             await RejectInvalidAsync(server, null, check).ConfigureAwait(false);
+            await TestProbeTlsFailureAsync(server, true, check).ConfigureAwait(false);
+            await TestProbeTlsFailureAsync(server, false, check).ConfigureAwait(false);
             await RejectInvalidAsync(other, TrustRoot(), check).ConfigureAwait(false);
             await TestHttpAsync(server, TrustRoot(), check).ConfigureAwait(false);
             await TestSocksAsync(server, TrustRoot(), check).ConfigureAwait(false);
@@ -115,6 +117,29 @@ internal static class TlsProxyChecks
         check(refused && !sentCredentials, trust is null
             ? "Untrusted TLS proxy refused before CONNECT or authentication"
             : "Trusted issuer with wrong proxy hostname refused before CONNECT or authentication");
+    }
+
+    private static async Task TestProbeTlsFailureAsync(X509Certificate2 cert, bool proxyTls, Action<bool, string> check)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var ct = timeout.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        var proxy = Start(listener, proxyTls ? ProxyProtocol.Https : ProxyProtocol.Http);
+        var pending = ProxyLatencyProber.DiagnoseAsync(proxy, "127.0.0.1", cancellationToken: ct);
+        using var peer = await listener.AcceptTcpClientAsync(ct);
+        var stream = peer.GetStream();
+        if (!proxyTls)
+        {
+            _ = await FailoverChecks.ReadHeadersAsync(stream, ct);
+            await stream.WriteAsync("HTTP/1.1 200 Established\r\n\r\n"u8.ToArray(), ct);
+        }
+        using var tls = new SslStream(stream);
+        try { await AcceptAsync(tls, cert, ct); }
+        catch (Exception ex) when (ex is IOException or AuthenticationException) { }
+        var report = await pending;
+        var stage = proxyTls ? ProbeStage.ProxyTls : ProbeStage.TargetTls;
+        check(report is { Ok: false, Issue: ProbeIssue.Tls } && report.Stage == stage,
+            $"Untrusted certificate failure isolated at {stage} in the real probe");
     }
 
     private static async Task TestHttpAsync(X509Certificate2 cert, X509ChainPolicy trust, Action<bool, string> check)

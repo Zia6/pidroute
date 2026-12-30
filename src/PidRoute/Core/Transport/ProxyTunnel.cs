@@ -61,7 +61,8 @@ internal sealed class ProxyTunnel : IDisposable
     // One path for relay, latency checks and TLS-proxied update downloads. Only
     // negotiate CONNECT/SOCKS authentication after TLS has authenticated the proxy.
     internal static async Task<ProxyTunnel> ConnectAsync(ProxyConnectRequest request,
-        ProxyConnectorRegistry connectors, CancellationToken ct, X509ChainPolicy? chainPolicy = null)
+        ProxyConnectorRegistry connectors, CancellationToken ct, X509ChainPolicy? chainPolicy = null,
+        Action<ProbeStage>? onStage = null)
     {
         var proxy = request.Proxy;
         var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
@@ -73,6 +74,7 @@ internal sealed class ProxyTunnel : IDisposable
             var protocol = proxy.Protocol;
             if (protocol.UsesTls())
             {
+                onStage?.Invoke(ProbeStage.ProxyTls);
                 var tls = new SslStream(stream, leaveInnerStreamOpen: false);
                 stream = tls;
                 // System trust and hostname validation by default. Tests can supply
@@ -84,6 +86,7 @@ internal sealed class ProxyTunnel : IDisposable
                 }, ct).ConfigureAwait(false);
                 protocol = protocol == ProxyProtocol.Https ? ProxyProtocol.Http : ProxyProtocol.Socks5;
             }
+            onStage?.Invoke(ProbeStage.Tunnel);
             var response = await connectors.Resolve(protocol)
                 .HandshakeAsync(stream, request, ct).ConfigureAwait(false);
             return new ProxyTunnel(socket, stream, response);

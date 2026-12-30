@@ -903,85 +903,12 @@ public sealed partial class MainForm : Form
 
             case "testUdpProxy":
             case "testProxy":
-            {
-                var proxyJson = msg.GetProperty("proxy").GetRawText();
-                var proxyCfg = JsonSerializer.Deserialize<ProxyServerConfig>(proxyJson, JsonOpts);
-                if (proxyCfg is null)
-                {
-                    SendReply(reqId, new { ok = false, latencyMs = -1, message = "Invalid proxy config" });
-                    break;
-                }
-
-                string? modalNewPass = msg.TryGetProperty("newPassword", out var np) ? np.GetString() : null;
-                bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
-                var existing = _settings.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
-
-                if (!ProxyDraft.TryPrepare(proxyCfg, existing, modalNewPass, clearPass, _settings.Language, out var invalid))
-                {
-                    SendReply(reqId, new { ok = false, latencyMs = -1, message = invalid });
-                    break;
-                }
-
-                if (cmd == "testUdpProxy")
-                {
-                    var support = await ProxyLatencyProber.CheckUdpSupportAsync(proxyCfg);
-                    SendReply(reqId, new { ok = support.Ok, message = support.Error });
-                    break;
-                }
-
-                var (ok, ms, message) = await ProxyLatencyProber.ProbeAsync(proxyCfg);
-                // A result from an unsaved draft or a stale probe does not describe the stored node.
-                if (existing is not null && ProxyDraft.SameConnection(proxyCfg, existing) &&
-                    _settings.Proxies.Any(px => ProxyDraft.SameConnection(px, proxyCfg)))
-                {
-                    int newLatency = ok ? Math.Max(1, ms) : -1;
-                    var (savedOk, _, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
-                    {
-                        var target = candidate.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
-                        if (target is not null) target.LastLatencyMs = newLatency;
-                        return (true, null);
-                    });
-                    if (savedOk)
-                    {
-                        _settings = committed;
-                        if (!string.IsNullOrEmpty(warning))
-                            _engine.AddLog($"[Storage Warning] {warning}");
-                    }
-                }
-                SendReply(reqId, new { ok, latencyMs = ok ? Math.Max(1, ms) : -1, message, state = BuildFullState() });
+                await TestProxyAsync(reqId, msg, cmd == "testUdpProxy");
                 break;
-            }
 
             case "testAllProxies":
-            {
-                var probeSnapshots = _settings.Proxies.ToDictionary(p => p.Id, p => p.DeepClone());
-                var results = new Dictionary<string, int>();
-                var tasks = probeSnapshots.Values.Select(async px =>
-                {
-                    var (ok, ms, _) = await ProxyLatencyProber.ProbeAsync(px);
-                    lock (results) { results[px.Id] = ok ? Math.Max(1, ms) : -1; }
-                });
-                await Task.WhenAll(tasks);
-
-                var (savedOk, _, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
-                {
-                    foreach (var px in candidate.Proxies)
-                    {
-                        if (results.TryGetValue(px.Id, out int lat) && ProxyDraft.SameConnection(px, probeSnapshots[px.Id]))
-                            px.LastLatencyMs = lat;
-                    }
-                    return (true, null);
-                });
-                if (savedOk)
-                {
-                    _settings = committed;
-                    if (!string.IsNullOrEmpty(warning))
-                        _engine.AddLog($"[Storage Warning] {warning}");
-                }
-
-                SendReply(reqId, new { ok = true, state = BuildFullState() });
+                await TestAllProxiesAsync(reqId);
                 break;
-            }
 
             case "detectLocalProxies":
             {
@@ -1181,7 +1108,8 @@ public sealed partial class MainForm : Form
                 p.Username,
                 hasPassword = p.HasPassword,
                 p.BackupProxyId,
-                p.LastLatencyMs
+                p.LastLatencyMs,
+                p.LastProbe
             }).ToList(),
             profiles = _settings.Profiles
         },
@@ -1211,7 +1139,8 @@ public sealed partial class MainForm : Form
         [
             new ProxyServerConfig { Id = "px-local", Name = "Local HTTP Proxy", Protocol = ProxyProtocol.Http, Host = "127.0.0.1", Port = 7890, LastLatencyMs = 46 },
             new ProxyServerConfig { Id = "px-ssh", Name = "SSH Tunnel SOCKS5", Protocol = ProxyProtocol.Socks5, Host = "127.0.0.1", Port = 1080, LastLatencyMs = 118 },
-            new ProxyServerConfig { Id = "px-corp", Name = "Corp R&D Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", Password = "redacted", LastLatencyMs = 18 }
+            new ProxyServerConfig { Id = "px-corp", Name = "Corp R&D Gateway", Protocol = ProxyProtocol.Http, Host = "10.12.0.10", Port = 8080, Username = "dev", Password = "redacted", LastLatencyMs = -1,
+                LastProbe = new(ProbeStage.Tunnel, ProbeIssue.Credentials, HttpCode: 407) }
         ],
         DefaultProxyId = "px-local",
         ActiveProfileId = "prof-dev",
@@ -1275,7 +1204,8 @@ public sealed partial class MainForm : Form
                 p.Username,
                 hasPassword = p.HasPassword,
                 p.BackupProxyId,
-                p.LastLatencyMs
+                p.LastLatencyMs,
+                p.LastProbe
             }).ToList(),
             profiles = _settings.Profiles
         },

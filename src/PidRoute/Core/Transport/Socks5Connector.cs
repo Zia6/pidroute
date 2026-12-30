@@ -23,14 +23,15 @@ public sealed class Socks5Connector : IProxyConnector
     }
 
     internal static async Task<(NetworkStream Control, IPEndPoint Relay)> OpenUdpControlAsync(
-        TcpClient client, ProxyServerConfig proxy, CancellationToken ct)
+        TcpClient client, ProxyServerConfig proxy, CancellationToken ct, Action<ProbeStage>? onStage = null)
     {
         if (proxy.Protocol != ProxyProtocol.Socks5)
-            throw new IOException("UDP requires a SOCKS5 proxy.");
+            throw new ProxyNegotiationException(ProbeIssue.UdpUnsupported);
         await client.ConnectAsync(proxy.Host, proxy.Port, ct).ConfigureAwait(false);
         var peer = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
         if (peer.IsIPv4MappedToIPv6) peer = peer.MapToIPv4();
         var stream = client.GetStream();
+        onStage?.Invoke(ProbeStage.Udp);
         var relay = await AssociateUdpAsync(stream, proxy, peer, ct).ConfigureAwait(false);
         return (stream, relay);
     }
@@ -47,7 +48,7 @@ public sealed class Socks5Connector : IProxyConnector
         // Only contact the configured server. A response must not turn the client into a
         // general UDP sender to a third host. Remote multi-host relays are unsupported.
         if (port == 0 || !server.Equals(address))
-            throw new IOException("SOCKS5 UDP relay must use the proxy server address and a nonzero port.");
+            throw new ProxyNegotiationException(ProbeIssue.UdpAddress);
         return new IPEndPoint(server, port);
     }
 
@@ -67,7 +68,7 @@ public sealed class Socks5Connector : IProxyConnector
             byte[] u = Encoding.UTF8.GetBytes(proxy.Username!);
             byte[] p = Encoding.UTF8.GetBytes(proxy.Password ?? "");
             if (u.Length > 255 || p.Length > 255)
-                throw new IOException("SOCKS5 credentials exceed 255-byte RFC 1929 field limit.");
+                throw new ProxyNegotiationException(ProbeIssue.Credentials);
 
             byte[] authReq = new byte[3 + u.Length + p.Length];
             authReq[0] = 0x01;
@@ -79,12 +80,14 @@ public sealed class Socks5Connector : IProxyConnector
 
             byte[] authResp = new byte[2];
             await ReadExactAsync(proxyStream, authResp, ct).ConfigureAwait(false);
-            if (authResp[0] != 0x01 || authResp[1] != 0x00)
-                throw new IOException("SOCKS5 username/password authentication rejected.");
+            if (authResp[0] != 0x01)
+                throw new ProxyNegotiationException(ProbeIssue.Protocol);
+            if (authResp[1] != 0x00)
+                throw new ProxyNegotiationException(ProbeIssue.Credentials);
         }
         else if (choice[1] != 0x00)
         {
-            throw new IOException($"SOCKS5 proxy requires unsupported authentication method (0x{choice[1]:X2}).");
+            throw new ProxyNegotiationException(ProbeIssue.AuthMethod);
         }
     }
 
@@ -98,7 +101,7 @@ public sealed class Socks5Connector : IProxyConnector
         if (reply[0] != 5 || reply[2] != 0)
             throw new IOException("Malformed SOCKS5 response.");
         if (reply[1] != 0)
-            throw new IOException($"SOCKS5 {(command == 3 ? "UDP ASSOCIATE" : "CONNECT")} failed with reply code 0x{reply[1]:X2}.");
+            throw ProxyNegotiationException.Socks(reply[1], command == 3);
         int count = reply[3] switch
         {
             0x01 => 4,

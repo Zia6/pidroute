@@ -86,6 +86,7 @@ public static class SelfTestSuite
         await TestHttpConnectCoalescedAndLoopbackRelayAsync(Check).ConfigureAwait(false);
         await FailoverChecks.RunAsync(Check).ConfigureAwait(false);
         await TlsProxyChecks.RunAsync(Check).ConfigureAwait(false);
+        await ProbeChecks.RunAsync(Check).ConfigureAwait(false);
 
         // 6. Issue #6: Dual-stack separate socket attribution & remote-port verification
         TestDualStackSocketAttribution(Check);

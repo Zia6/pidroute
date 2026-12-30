@@ -13,6 +13,7 @@ internal static class UpdateChecks
         {
             var html = document.ReadToEnd();
             check(html.Contains("updBtnDownload") && html.Contains("id=\"rulesContainer\"") &&
+                  html.Contains("const probeInfo =") && !html.Contains("src=\"proxy-probes.js\"") &&
                   html.Contains("const routeCheckView =") && html.Contains(".check-verdict") &&
                   !html.Contains("src=\"route-checks.js\"") && !html.Contains("href=\"route-checks.css\"") &&
                   html.Contains("const trafficView =") && html.Contains(".traffic-chart") &&

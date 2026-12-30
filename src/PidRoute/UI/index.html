@@ -1180,6 +1180,30 @@
     gap: 14px;
     transition: border-color 0.16s ease, background 0.16s ease;
   }
+  .proxy-card { min-width: 0; overflow-wrap: anywhere; }
+  .proxy-card > :last-child { margin-top: auto; }
+  .proxy-card .probe-result {
+    padding: 9px 11px;
+    background: rgba(247, 163, 105, .055);
+    border-radius: 8px;
+    color: #efc8a5;
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+  #proxyProbeNote { margin-bottom: 12px; }
+  #localProxyPanel { margin-bottom: 14px; padding: 12px 15px; background: var(--bg-surface); border: 1px solid var(--border-strong); border-radius: var(--radius-xl); }
+  #localProxyPanel > header { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+  #localProxyPanel > header button { flex: none; }
+  #localProxyList { display: grid; margin-top: 7px; }
+  #localProxyList:empty { display: none; }
+  .scan-candidate { background: transparent; color: var(--text-primary); font: inherit; font-size: 12px; text-align: left;
+    border: 0; border-top: 1px solid var(--border-hairline); display: grid; gap: 14px; padding: 10px 6px; cursor: pointer;
+    grid-template-columns: 128px minmax(0,1fr) auto; align-items: center; }
+  .scan-candidate span:nth-child(2) { color: var(--text-secondary); overflow-wrap: anywhere; }
+  .scan-candidate strong { color: #a6caff; font-weight: 500; }
+  .scan-candidate:hover { background: var(--bg-surface-hover); }
+  #tab-proxies .actions-bar { flex-wrap: wrap; }
+  #tab-proxies .page-header > :first-child { flex: 1 1 235px; }
   .proxy-card:hover {
     background: var(--bg-surface-hover);
     border-color: rgba(255, 255, 255, 0.11);
@@ -1913,7 +1937,7 @@
           <p id="descProxies" class="page-subtitle">添加已有的代理服务器，再为应用选择要用的节点。</p>
         </div>
         <div class="actions-bar">
-          <button class="btn" onclick="autoDetectProxies()">
+          <button type="button" class="btn" id="scanLocalProxies" aria-controls="localProxyPanel">
             <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <span id="btnAutoDetect">扫描本机端口</span>
           </button>
@@ -1928,7 +1952,15 @@
         </div>
       </div>
       <div class="scroll-area">
-        <div id="proxiesContainer" class="proxy-grid"></div>
+        <div id="proxyProbeNote" class="rule-hint" data-i18n="probeNotice"></div>
+        <section id="localProxyPanel" hidden aria-labelledby="localProxyStatus">
+          <header>
+            <div class="rule-hint" id="localProxyStatus" role="status"></div>
+            <button type="button" id="closeLocalScan" class="btn btn-sm" data-i18n="previewDone"></button>
+          </header>
+          <div id="localProxyList"></div>
+        </section>
+        <div id="proxiesContainer" class="proxy-grid" aria-live="polite"></div>
       </div>
     </section>
 
@@ -2180,7 +2212,7 @@
             <input id="pxUser" type="text" placeholder="免密留空" />
           </div>
           <div class="field">
-            <label for="pxPass" id="pxPassLabel" data-i18n="nodePassword">密码 (DPAPI 加密存储)</label>
+            <label for="pxPass" id="pxPassLabel" data-i18n="nodePassword">密码（由 Windows 加密保存）</label>
             <input id="pxPass" type="password" placeholder="免密留空" />
           </div>
         </div>
@@ -2196,6 +2228,7 @@
           <select id="pxBackup" aria-describedby="pxBackupHint"></select>
           <div id="pxBackupHint" class="rule-hint" data-i18n="backupHint" style="margin-top:6px"></div>
         </div>
+        <div class="rule-hint" data-i18n="modalProbeNotice"></div>
         <div id="pxModalTestMsg" role="status" class="rule-hint" style="min-height:16px;overflow-wrap:anywhere;"></div>
       </div>
       <div class="modal-foot">
@@ -2623,6 +2656,7 @@
 
 <script src="traffic.js"></script>
 <script src="route-checks.js"></script>
+<script src="proxy-probes.js"></script>
 <script>
   const I18N = {
     zh: {
@@ -2639,7 +2673,9 @@
       rulesInFile: '条规则', switchedProfile: '已切换到',
       dlgCancelBtn: '取消',
       dlgOkBtn: '确定',
-      timeout: '超时',
+      probeNotice: '测速会经所选节点访问 cp.cloudflare.com。显示的是隧道建好后的 HTTP 往返时间。',
+      modalProbeNotice: '测试 TCP 会经此节点访问 cp.cloudflare.com。检查 UDP 只向节点申请中继。',
+      probeSuccess: '测试通过 · HTTP 往返 {ms} ms', probeEmpty: '还没有代理节点，请先添加或扫描本机端口。',
       all: '全部',
       thTime: '时间',
       thProc: '程序 / 规则',
@@ -2677,7 +2713,8 @@
       tlsProxyHint: '节点须支持 TLS，地址须匹配受信任的证书。只支持 TCP，备用节点也必须使用 TLS。',
       plainProxyHint: '与节点之间不额外加密。适合本机节点或可信网络。',
       nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
-      nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
+      probePassword: '已保存密码', probeUser: '仅用户名',
+      nodePassword: '密码（由 Windows 加密保存）', nodeSave: '保存', nodeClear: '清除已存密码',
       nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
       networkTitle: '按网络切换方案', networkManage: '管理网络', networkEnable: '连接已指定的网络时自动切换',
       networkHelp: '给当前网络选一个方案。选择「不指定」即可解除关联。手动切换优先，直到下次网络变化或重启软件。',
@@ -2799,6 +2836,9 @@
       titleRules: '应用规则', descRules: '选择应用如何联网。没有匹配规则时，默认直连。',
       discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
       titleProxies: '代理节点', descProxies: '添加已有的代理服务器，再为应用选择要用的节点。',
+      scanNotice: '这些端口有程序在监听，协议仅供参考。请核对后保存，扫描不会自动添加节点。',
+      scanPending: '正在检查本机常用端口…', scanFailed: '无法读取本机端口，请重试。', scanNone: '常用端口没有响应。请确认本机代理已启动，或直接新建节点。',
+      scanSaved: '已添加', scanEdit: '编辑', scanSuggest: '可能是', scanReview: '核对并添加', scanLocalName: '本机代理',
       autoDetectBtn: '扫描本机端口', testAllBtn: '全部测速', addProxyBtn: '新建节点',
       titleLive: '实时活动', descLive: '显示走代理或被阻止的连接。UDP 按会话汇总，直连不显示。',
       clearBtn: '清空', followDefault: '默认', spawnedOn: '包含子进程', spawnedOff: '仅此程序',
@@ -2849,7 +2889,9 @@
       rulesInFile: 'rules', switchedProfile: 'Switched to',
       dlgCancelBtn: 'Cancel',
       dlgOkBtn: 'OK',
-      timeout: 'Timed out',
+      probeNotice: 'A test contacts cp.cloudflare.com through the selected proxy. Latency measures HTTP round-trip time after setup.',
+      modalProbeNotice: 'TCP contacts cp.cloudflare.com via this proxy. The UDP check only requests a relay.',
+      probeSuccess: 'Passed · HTTP round trip {ms} ms', probeEmpty: 'Add a proxy or scan local ports to get started.',
       all: 'All',
       thTime: 'Time',
       thProc: 'App / Rule',
@@ -2887,7 +2929,8 @@
       tlsProxyHint: 'Requires a TLS proxy with a trusted certificate matching the host. TCP only. Backups must also use TLS.',
       plainProxyHint: 'No extra encryption to the proxy. Use on localhost or a trusted network.',
       nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
-      nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
+      probePassword: 'Password saved', probeUser: 'Username only',
+      nodePassword: 'Password (encrypted by Windows)', nodeSave: 'Save', nodeClear: 'Clear saved password',
       nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
       networkTitle: 'Profiles by network', networkManage: 'Manage networks', networkEnable: 'Switch profiles when joining a mapped network',
       networkHelp: 'Choose a profile for a connected network. Select Unassigned to remove it. A manual choice lasts until a mapped network changes or PidRoute restarts.',
@@ -3009,10 +3052,13 @@
       titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
       titleProxies: 'Proxy Servers', descProxies: 'Assign HTTP or SOCKS5 proxies to applications, with optional TLS to the proxy.',
-      autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Ping All', addProxyBtn: 'New Proxy',
+      scanNotice: 'These ports have listeners. Protocols are suggestions. Review a candidate before saving it.',
+      scanPending: 'Checking common local ports…', scanFailed: 'Could not read local ports. Try again.', scanNone: 'No listeners found on common ports. Start your local proxy or add a proxy manually.',
+      scanSaved: 'Saved', scanEdit: 'Edit', scanSuggest: 'Suggested', scanReview: 'Review and add', scanLocalName: 'Local proxy',
+      autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Test all', addProxyBtn: 'New Proxy',
       titleLive: 'Live Activity', descLive: 'Proxied and blocked connections only. UDP is grouped by session.',
       clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Include children', spawnedOff: 'App only',
-      defaultBadge: 'Default', setDefault: 'Set Default', test: 'Ping', testing: 'Pinging...',
+      defaultBadge: 'Default', setDefault: 'Set Default', test: 'Test', testing: 'Testing…',
       emptyRules: 'Choose a running app or add an executable to create your first rule.',
       searchPlaceholder: 'Filter apps or active subprocesses...',
       treeHeader: 'Rules for new connections',
@@ -3169,6 +3215,7 @@
 
   function switchTab(tab) {
     currentTab = tab;
+    if (tab !== 'proxies') localProxyPicker.close();
     for (const k of ['rules', 'proxies', 'live', 'traffic', 'settings']) {
       document.getElementById('tab-' + k).style.display = (k === tab) ? 'flex' : 'none';
       document.getElementById('nav-' + k).classList.toggle('selected', k === tab);
@@ -3256,6 +3303,7 @@
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
     routeCheckView.applyState(st, changedProfile);
+    if (changedProfile) localProxyPicker.close();
     if (changedProfile) {
       document.getElementById('ruleSearchInput').value = '';
       document.getElementById('popoverMenu').classList.remove('open');
@@ -3360,7 +3408,7 @@
       pingEl.textContent = `${defPx.lastLatencyMs} ms`;
       pingEl.classList.add('good');
     } else if (defPx && defPx.lastLatencyMs === -1) {
-      pingEl.textContent = t('timeout');
+      pingEl.textContent = probeInfo.describe(defPx.lastProbe).title;
       pingEl.classList.remove('good');
     } else {
       pingEl.textContent = defPx ? `${defPx.host}:${defPx.port}` : '—';
@@ -3912,12 +3960,13 @@
   }
 
   function renderProxies() {
+    localProxyPicker.render();
     const box = document.getElementById('proxiesContainer');
     const proxies = appState.settings.proxies || [];
     const defPx = getDefaultProxy();
 
     if (proxies.length === 0) {
-      box.innerHTML = `<div class="inset-surface empty-state" style="grid-column:1/-1;">尚未配置代理节点</div>`;
+      box.innerHTML = `<div class="inset-surface empty-state" style="grid-column:1/-1;">${t('probeEmpty')}</div>`;
       return;
     }
 
@@ -3932,7 +3981,8 @@
       let pingPill = `<span class="pill-tag mono">—</span>`;
       if (isTesting) pingPill = `<span class="pill-tag mono">${t('testing')}</span>`;
       else if (px.lastLatencyMs != null && px.lastLatencyMs >= 0) pingPill = `<span class="pill-tag emerald mono">${px.lastLatencyMs} ms</span>`;
-      else if (px.lastLatencyMs === -1) pingPill = `<span class="pill-tag rose mono">Timeout</span>`;
+      const failure = !isTesting && px.lastLatencyMs === -1 ? probeInfo.describe(px.lastProbe) : null;
+      if (failure) pingPill = `<span class="pill-tag rose">${escapeHtml(failure.title)}</span>`;
 
       return `
         <div class="proxy-card ${isDef ? 'is-default' : ''}">
@@ -3943,24 +3993,25 @@
                 ${isDef ? `<span class="pill-tag">${t('defaultBadge')}</span>` : ''}
               </div>
               <div class="mono" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
-                ${proxyProtocolLabel(px.protocol)} · ${escapeHtml(px.host)}:${px.port}${px.username ? (px.hasPassword ? ' · DPAPI Auth' : ' · Auth') : ''}
+                ${proxyProtocolLabel(px.protocol)} · ${escapeHtml(px.host)}:${px.port}${px.username ? ' · ' + t(px.hasPassword ? 'probePassword' : 'probeUser') : ''}
               </div>
               ${backup ? `<div class="rule-target-line" title="${escapeHtml(backup.name)}">${t('backupProxy')} · ${escapeHtml(backup.name)}</div>` : ''}
             </div>
             ${pingPill}
           </div>
+          ${failure ? `<div class="probe-result">${escapeHtml(failure.detail)}</div>` : ''}
 
           <div style="display:flex;justify-content:space-between;align-items:center;padding-top:10px;border-top:1px solid rgba(255,255,255,0.045);">
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-sm" ${isTesting ? 'disabled' : ''} onclick="pingSingleProxy('${escapeHtml(px.id)}')">
+              <button class="btn btn-sm" ${isTesting ? 'disabled' : ''} data-proxy="${escapeHtml(px.id)}" onclick="pingSingleProxy(this.dataset.proxy)">
                 ${boltSvg}
                 <span>${isTesting ? t('testing') : t('test')}</span>
               </button>
-              ${!isDef ? `<button class="btn btn-sm" onclick="setDefaultProxy('${escapeHtml(px.id)}')">${t('setDefault')}</button>` : ''}
+              ${!isDef ? `<button class="btn btn-sm" data-proxy="${escapeHtml(px.id)}" onclick="setDefaultProxy(this.dataset.proxy)">${t('setDefault')}</button>` : ''}
             </div>
             <div class="hover-actions">
-              <button class="quiet-icon-btn" onclick="openProxyModal('${escapeHtml(px.id)}')">${editSvg}</button>
-              ${proxies.length > 1 ? `<button class="quiet-icon-btn danger" onclick="deleteProxy('${escapeHtml(px.id)}')">${delSvg}</button>` : ''}
+              <button class="quiet-icon-btn" data-proxy="${escapeHtml(px.id)}" onclick="openProxyModal(this.dataset.proxy)">${editSvg}</button>
+              ${proxies.length > 1 ? `<button class="quiet-icon-btn danger" data-proxy="${escapeHtml(px.id)}" onclick="deleteProxy(this.dataset.proxy)">${delSvg}</button>` : ''}
             </div>
           </div>
         </div>
@@ -5290,9 +5341,8 @@
       const res = await rpc(udp ? 'testUdpProxy' : 'testProxy', { proxy, newPassword, clearPassword });
       if (revision !== proxyProbeRevision) return;
       msg.style.color = res?.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)';
-      msg.textContent = res?.ok
-        ? (udp ? t('udpAccepted') : `OK · ${res.message}`)
-        : [t(udp ? 'udpRejected' : 'proxyTestFailed'), res?.message].filter(Boolean).join(' ');
+      msg.textContent = probeInfo.message(res, udp);
+      if (res?.state) applyFullState(res.state);
     } catch {
       if (revision === proxyProbeRevision) {
         msg.style.color = 'var(--accent-rose)';
@@ -5387,7 +5437,7 @@
   }
 
   async function pingSingleProxy(pxId) {
-    if (testingProxyIds.has(pxId)) return;
+    if (isTestingAll || testingProxyIds.has(pxId)) return;
     const px = appState.settings.proxies.find(p => p.id === pxId);
     if (!px) return;
     testingProxyIds.add(pxId);
@@ -5404,7 +5454,7 @@
   }
 
   async function testAllProxies() {
-    if (isTestingAll) return;
+    if (isTestingAll || !appState.settings.proxies.length) return;
     isTestingAll = true;
     const btn = document.getElementById('btnTestAll');
     const lbl = document.getElementById('btnTestAllLabel');
@@ -5424,34 +5474,6 @@
       lbl.textContent = t('testAllBtn');
       renderProxies();
     }
-  }
-
-  async function autoDetectProxies() {
-    const res = await rpc('detectLocalProxies');
-    const found = (res && res.proxies) || [];
-    if (found.length === 0) {
-      showToast('未检测到常见本地代理端口 (7890 / 7897 / 10808 / 2080 / 1080)', 'warning');
-      return;
-    }
-    const existingKeys = new Set(appState.settings.proxies.map(p => `${p.host}:${p.port}`));
-    let added = 0;
-    for (const d of found) {
-      const key = `${d.host}:${d.port}`;
-      if (!existingKeys.has(key)) {
-        appState.settings.proxies.push({
-          id: 'px-' + d.port + '-' + Math.random().toString(36).slice(2, 5),
-          name: d.hint,
-          protocol: d.suggestedProtocol,
-          host: d.host,
-          port: d.port
-        });
-        added++;
-      }
-    }
-    if (added > 0) await persistSettings();
-    showToast(
-      added > 0 ? `已自动导入 ${added} 个本机活跃代理端口` : `已扫描到 ${found.length} 个端口，均已在节点池中`,
-      added > 0 ? 'success' : 'info');
   }
 
   async function openDiscoverModal() {

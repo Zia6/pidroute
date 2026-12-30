@@ -79,9 +79,34 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           } else queueMicrotask(reply);
           return;
         }
+        if (cmd === 'detectLocalProxies') {
+          const reply = () => receive({ data: { reqId, data: { proxies: state.listeners || [] } } });
+          if (state.holdScan) window.releaseScan = reply;
+          else queueMicrotask(reply);
+          return;
+        }
         if (cmd === 'testUdpProxy') {
           window.udpProbe = request.proxy;
-          queueMicrotask(() => receive({ data: { reqId, data: { ok: true } } }));
+          const data = state.udpFailure ? { ok: false, report: state.udpFailure } : { ok: true };
+          queueMicrotask(() => receive({ data: { reqId, data } }));
+          return;
+        }
+        if (cmd === 'testProxy' || cmd === 'testAllProxies') {
+          const probes = state.probeResults || [];
+          window.testCalls = [...(window.testCalls || []), cmd];
+          const all = cmd === 'testAllProxies';
+          const report = probes[0];
+          state.settings.proxies.forEach((p, i) => {
+            if (!all && (p.id !== request.proxy.id || p.port !== request.proxy.port)) return;
+            const lastProbe = all ? probes[i] : report;
+            p.lastLatencyMs = lastProbe?.rttMs ?? -1;
+            p.lastProbe = lastProbe;
+          });
+          state.revision += 'c';
+          const data = structuredClone({ ok: all || report?.ok, report, state });
+          const reply = () => receive({ data: { reqId, data } });
+          if (state.holdProbe) window.releaseProbe = reply;
+          else queueMicrotask(reply);
           return;
         }
         if (cmd === 'upsertProxy') {
@@ -1251,3 +1276,156 @@ for (const [code, text] of [['Limit', /64 条/], ['Duplicate', /已有预期/], 
     assert.equal(await page.locator('#saveRouteCheck').isDisabled(), code !== 'SaveError');
   });
 }
+
+test('proxy diagnostics explain an auth error without echoing server text and keep the sidebar in sync', async t => {
+  const state = fixture();
+  state.settings.defaultProxyId = 'p';
+  Object.assign(state.settings.proxies[0], { username: 'private-user', hasPassword: true });
+  state.probeResults = [{ ok: false, issue: 'Credentials', stage: 'Tunnel', httpCode: 407, raw: '<img>super-secret' }];
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  assert.match(await page.locator('#proxyProbeNote').innerText(), /cp\.cloudflare\.com/);
+  assert.equal(await page.evaluate(() => window.testCalls), undefined);
+  const card = page.locator('.proxy-card');
+  await card.getByRole('button', { name: '测速' }).click();
+  const label = await card.innerText();
+  assert.match(label, /认证未通过/);
+  assert.match(label, /建立代理隧道 · HTTP 407/);
+  assert.match(label, /已保存密码/);
+  assert.doesNotMatch(label, /Timeout|超时|private-user|super-secret|DPAPI/);
+  assert.equal(await page.locator('#sidebarPing').innerText(), '认证未通过');
+  assert.deepEqual(await page.evaluate(() => window.testCalls), ['testProxy']);
+});
+
+test('proxy diagnostics keep historical failures generic with no made-up timeout', async t => {
+  const state = fixture();
+  state.settings.defaultProxyId = 'p';
+  state.settings.language = 'en';
+  state.settings.proxies[0].lastLatencyMs = -1;
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  assert.match(await page.locator('.probe-result').innerText(), /No details/);
+  assert.equal(await page.locator('#sidebarPing').innerText(), 'Test failed');
+  assert.doesNotMatch(await page.locator('#proxiesContainer').innerText(), /timeout|timed out/i);
+  assert.equal(await page.evaluate(() => window.testCalls), undefined);
+});
+
+test('proxy diagnostics distinguish proxy TLS from test-site failures in a mixed batch', async t => {
+  const state = fixture();
+  state.settings.language = 'en';
+  state.settings.proxies = ['a', 'b', 'c', 'd'].map(id => ({...state.settings.proxies[0], id, name: 'Server ' + id}));
+  state.probeResults = [
+    { ok: false, stage: 'ProxyTls', issue: 'Tls' },
+    { ok: false, stage: 'Response', issue: 'TargetStatus', httpCode: 407 },
+    { ok: true, stage: 'Response', httpCode: 204, rttMs: 51 },
+    { ok: false, stage: 'Connect', issue: 'Timeout' }
+  ];
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  await page.locator('#btnTestAll').click();
+  const cards = page.locator('.proxy-card');
+  assert.match(await cards.nth(0).innerText(), /Proxy TLS.+certificate/);
+  assert.match(await cards.nth(1).innerText(), /Test site response · HTTP 407/);
+  assert.doesNotMatch(await cards.nth(1).innerText(), /Auth failed/);
+  assert.match(await cards.nth(2).innerText(), /51 ms/);
+  assert.equal(await cards.nth(2).locator('.probe-result').count(), 0);
+  assert.match(await cards.nth(3).innerText(), /Timed out/);
+  assert.ok(await page.locator('#tab-proxies').evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.locator('#proxiesContainer').evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.deepEqual(await page.evaluate(() => window.testCalls), ['testAllProxies']);
+});
+
+test('proxy diagnostics ignore forged codes and describe UDP errors independently from TCP', async t => {
+  const state = fixture();
+  state.settings.proxies[0].protocol = 'Socks5';
+  state.settings.proxies[0].lastLatencyMs = 37;
+  state.udpFailure = { ok: false, stage: 'Udp', issue: 'UdpUnsupported', socksReply: 7 };
+  state.probeResults = [{ ok: false, stage: 'Response', issue: 'TargetStatus', httpCode: '<i>bad</i>', socksReply: 9999 }];
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  await page.evaluate(() => openProxyModal('p'));
+  await page.locator('#pxTestUdp').click();
+  assert.match(await page.locator('#pxModalTestMsg').innerText(), /不支持 UDP.+SOCKS5 0x07/);
+  assert.match(await page.locator('.proxy-card').innerText(), /37 ms/);
+  await page.locator('#pxTestTcp').click();
+  assert.match(await page.locator('#pxModalTestMsg').innerText(), /测试站点异常/);
+  assert.doesNotMatch(await page.locator('#pxModalTestMsg').innerText(), /bad|9999/);
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+});
+
+test('proxy diagnostics discard a late test after editing the draft', async t => {
+  const state = { ...fixture(), holdProbe: true,
+    probeResults: [{ ok: false, stage: 'Connect', issue: 'Refused' }] };
+  const page = await openRules(t, state);
+  await page.evaluate(() => openProxyModal('p'));
+  await page.locator('#pxTestTcp').click();
+  assert.ok(await page.locator('#pxTestTcp').isDisabled());
+  await page.locator('#pxPort').fill('9999');
+  await page.evaluate(() => window.releaseProbe());
+  assert.equal(await page.locator('#pxModalTestMsg').innerText(), '');
+  assert.equal(await page.locator('#pxPort').inputValue(), '9999');
+  assert.equal(await page.locator('#pxTestTcp').isDisabled(), false);
+});
+
+test('local proxy candidates are tentative until a reviewed draft is saved', async t => {
+  const state = fixture();
+  state.listeners = [
+    { host: '127.0.0.1', port: 10808, suggestedProtocol: 'Socks5', hint: 'Possibly a proxy' },
+    { host: '192.0.2.1', port: 80, suggestedProtocol: 'Http', hint: 'Non-local' },
+    { host: '127.0.0.1', port: 0, suggestedProtocol: 'Http', hint: 'Invalid' }
+  ];
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  await page.locator('#scanLocalProxies').click();
+  const options = page.locator('.scan-candidate');
+  assert.equal(await options.count(), 1);
+  assert.match(await options.first().innerText(), /可能是 SOCKS5/);
+  assert.equal(await page.locator('.proxy-card').count(), 1);
+  await options.first().click();
+  assert.equal(await page.locator('#pxPort').inputValue(), '10808');
+  assert.equal(await page.locator('#pxHost').inputValue(), '127.0.0.1');
+  assert.equal(await page.locator('#pxUser').inputValue(), '');
+  assert.equal(await page.locator('#pxPass').inputValue(), '');
+  assert.ok(await page.locator('#pxTestUdp').isVisible());
+  assert.equal(await page.evaluate(() => window.testCalls), undefined);
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await page.locator('[data-proto="Http"]').click();
+  await page.locator('#proxyModal .btn-primary').click();
+  assert.deepEqual(await page.evaluate(() => window.writes.map(w => [w.cmd, w.proxy.port, w.proxy.protocol])),
+    [['upsertProxy', 10808, 'Http']]);
+});
+
+test('local proxy candidates recognize an existing localhost port and skip duplicate import', async t => {
+  const state = fixture();
+  state.settings.language = 'en';
+  state.listeners = [{ host: '127.0.0.1', port: 8080, suggestedProtocol: 'Socks5' }];
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  await page.locator('#scanLocalProxies').click();
+  assert.match(await page.locator('.scan-candidate').innerText(), /Saved · Work/);
+  await page.locator('.scan-candidate').click();
+  assert.equal(await page.locator('#pxName').inputValue(), 'Work');
+  assert.equal(await page.locator('#pxHost').inputValue(), 'localhost');
+  assert.equal(await page.locator('#pxTestUdp').isVisible(), false);
+  await page.evaluate(() => closeModal('proxyModal'));
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  assert.equal(await page.locator('#localProxyPanel').isVisible(), false);
+});
+
+test('local proxy candidates discard an outstanding result on navigation or close', async t => {
+  const state = { ...fixture(), holdScan: true,
+    listeners: [{ host: '127.0.0.1', port: 1080, suggestedProtocol: 'Socks5' }] };
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  for (const close of ['#closeLocalScan', '#nav-rules']) {
+    await page.locator('#scanLocalProxies').click();
+    assert.equal(await page.locator('#scanLocalProxies').isDisabled(), true);
+    await page.locator(close).click();
+    await page.evaluate(() => window.releaseScan());
+    await page.locator('#nav-proxies').click();
+    assert.equal(await page.locator('#localProxyPanel').isVisible(), false);
+    assert.equal(await page.locator('#scanLocalProxies').isDisabled(), false);
+    assert.equal(await page.locator('.scan-candidate').count(), 0);
+    assert.equal(await page.evaluate(() => window.writes.length), 0);
+  }
+});

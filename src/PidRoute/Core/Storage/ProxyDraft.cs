@@ -21,6 +21,7 @@ internal static class ProxyDraft
         draft.EncryptedPassword = null;
         draft.Password = null;
         draft.LastLatencyMs = null;
+        draft.LastProbe = null;
         bool en = language == "en";
         if (string.IsNullOrWhiteSpace(draft.Host) || draft.Host.Any(char.IsWhiteSpace) ||
             draft.Host.Any(char.IsControl) || draft.Host.IndexOfAny(['/', '\\', '@', '#', '?']) >= 0 ||
@@ -51,7 +52,11 @@ internal static class ProxyDraft
             draft.EncryptedPassword = saved.EncryptedPassword;
         }
 
-        if (saved is not null && SameConnection(draft, saved)) draft.LastLatencyMs = saved.LastLatencyMs;
+        if (saved is not null && SameConnection(draft, saved))
+        {
+            draft.LastLatencyMs = saved.LastLatencyMs;
+            draft.LastProbe = saved.LastProbe;
+        }
         error = null;
         return true;
     }

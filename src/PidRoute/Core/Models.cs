@@ -1,6 +1,7 @@
 using System.Text.Json.Serialization;
 using PidRoute.Core.Profiles;
 using PidRoute.Core.Routing;
+using PidRoute.Core.Transport;
 
 namespace PidRoute.Core;
 
@@ -70,6 +71,11 @@ public sealed class ProxyServerConfig
     public string? BackupProxyId { get; set; }
     public int? LastLatencyMs { get; set; }
 
+    // Only the existing numeric latency is persisted. A previous run's failure
+    // can be shown as a failure, but cannot be labelled a timeout without evidence.
+    [JsonIgnore]
+    internal ProbeReport? LastProbe { get; set; }
+
     public ProxyServerConfig DeepClone() => new()
     {
         Id = Id,
@@ -80,6 +86,7 @@ public sealed class ProxyServerConfig
         Username = Username,
         EncryptedPassword = EncryptedPassword,
         Password = Password,
+        LastProbe = LastProbe,
         BackupProxyId = BackupProxyId,
         LastLatencyMs = LastLatencyMs
     };
