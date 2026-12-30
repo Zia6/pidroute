@@ -36,13 +36,13 @@
 
 ## Why PidRoute?
 
-When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? PidRoute lets you inspect the process tree, route selected apps and their descendants, and exempt individual children. These are example workflows, **not a tested compatibility matrix**.
+When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? PidRoute lets you inspect the process tree, see which rule applies to each process, and review the scope before setting a program to Direct. These are example workflows, **not a tested compatibility matrix**.
 
 Windows applications and CLI toolchains can ignore System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY`, opening direct IPv4 or IPv6 TCP sockets instead.
 
 - **Pick an app** — Route selected Windows executables through your existing `HTTP CONNECT` or `SOCKS5` proxy server.
 - **Follow child processes** — Automatically inherit routing rules up to **6 ancestor levels** (`IDE → shell → language_server / python / git`), verified with process creation timestamps against Windows PID reuse.
-- **See what's happening** — Expand any rule inline to inspect its live **multi-level process tree**, 60-second ephemeral CLI history, traffic counters, and TLS SNI hostnames—with **1-click Direct exemption** for individual child processes.
+- **See what's happening** — Expand any rule inline to inspect its live **multi-level process tree**, 60-second ephemeral CLI history, traffic counters, and TLS SNI hostnames. Follow a rule link to see why a child uses a different route.
 - **No TUN required** — Powered by Microsoft WHQL-signed `WinDivert 2.2` packet filtering. Leaves your OS routing table, corporate VPNs, WSL/Docker subnets, and unmatched apps untouched.
 - **Free and open source** — Native dark Windows 11 DWM Mica interface, MIT licensed, zero telemetry.
 
@@ -71,7 +71,7 @@ Open **Proxies** → click **Scan Local Ports** to detect active local `HTTP CON
 
 ### 3. Select an Application &amp; Activate
 
-Open **Rules** → click **Running Apps** (or **Add App**) to select an application (`ExactPath` + `Subprocesses` enabled by default) → toggle the top-left engine switch and trigger a new network request.
+Open **Rules** → click **Running Apps** (or **Add App**) to select an application (matches the selected file with **Include children** on by default) → toggle the top-left engine switch and trigger a new network request.
 
 ---
 
@@ -97,9 +97,11 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 </table>
 
 ### 1. Inline Visual Process Tree &amp; 60-Second Ephemeral Retention
-- Expand any rule row to view its live hierarchical process tree (`Main → Inherited L1 → Inherited L2`), active connection counts, byte counters, and latest sniffed hostnames.
+- **Read the decision.** Expand a rule to see Proxy, Direct, or Block. “Follows Cursor” uses the Cursor rule. A link such as “Rule · Git” opens the other rule that takes priority.
+- **Preview vs. history.** The tree previews the policy for new TCP connections, including when routing is paused. Activity only logs proxied or blocked connections. Direct traffic is not counted.
 - **60-Second Ephemeral ("Ghost") Nodes**: Short-lived CLI subprocesses such as `git-remote-https.exe` or `curl.exe` that exit in under a second remain inspectable in the tree for 60 seconds after termination.
-- **1-Click Child Exemption**: Click **Exempt Direct** on any inherited subprocess to atomically create a top-priority `ExactPath → Direct` bypass rule.
+- **Go direct.** Review the scope before confirming. This applies across the current profile, even when another app starts the same executable. Without a path, all programs with that name match.
+- **Change it back.** The rule moves to the top of the list. New rules include children by default. Existing rules keep their child setting and are enabled. Delete a newly added rule or restore the previous action and enabled state of an updated rule as appropriate.
 - **Strict Rule Scopes**: Explicit `ExactPath`, `Directory`, and `ProcessName` boundaries prevent a single-EXE rule from accidentally capturing unrelated executables in the same directory.
 - **Exited-parent inheritance**: Observed `IDE → cmd → git` chains can still inherit after `cmd` exits. Metadata is keyed by PID and creation time; lookups reject newer reused PIDs and known lifetime gaps. Referenced ancestors remain available to routing and the tree beyond the display's 60-second ghost window, with a 60-second unreferenced grace period and a hard **4,096-tombstone cap** (capacity pressure can discard ancestry).
 - **Polling limit**: A synchronous startup snapshot and non-overlapping polls about every **250 ms** collect parents even without network activity. An intermediate that starts and exits entirely between polls can still be missed; this is not complete process-lifecycle tracking. Add a direct rule for important child executables when needed.
@@ -125,7 +127,7 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 
 | Project / README source | Proxied traffic | Child inheritance | Focus / advantages over PidRoute |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Inline tree, 1-click Direct exemption; Windows x64, no UDP |
+| **PidRoute** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, linked rules and direct rule preview; Windows x64, no UDP |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |

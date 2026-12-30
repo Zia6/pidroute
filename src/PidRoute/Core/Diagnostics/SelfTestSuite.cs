@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using PidRoute.Core.Driver;
 using PidRoute.Core.Routing;
 using PidRoute.Core.Security;
@@ -88,6 +89,7 @@ public static class SelfTestSuite
 
         // 12. Visual Process Tree: ancestry breadcrumbs, 60s ghost retention, overrides & unmanaged preview
         TestVisualProcessTreeAndGhostRetention(Check);
+        TestChildDirectPreview(Check);
 
         // 13. Frameless window Win32 WS_MINIMIZEBOX taskbar click-to-minimize style & pure client bounds
         TestFramelessWindowTaskbarMinimizeStyle(Check);
@@ -738,6 +740,45 @@ public static class SelfTestSuite
         }
     }
 
+    private static void TestChildDirectPreview(Action<bool, string> check)
+    {
+        var profile = new RoutingProfile
+        {
+            Rules = [
+                new AppRule { DisplayName = "Tools", ProcessName = "git.exe", Action = RuleAction.Proxy },
+                new AppRule { DisplayName = "Tools", ExecutablePath = @"C:\bin\git.exe", Action = RuleAction.Block,
+                    Enabled = false, IncludeSpawned = false }
+            ]
+        };
+        var plan = ChildDirectPlan.Describe(profile, "C:/Bin/Git.exe", "git.exe");
+        check(plan.ExistingRuleId == profile.Rules[1].Id && plan.ExistingAction == RuleAction.Block &&
+              plan.ExistingEnabled == false && !plan.IncludeSpawned && !profile.Rules[1].Enabled,
+            "Preview finds the disabled path rule without changing it or the same-named process rule");
+
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        var json = JsonSerializer.Serialize(plan, options);
+        var reviewed = JsonSerializer.Deserialize<ChildDirectPlan>(json, options);
+        var candidate = profile.DeepClone();
+        var applied = plan.ApplyTo(candidate, "git.exe", "Git", null);
+        check(reviewed == plan && applied.Id == plan.ExistingRuleId && applied.Enabled && !applied.IncludeSpawned &&
+              applied.Action == RuleAction.Direct && candidate.Rules[0] == applied && candidate.Rules.Count == 2 &&
+              candidate.Rules[1].Action == RuleAction.Proxy && profile.Rules[1].Action == RuleAction.Block,
+            "Confirmed path change matches its preview, reuses the right rule and preserves child scope");
+
+        var byName = ChildDirectPlan.Describe(profile, "", "node.exe");
+        var newRule = byName.ApplyTo(candidate, "node.exe", "Node", null);
+        check(byName.Scope == RuleMatchScope.ProcessName && byName.ExistingRuleId is null &&
+              newRule is { ExecutablePath: null, ProcessName: "node.exe", IncludeSpawned: true, Action: RuleAction.Direct },
+            "Missing path previews a name rule including child processes");
+
+        profile.Rules[1].IncludeSpawned = true;
+        bool changed = reviewed != ChildDirectPlan.Describe(profile, plan.Target, "git.exe");
+        profile.Rules[1].IncludeSpawned = false;
+        profile.Id = "another-profile";
+        check(changed && reviewed != ChildDirectPlan.Describe(profile, plan.Target, "git.exe"),
+            "Switching profile or changing child scope invalidates the original preview");
+    }
+
     private static void TestVisualProcessTreeAndGhostRetention(Action<bool, string> check)
     {
         var matcher = new ProcessRuleMatcher();
@@ -832,6 +873,10 @@ public static class SelfTestSuite
         var ollamaView = ideTree.Roots[0].Children.FirstOrDefault(c => c.Pid == 1400);
         var dbTree = treesAt22s[mainOnlyRule.Id];
         var unmanagedSshView = dbTree.Roots.FirstOrDefault()?.Children.FirstOrDefault(c => c.Pid == 2100);
+
+        check(ollamaView?.OverriddenByRuleId == exemptOllamaRule.Id &&
+              pwshView?.OverriddenByRuleId == null && unmanagedSshView?.OverriddenByRuleId == null,
+            "Only an overridden process links to the winning rule by its stable ID");
 
         check(singleTopRoot &&
               ideTree.ActiveProcessCount == 4 && // CodeRoot, CodeHelper, pwsh, python

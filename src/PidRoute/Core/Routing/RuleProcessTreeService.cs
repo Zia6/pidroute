@@ -21,6 +21,7 @@ public sealed class ProcessTreeNodeView
     public int Depth { get; set; }
     public ProcessTreeNodeStatus Status { get; init; }
     public string EffectiveAction { get; init; } = "Direct";
+    public string? OverriddenByRuleId { get; init; }
     public string? OverriddenByRuleName { get; init; }
     public bool IsExited { get; init; }
     public int ExitedAgoSeconds { get; init; }
@@ -558,6 +559,7 @@ public sealed class RuleProcessTreeService
             Depth = depth,
             Status = status,
             EffectiveAction = effectiveAction,
+            OverriddenByRuleId = status == ProcessTreeNodeStatus.Overridden ? eval.MatchedRule?.Id : null,
             OverriddenByRuleName = overriddenBy,
             IsExited = current.IsExited,
             ExitedAgoSeconds = current.ExitedAgoSeconds,

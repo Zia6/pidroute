@@ -1,0 +1,183 @@
+// Offline UI regression tests. Run with Node and Playwright, no driver or real profile required.
+// node --test scripts/test-rule-ui.cjs   (optional PIDROUTE_BROWSER points to installed Chromium)
+const { after, before, test } = require('node:test');
+const assert = require('node:assert/strict');
+const { pathToFileURL } = require('node:url');
+const path = require('node:path');
+const { chromium } = require('playwright');
+
+let browser;
+before(async () => {
+  browser = await chromium.launch({ executablePath: process.env.PIDROUTE_BROWSER || undefined });
+});
+after(async () => browser?.close());
+
+function fixture() {
+  const rules = [
+    { id: 'ide', displayName: 'Cursor', action: 'Proxy' },
+    { id: 'other', displayName: 'Git & Tools', action: 'Block' },
+    { id: 'git', displayName: 'Git & Tools', action: 'Direct' }
+  ].map(rule => ({ enabled: true, includeSpawned: true, matchScope: 'ProcessName', ...rule }));
+  return {
+    isRunning: true, isAdmin: true, settings: {
+      activeProfileId: 'dev', language: 'zh', proxies: [{ id: 'p', protocol: 'Http', name: 'Work', host: 'localhost', port: 8080 }],
+      profiles: [{ id: 'dev', name: 'Work', rules }]
+    },
+    ruleTrees: { ide: { activeProcessCount: 2, roots: [{
+      processName: 'Cursor.exe', pid: 100, depth: 0, status: 'RootMatch', effectiveAction: 'Proxy',
+      children: [
+        { processName: 'git.exe', pid: 101, depth: 1, status: 'Overridden', effectiveAction: 'Direct',
+          overriddenByRuleName: 'Git & Tools', overriddenByRuleId: 'git' },
+        { processName: 'node.exe', executablePath: 'C:\\Tools\\node.exe', pid: 102,
+          depth: 1, status: 'Inherited', effectiveAction: 'Proxy' }
+      ]
+    }] } }, connections: [], logs: []
+  };
+}
+
+async function openRules(t, state, preview = {}, save = { ok: false, error: 'Disk full' }) {
+  const page = await browser.newPage({ offline: true, viewport: { width: 880, height: 560 } });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  t.after(async () => { await page.close(); assert.deepEqual(errors, []); });
+  page.setDefaultTimeout(2400);
+  await page.addInitScript(({ state, preview, save }) => {
+    let receive;
+    window.writes = [];
+    window.chrome.webview = {
+      addEventListener(_, handler) { receive = handler; },
+      postMessage(request) {
+        const { cmd, reqId } = request;
+        if (cmd === 'exemptSubprocess') window.writes.push(request);
+        const data = cmd === 'previewChildDirect' ? { ok: true, preview }
+          : cmd === 'exemptSubprocess' ? save : state;
+        queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
+      }
+    };
+  }, { state, preview, save });
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../src/PidRoute/UI/index.html')).href);
+  await page.locator('#rule-exp-ide').click();
+  return page;
+}
+
+test('shows action and source, then opens the winning rule even with duplicate names', async t => {
+  const page = await openRules(t, fixture());
+  const row = page.locator('.pt-row').filter({ hasText: 'git.exe' });
+  assert.match(await row.innerText(), /直连/);
+  assert.doesNotMatch(await row.innerText(), /豁免|无网络活动|Direct/);
+  await page.locator('#ruleSearchInput').fill('git.exe');
+  await row.getByRole('button', { name: /Git & Tools/ }).click();
+  assert.equal(await page.locator('#rule-block-git.expanded').count(), 1);
+  assert.equal(await page.locator('#rule-block-other.expanded').count(), 0);
+});
+
+test('direct rule requires explicit approval, cancellation and save failure never claim success', async t => {
+  const preview = { profileId: 'dev', target: 'C:\\Tools\\node.exe', scope: 'ExactPath', includeSpawned: true };
+  const page = await openRules(t, fixture(), preview);
+  const change = page.getByRole('button', { name: /改为直连/ });
+  await change.click();
+  const dialog = page.getByRole('dialog');
+  const copy = await dialog.innerText();
+  assert.match(copy, /C:\\Tools\\node.exe/);
+  assert.match(copy, /其他应用/);
+  assert.match(copy, /子进程/);
+  await page.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await change.click();
+  await dialog.getByRole('button', { name: /直连/ }).click();
+  await page.getByText(/Disk full/).waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes.map(x => x.preview)), [preview]);
+  assert.equal(await page.locator('#toastStack .success').count(), 0);
+});
+
+test('English preview distinguishes missing path and an existing rule with child routing off', async t => {
+  const state = fixture();
+  state.settings.language = 'en';
+  state.ruleTrees.ide.roots[0].children[1].executablePath = '';
+  const preview = { profileId: 'dev', scope: 'ProcessName', target: 'node.exe',
+    existingRuleId: 'node', existingRuleName: 'Old Node', existingAction: 'Block', includeSpawned: false };
+  const page = await openRules(t, state, preview);
+  await page.getByRole('button', { name: /use direct|go direct/i }).click();
+  const copy = await page.getByRole('dialog').innerText();
+  assert.match(copy, /Old Node/);
+  assert.match(copy, /same name|named node.exe/i);
+  assert.match(copy, /only this program|does not apply to child|will not apply to child|children are not included/i);
+});
+
+
+test('preview is explicit when paused, disabled, or missing a proxy', async t => {
+  const state = fixture();
+  state.isRunning = false;
+  state.settings.proxies = [];
+  const page = await openRules(t, state);
+  let text = await page.locator('#rule-drawer-ide').innerText();
+  assert.match(text, /分流已暂停/);
+  assert.match(text, /未设置可用节点/);
+  assert.match(text, /阻止/);
+  state.settings.profiles[0].rules[0].enabled = false;
+  const root = state.ruleTrees.ide.roots[0];
+  root.effectiveAction = root.children[1].effectiveAction = 'Direct';
+  await page.evaluate(s => applyFullState(s), state);
+  text = await page.locator('#rule-drawer-ide').innerText();
+  assert.match(text, /本条规则已关闭/);
+  assert.doesNotMatch(text, /跟随 Cursor|改为直连/);
+});
+
+test('editor explains each scope, disables irrelevant options and warns about missing proxies', async t => {
+  const state = fixture();
+  state.settings.proxies = [];
+  const page = await openRules(t, state);
+  await page.getByText('自定义规则', { exact: true }).click();
+  const modal = page.locator('#ruleModal');
+  await modal.getByRole('button', { name: '指定程序' }).click();
+  assert.ok(await modal.locator('#rmExe').isVisible());
+  await modal.getByRole('button', { name: '整个文件夹' }).click();
+  assert.ok(await modal.locator('#rmDir').isVisible());
+  assert.ok(await modal.locator('#rmExe').isHidden());
+  await modal.getByRole('button', { name: '按名称' }).click();
+  assert.ok(await modal.locator('#rmProc').isVisible());
+  assert.match(await modal.innerText(), /添加节点前.*阻止/);
+  await modal.locator('#rmAction').selectOption('Direct');
+  assert.ok(await modal.locator('#rmProxyId').isDisabled());
+  assert.match(await modal.innerText(), /不使用 PidRoute 的代理/);
+  await modal.locator('#rmAction').selectOption('Block');
+  assert.ok(await modal.locator('#rmProxyId').isDisabled());
+  assert.match(await modal.innerText(), /不影响 UDP/);
+});
+
+test('only one confirmed change is sent, and Escape never repeats a previous confirmation', async t => {
+  const preview = { profileId: 'dev', scope: 'ExactPath', target: 'C:\\Tools\\node.exe', includeSpawned: true };
+  const page = await openRules(t, fixture(), preview, { ok: true, ruleName: 'Node' });
+  const change = page.locator('.pt-exempt-btn');
+  await change.click();
+  await page.locator('#directApply').click();
+  await page.locator('#toastStack .success').waitFor();
+  await change.click();
+  await page.getByRole('dialog').waitFor();
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').waitFor({ state: 'hidden' });
+  assert.equal(await page.evaluate(() => window.writes.length), 1);
+});
+
+test('long names and a blocked connection remain readable at laptop width', async t => {
+  const state = fixture();
+  const item = state.ruleTrees.ide.roots[0].children[0];
+  item.overriddenByRuleName = 'Very long <name> & '.repeat(12);
+  item.effectiveAction = 'Block';
+  state.connections = [{
+    time: '12:01:02', processName: item.processName, action: 'Block', status: 'Blocked',
+    host: 'development.example.test', ipVersion: 'IPv6', destinationPort: 443, sent: 0, received: 0
+  }];
+  const page = await openRules(t, state);
+  assert.match(await page.locator('.pt-row').filter({ hasText: 'git.exe' }).innerText(), /阻止/);
+  assert.equal(await page.locator('.pt-source name').count(), 0);
+  for (const width of [880, 1140]) {
+    await page.setViewportSize({ width, height: 650 });
+    await page.locator('#nav-rules').click();
+    assert.ok(await page.locator('#rulesContainer').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    await page.locator('#nav-live').click();
+    assert.match(await page.locator('#connTableBody').innerText(), /已阻止/);
+    assert.ok(await page.locator('.table-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  }
+});

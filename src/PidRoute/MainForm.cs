@@ -568,18 +568,38 @@ public sealed class MainForm : Form
                     break;
                 }
 
+            case "previewChildDirect":
             case "exemptSubprocess":
             {
                 string procName = msg.TryGetProperty("processName", out var pn) ? (pn.GetString()?.Trim() ?? "") : "";
                 string exePath = msg.TryGetProperty("executablePath", out var ep) ? (ep.GetString()?.Trim() ?? "") : "";
                 if (string.IsNullOrEmpty(procName) && string.IsNullOrEmpty(exePath))
                 {
-                    SendReply(reqId, new { ok = false, error = "Missing process metadata for exemption." });
+                    string error = _settings.Language == "en" ? "No program name or path was found." : "找不到程序名称或路径。";
+                    SendReply(reqId, new { ok = false, error });
                     break;
                 }
 
                 if (string.IsNullOrEmpty(procName) && !string.IsNullOrEmpty(exePath))
                     procName = Path.GetFileName(exePath);
+
+                var plan = ChildDirectPlan.Describe(_settings.GetActiveProfile(), exePath, procName);
+                if (cmd == "previewChildDirect")
+                {
+                    SendReply(reqId, new { ok = true, preview = plan });
+                    break;
+                }
+
+                // Recompute from live settings before applying the change the user reviewed.
+                if (!msg.TryGetProperty("preview", out var preview) ||
+                    preview.Deserialize<ChildDirectPlan>(JsonOpts) != plan)
+                {
+                    string message = _settings.Language == "en"
+                        ? "The profile or rule has changed. Review the new settings and try again."
+                        : "配置方案或规则已变更，请重新确认直连范围。";
+                    SendReply(reqId, new { ok = false, error = message, state = BuildFullState() });
+                    break;
+                }
 
                 string friendly = Path.GetFileNameWithoutExtension(procName);
                 if (!string.IsNullOrEmpty(exePath) && File.Exists(exePath))
@@ -600,43 +620,8 @@ public sealed class MainForm : Form
                 string resolvedRuleName = friendly;
                 var (ok, err, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
                 {
-                    var prof = candidate.GetActiveProfile();
-                    bool hasExactPath = !string.IsNullOrWhiteSpace(exePath);
-                    AppRule? existing = hasExactPath
-                        ? prof.Rules.FirstOrDefault(r =>
-                            r.GetEffectiveScope() == RuleMatchScope.ExactPath &&
-                            string.Equals(r.ExecutablePath?.Trim().Replace('/', '\\'), exePath.Replace('/', '\\'), StringComparison.OrdinalIgnoreCase))
-                        : prof.Rules.FirstOrDefault(r =>
-                            r.GetEffectiveScope() == RuleMatchScope.ProcessName &&
-                            string.Equals(r.ProcessName?.Trim(), procName, StringComparison.OrdinalIgnoreCase));
-
-                    if (existing is not null)
-                    {
-                        existing.Action = RuleAction.Direct;
-                        existing.Enabled = true;
-                        resolvedRuleName = string.IsNullOrWhiteSpace(existing.DisplayName) ? procName : existing.DisplayName;
-                        prof.Rules.Remove(existing);
-                        prof.Rules.Insert(0, existing);
-                    }
-                    else
-                    {
-                        var exemptRule = new AppRule
-                        {
-                            Id = "rule-" + Guid.NewGuid().ToString("N")[..8],
-                            DisplayName = friendly,
-                            MatchScope = hasExactPath ? RuleMatchScope.ExactPath : RuleMatchScope.ProcessName,
-                            ProcessName = procName,
-                            ExecutablePath = hasExactPath ? exePath : null,
-                            DirectoryPrefix = null,
-                            Action = RuleAction.Direct,
-                            ProxyId = "default",
-                            IncludeSpawned = true,
-                            Enabled = true,
-                            IconDataUrl = iconUrl
-                        };
-                        prof.Rules.Insert(0, exemptRule);
-                    }
-
+                    var rule = plan.ApplyTo(candidate.GetActiveProfile(), procName, friendly, iconUrl);
+                    resolvedRuleName = string.IsNullOrWhiteSpace(rule.DisplayName) ? procName : rule.DisplayName;
                     return (true, null);
                 });
 
@@ -1157,6 +1142,7 @@ public sealed class MainForm : Form
                     new AppRule { Id = "r1", DisplayName = "AI Coding IDE", MatchScope = RuleMatchScope.ExactPath, ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true },
                     new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-ssh", IncludeSpawned = true, Enabled = true },
                     new AppRule { Id = "r3", DisplayName = "Internal DB Client", MatchScope = RuleMatchScope.ExactPath, ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true },
+                    new AppRule { Id = "r5", DisplayName = "Ollama Local Runtime", MatchScope = RuleMatchScope.ExactPath, ProcessName = "ollama.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Programs\Ollama\ollama.exe", Action = RuleAction.Direct },
                     new AppRule { Id = "r4", DisplayName = "Telemetry Updater", MatchScope = RuleMatchScope.ProcessName, ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true }
                 ]
             }
@@ -1304,6 +1290,7 @@ public sealed class MainForm : Form
                             Depth = 1,
                             Status = ProcessTreeNodeStatus.Overridden,
                             EffectiveAction = "Direct",
+                            OverriddenByRuleId = "r5",
                             OverriddenByRuleName = "Ollama Local Runtime",
                             ConnectionCount = 0
                         }

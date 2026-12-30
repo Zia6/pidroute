@@ -479,7 +479,7 @@
   }
   .page-subtitle {
     font-size: 12.5px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
     margin-top: 4px;
   }
 
@@ -580,7 +580,7 @@
 
   .summary-meta {
     font-size: 11.5px;
-    color: var(--text-faint);
+    color: var(--text-secondary);
     font-variant-numeric: tabular-nums;
   }
 
@@ -667,6 +667,7 @@
   }
 
   .rule-live-pill {
+    max-width: 100%;
     display: inline-flex;
     align-items: center;
     gap: 5px;
@@ -682,6 +683,7 @@
     flex-shrink: 0;
     transition: background 0.14s ease, border-color 0.14s ease;
   }
+  .rule-pill-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .rule-live-pill:hover {
     background: rgba(16, 185, 129, 0.16);
     border-color: rgba(16, 185, 129, 0.4);
@@ -718,10 +720,11 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 5px 12px;
+    flex-wrap: wrap;
     margin-bottom: 7px;
-    font-size: 10.5px;
-    color: var(--text-faint);
+    font-size: 11px;
+    color: var(--text-secondary);
   }
   .pt-header-meta {
     display: flex;
@@ -780,19 +783,31 @@
     background: rgba(255, 255, 255, 0.032);
   }
   .pt-row.is-ghost {
-    opacity: 0.72;
+    opacity: 0.85;
   }
-  .pt-row.is-unmanaged {
-    opacity: 0.62;
-  }
-
-  .pt-left {
+  .pt-left, .pt-identity, .pt-policy {
     display: flex;
     align-items: center;
     gap: 7px;
     min-width: 0;
-    flex: 1;
   }
+  .pt-left { flex: 1; flex-wrap: wrap; row-gap: 4px; }
+  .pt-policy { font-size: 11px; color: var(--text-secondary); }
+  .pt-reason, .pt-source {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pt-source {
+    border: none;
+    background: transparent;
+    font: inherit;
+    color: #a6caff;
+    cursor: pointer;
+  }
+  .pt-source:hover, .pt-source:focus-visible { text-decoration: underline; }
+  .pt-warning { color: #fbbf24; flex-shrink: 0; }
   .pt-node-dot {
     width: 6px;
     height: 6px;
@@ -842,22 +857,21 @@
     background: rgba(255, 255, 255, 0.055);
     color: var(--text-secondary);
   }
-  .pt-badge.inherited {
+  .pt-badge.proxy {
     background: rgba(16, 185, 129, 0.11);
-    color: #34d399;
+    color: #52dfae;
   }
-  .pt-badge.overridden {
-    background: rgba(245, 158, 11, 0.12);
-    color: #fbbf24;
+  .pt-badge.direct {
+    background: rgba(161, 161, 170, 0.14);
+    color: #e4e4e7;
   }
-  .pt-badge.unmanaged {
-    background: transparent;
-    border: 1px dashed rgba(255, 255, 255, 0.16);
-    color: var(--text-muted);
+  .pt-badge.block {
+    background: rgba(244, 63, 94, 0.13);
+    color: #fda4af;
   }
   .pt-badge.ghost {
     background: rgba(255, 255, 255, 0.045);
-    color: var(--text-muted);
+    color: var(--text-secondary);
   }
 
   .pt-right {
@@ -866,16 +880,17 @@
     gap: 10px;
     flex-shrink: 0;
     font-size: 11px;
-    color: var(--text-muted);
+    color: var(--text-secondary);
   }
   .pt-host-hint {
-    max-width: 185px;
+    max-width: min(15vw, 185px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
     color: var(--text-faint);
     font-size: 10.5px;
   }
+  .pt-header-meta, .pt-host-hint, .pt-pid, .pt-empty { color: #9797a2; }
   .pt-exempt-btn {
     height: 21px;
     padding: 0 8px;
@@ -889,7 +904,7 @@
     opacity: 0.78;
     transition: all 0.13s ease;
   }
-  .pt-row:hover .pt-exempt-btn { opacity: 1; }
+  .pt-row:hover .pt-exempt-btn, .pt-exempt-btn:focus-visible { opacity: 1; }
   .pt-exempt-btn:hover {
     background: var(--accent-white);
     border-color: var(--accent-white);
@@ -898,26 +913,50 @@
   .pt-empty {
     padding: 8px 4px 4px;
     font-size: 11.5px;
-    color: var(--text-faint);
+  }
+  @media (max-width: 1060px) {
+    .rule-block > .list-row { flex-wrap: wrap; row-gap: 9px; }
+    .rule-block .row-controls { flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; }
+    .proc-tree-drawer { padding-left: 14px; }
+    .pt-branch { padding-left: 15px; }
+    .pt-branch::before, .pt-branch::after { left: 4px; }
+    .pt-row { flex-wrap: wrap; gap: 4px 10px; padding: 6px; }
+    .pt-left { flex-basis: 200px; }
+    .pt-right { flex-wrap: wrap; gap: 6px; max-width: 100%; margin-left: auto; }
+  }
+  @media (max-width: 910px) {
+    .pt-left { flex-basis: 100%; }
+    .pt-right { margin-left: 13px; }
+    .pt-host-hint { max-width: 180px; }
   }
   .ancestry-subline {
     margin-top: 2px;
     font-size: 10.5px;
-    color: var(--text-faint);
+    color: #9797a2;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     max-width: 245px;
   }
   .cell-nowrap { white-space: nowrap; }
+  .destination { display: flex; align-items: center; }
+  .destination .pill-tag { margin-left: 4px; flex-shrink: 0; }
   .cell-host {
-    max-width: 210px;
+    color: var(--text-secondary);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .rule-jump-link {
-    color: var(--text-muted);
+    max-width: 100%;
+    text-overflow: ellipsis;
+    overflow: hidden;
+    white-space: nowrap;
+    background: none;
+    border: none;
+    display: block;
+    font-family: inherit;
+    color: #a6caff;
     font-size: 11px;
     cursor: pointer;
     transition: color 0.12s ease;
@@ -958,9 +997,11 @@
   .app-title-line {
     display: flex;
     align-items: center;
-    gap: 7px;
+    flex-wrap: wrap;
+    gap: 3px 7px;
   }
   .app-title {
+    max-width: 100%;
     font-size: 13px;
     font-weight: 600;
     color: var(--text-primary);
@@ -995,6 +1036,7 @@
     opacity: 0;
     transition: opacity 0.14s ease;
   }
+  .list-row:focus-within .hover-actions,
   .list-row:hover .hover-actions,
   .proxy-card:hover .hover-actions {
     opacity: 1;
@@ -1102,6 +1144,7 @@
     white-space: nowrap;
     transition: all 0.14s ease;
   }
+  button.seg-opt { background: none; border: none; font-family: inherit; }
   .seg-opt:hover { color: var(--text-secondary); }
   .seg-opt.selected {
     background: var(--bg-elevated);
@@ -1165,13 +1208,40 @@
 
   /* ================= LIVE CONNECTIONS TABLE ================= */
   .table-scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
+  .table-scroll table { table-layout: fixed; width: 100%; min-width: 525px; border-collapse: collapse; }
+  #thTime { width: 76px; }
+  #thRoute { width: 17%; }
+  #thPing { width: 68px; }
+  #thTraffic { width: 96px; }
+  #thStatus { width: 88px; }
+  .table-scroll .pill-tag {
+    display: inline-block;
+    vertical-align: middle;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cell-status { font-size: 11.5px; color: var(--text-secondary); overflow-wrap: anywhere; }
+  .cell-app { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 550; }
+  .cell-route, .cell-time, .cell-traffic { color: var(--text-secondary); }
+  .cell-traffic { font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
+  .cell-traffic span { display: block; }
+  .cell-latency { color: var(--accent-emerald); overflow-wrap: anywhere; }
+  .cell-status.error { color: var(--accent-rose); }
+  @media (max-width: 1050px) {
+    .table-scroll td, .table-scroll th { padding: 8px 5px; font-size: 11px; }
+    #thTime { width: 62px; }
+    #thPing { width: 54px; }
+    #thTraffic { width: 80px; }
+    #thStatus { width: 77px; }
+  }
   th {
     text-align: left;
     padding: 9px 10px;
     font-size: 11px;
     font-weight: 550;
-    color: var(--text-faint);
+    color: var(--text-secondary);
     border-bottom: 1px solid var(--border-hairline);
     white-space: nowrap;
   }
@@ -1230,6 +1300,29 @@
   .popover-item svg { width: 13px; height: 13px; color: var(--text-primary); }
 
   /* ================= MODALS ================= */
+  .direct-dialog {
+    margin: auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    overflow: visible;
+  }
+  .direct-dialog::backdrop { background: rgba(0, 0, 0, 0.58); backdrop-filter: blur(4px); }
+  .direct-dialog .modal-dialog { width: min(440px, 90vw); }
+  .direct-dialog .modal-content { line-height: 1.6; overflow-wrap: anywhere; }
+  #directTitle { overflow-wrap: anywhere; }
+  .direct-label, .direct-effect { color: var(--text-secondary); font-size: 12px; }
+  .direct-target {
+    margin-top: 5px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-hairline);
+    border-radius: 7px;
+    background: var(--bg-sidebar);
+    font-size: 12px;
+    user-select: text;
+  }
+  .direct-effect { border-top: 1px solid var(--border-hairline); padding-top: 10px; }
   .modal-overlay {
     position: fixed;
     inset: 0;
@@ -1283,6 +1376,12 @@
     flex-shrink: 0;
   }
 
+  .rule-spawn { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .rule-hint { font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
+  #rmActionHint { margin-top: -6px; }
+  .field select:disabled { opacity: 0.5; }
+  #rmExe { min-width: 0; }
+  #rmExeField .btn { flex-shrink: 0; }
   .field label {
     display: block;
     font-size: 11.5px;
@@ -1545,7 +1644,7 @@
       </div>
     </div>
 
-    <div class="nav-group-label" id="lblMenuSection">ROUTING</div>
+    <div class="nav-group-label" id="lblMenuSection" data-i18n="lblMenuSection">功能</div>
     <nav class="nav-list">
       <div id="nav-rules" class="nav-item selected" onclick="switchTab('rules')">
         <div class="nav-item-left">
@@ -1574,17 +1673,17 @@
       <div id="nav-settings" class="nav-item" onclick="switchTab('settings')">
         <div class="nav-item-left">
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-          <span id="navTextSettings">内核偏好</span>
+          <span id="navTextSettings">设置</span>
         </div>
       </div>
     </nav>
 
     <div class="profile-section">
       <div class="nav-group-label">
-        <span id="lblProfile">PROFILE</span>
+        <span id="lblProfile" data-i18n="lblProfile">配置方案</span>
         <div style="display:flex;gap:6px;">
-          <button class="text-link-btn" onclick="createNewProfile()" id="btnNewProf">+ 新建</button>
-          <button class="text-link-btn danger" id="btnDelProfile" style="display:none;" onclick="deleteCurrentProfile()">删除</button>
+          <button class="text-link-btn" onclick="createNewProfile()" id="btnNewProf" data-i18n="btnNewProf">+ 新建</button>
+          <button class="text-link-btn danger" id="btnDelProfile" data-i18n="btnDelProfile" style="display:none;" onclick="deleteCurrentProfile()">删除</button>
         </div>
       </div>
       <button id="profileTrigger" class="dropdown-trigger" onclick="openProfilePopover(event)">
@@ -1641,7 +1740,7 @@
       <div class="page-header">
         <div>
           <h1 id="titleRules" class="page-title">应用分流规则</h1>
-          <p id="descRules" class="page-subtitle">按进程树透明路由指定应用，未匹配的应用在内核层原包直连</p>
+          <p id="descRules" class="page-subtitle">选择应用如何联网。没有匹配规则时，默认直连。</p>
         </div>
         <div class="actions-bar">
           <button class="btn" onclick="openDiscoverModal()">
@@ -1677,7 +1776,7 @@
       <div class="page-header">
         <div>
           <h1 id="titleProxies" class="page-title">代理节点</h1>
-          <p id="descProxies" class="page-subtitle">配置本地或远端 HTTP CONNECT / SOCKS5 出口，支持按应用绑定不同节点</p>
+          <p id="descProxies" class="page-subtitle">添加已有的代理服务器，再为应用选择要用的节点。</p>
         </div>
         <div class="actions-bar">
           <button class="btn" onclick="autoDetectProxies()">
@@ -1704,14 +1803,14 @@
       <div class="page-header">
         <div>
           <h1 id="titleLive" class="page-title">实时活动</h1>
-          <p id="descLive" class="page-subtitle">观测进程树命中、出口代理节点与 TLS SNI 无损嗅探域名</p>
+          <p id="descLive" class="page-subtitle">只记录走代理或被阻止的 TCP 连接。直连不显示在这里。</p>
         </div>
         <div class="actions-bar">
           <div class="segmented" id="liveFilterSeg">
-            <div class="seg-opt selected" onclick="setLiveFilter('ALL', this)">All</div>
-            <div class="seg-opt" onclick="setLiveFilter('Proxy', this)">Proxy</div>
-            <div class="seg-opt" onclick="setLiveFilter('IPv6', this)">IPv6</div>
-            <div class="seg-opt" onclick="setLiveFilter('Block', this)">Block</div>
+            <button aria-pressed="true" class="seg-opt selected" data-i18n="all" onclick="setLiveFilter('ALL', this)">All</button>
+            <button aria-pressed="false" class="seg-opt" data-i18n="Proxy" onclick="setLiveFilter('Proxy', this)">Proxy</button>
+            <button aria-pressed="false" class="seg-opt" onclick="setLiveFilter('IPv6', this)">IPv6</button>
+            <button aria-pressed="false" class="seg-opt" data-i18n="Block" onclick="setLiveFilter('Block', this)">Block</button>
           </div>
           <button class="btn" onclick="clearConnections()">
             <span id="btnClearConn">清空</span>
@@ -1723,18 +1822,18 @@
           <table>
             <thead>
               <tr>
-                <th id="thTime">时间</th>
-                <th id="thProc">进程 / 规则</th>
-                <th id="thHost">目标域名 (SNI)</th>
-                <th id="thRoute">出口节点</th>
-                <th id="thPing">延迟</th>
-                <th id="thTraffic">流量</th>
-                <th id="thStatus">状态</th>
+                <th id="thTime" data-i18n="thTime">时间</th>
+                <th id="thProc" data-i18n="thProc">程序 / 规则</th>
+                <th id="thHost" data-i18n="thHost">目标地址</th>
+                <th id="thRoute" data-i18n="thRoute">联网方式</th>
+                <th id="thPing" data-i18n="thPing">延迟</th>
+                <th id="thTraffic" data-i18n="thTraffic">流量</th>
+                <th id="thStatus" data-i18n="thStatus">状态</th>
               </tr>
             </thead>
             <tbody id="connTableBody"></tbody>
           </table>
-          <div id="connEmpty" class="empty-state">暂无活动连接记录</div>
+          <div id="connEmpty" data-i18n="connEmpty" class="empty-state">暂无记录。尝试让应用发起一次新连接。</div>
         </div>
         <div id="logPanel" class="log-panel">
           <div class="log-panel-head">
@@ -1753,43 +1852,43 @@
     <section id="tab-settings" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
       <div class="page-header">
         <div>
-          <h1 id="titleSettings" class="page-title">内核偏好</h1>
-          <p id="descSettings" class="page-subtitle">透明域名嗅探、自启动策略与本地双栈中继端口</p>
+          <h1 id="titleSettings" data-i18n="titleSettings" class="page-title">设置</h1>
+          <p id="descSettings" data-i18n="descSettings" class="page-subtitle">管理启动选项、域名识别和诊断日志。</p>
         </div>
       </div>
       <div class="scroll-area">
         <div class="inset-surface" style="max-width:660px;">
           <div class="list-row" style="padding:15px 18px;">
             <div>
-              <div id="lblSniTitle" style="font-size:13px;font-weight:600;">TLS SNI &amp; HTTP Host 域名嗅探</div>
-              <div id="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">从握手首包提取目标主机名交由上游代理远端解析，避免本地 DNS 缓存差异与双栈连接超时</div>
+              <div id="lblSniTitle" data-i18n="lblSniTitle" style="font-size:13px;font-weight:600;">让代理服务器解析域名</div>
+              <div id="lblSniDesc" data-i18n="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">可识别域名时，向代理发送域名而非目标 IP。</div>
             </div>
             <div id="sniSwitch" class="switch" onclick="toggleGlobalSetting('sniffTlsSni')"></div>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
             <div>
-              <div id="lblAutoTitle" style="font-size:13px;font-weight:600;">以管理员权限启动时自动开启分流</div>
-              <div id="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">打开应用后自动加载驱动规则并守护后台托盘</div>
+              <div id="lblAutoTitle" data-i18n="lblAutoTitle" style="font-size:13px;font-weight:600;">启动时自动开启分流</div>
+              <div id="lblAutoDesc" data-i18n="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">以管理员身份打开 PidRoute 时，自动应用当前方案。</div>
             </div>
             <div id="autoStartSwitch" class="switch" onclick="toggleGlobalSetting('autoStartEngine')"></div>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
             <div>
-              <div id="lblAutoUpdateTitle" style="font-size:13px;font-weight:600;">启动时自动检查 GitHub 新版本推送</div>
-              <div id="lblAutoUpdateDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">开启后每次启动自动检测新版本并支持 SHA-256 校验一键静默升级（默认关闭）</div>
+              <div id="lblAutoUpdateTitle" data-i18n="lblAutoUpdateTitle" style="font-size:13px;font-weight:600;">启动时检查更新</div>
+              <div id="lblAutoUpdateDesc" data-i18n="lblAutoUpdateDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">启动时向 GitHub 查询新版本，由你决定是否安装。</div>
             </div>
             <div style="display:flex;align-items:center;gap:10px;">
-              <button id="btnManualCheckUpdate" class="btn btn-sm" onclick="triggerManualUpdateCheck()">立即检查</button>
+              <button id="btnManualCheckUpdate" data-i18n="btnManualCheckUpdate" class="btn btn-sm" onclick="triggerManualUpdateCheck()">立即检查</button>
               <div id="autoUpdateSwitch" class="switch" onclick="toggleGlobalSetting('autoCheckUpdates')"></div>
             </div>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
             <div>
-              <div id="lblRelayPort" style="font-size:13px;font-weight:600;">本地透明中继监听端口</div>
-              <div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">IPv4 / IPv6 双栈本地回环接管端口（重启引擎后生效）</div>
+              <div id="lblRelayPort" data-i18n="lblRelayPort" style="font-size:13px;font-weight:600;">本地中继端口</div>
+              <div data-i18n="relayHint" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">一般无需修改。暂停并重新开启分流后生效。</div>
             </div>
             <input id="relayPortInput" class="mono" type="number" value="34010" onchange="updateRelayPort(this.value)"
               style="width:96px;height:30px;padding:0 10px;border-radius:7px;border:1px solid var(--border-hairline);background:#0b0b0e;color:var(--text-primary);text-align:right;outline:none;user-select:text;" />
@@ -1905,61 +2004,65 @@
   <div id="ruleModal" class="modal-overlay" onclick="if(event.target===this)closeModal('ruleModal')">
     <div class="modal-dialog">
       <div class="modal-head">
-        <span>规则详情</span>
+        <span data-i18n="ruleTitle">应用规则</span>
         <button class="quiet-icon-btn" onclick="closeModal('ruleModal')">
           <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
         </button>
       </div>
       <div class="modal-content">
         <div class="field">
-          <label>规则显示名称</label>
-          <input id="rmName" type="text" placeholder="例如: Google Antigravity / Cursor" />
+          <label for="rmName" data-i18n="rmNameLabel">规则名称</label>
+          <input id="rmName" type="text" placeholder="Cursor" />
         </div>
         <div class="field">
-          <label>匹配边界作用域 (防止误命中同目录其他程序或异目录同名程序)</label>
-          <div class="segmented" id="rmScopeSeg">
-            <div class="seg-opt selected" data-scope="ExactPath" onclick="selectRuleScope('ExactPath')">精准路径 (Exact EXE)</div>
-            <div class="seg-opt" data-scope="Directory" onclick="selectRuleScope('Directory')">目录前缀 (Folder)</div>
-            <div class="seg-opt" data-scope="ProcessName" onclick="selectRuleScope('ProcessName')">进程名称 (Name)</div>
+          <label id="rmScopeLabel" data-i18n="rmScopeLabel">哪些程序使用这条规则？</label>
+          <div class="segmented" id="rmScopeSeg" role="group" aria-labelledby="rmScopeLabel">
+            <button class="seg-opt selected" data-i18n="ExactPath" data-scope="ExactPath" onclick="selectRuleScope('ExactPath')">指定程序</button>
+            <button class="seg-opt" data-i18n="Directory" data-scope="Directory" onclick="selectRuleScope('Directory')">整个文件夹</button>
+            <button class="seg-opt" data-i18n="ProcessName" data-scope="ProcessName" onclick="selectRuleScope('ProcessName')">按名称</button>
           </div>
         </div>
         <div class="field" id="rmExeField">
-          <label>可执行文件完整路径</label>
+          <label for="rmExe" data-i18n="rmExeLabel">程序文件的完整路径</label>
           <div style="display:flex;gap:8px;">
             <input id="rmExe" class="mono" type="text" placeholder="C:\Program Files\App\app.exe" />
-            <button class="btn" onclick="browseExeIntoRuleModal()">浏览</button>
+            <button class="btn" data-i18n="browse" onclick="browseExeIntoRuleModal()">浏览</button>
           </div>
         </div>
         <div class="field" id="rmDirField" style="display:none;">
-          <label>目录范围前缀 (匹配该文件夹及子目录下的全部程序)</label>
+          <label for="rmDir" data-i18n="rmFolderLabel">文件夹路径（包含子文件夹里的所有程序）</label>
           <input id="rmDir" class="mono" type="text" placeholder="C:\Program Files\App" />
         </div>
         <div class="field" id="rmProcField" style="display:none;">
-          <label>匹配进程名 (支持分号分隔多个，如 git.exe; node.exe)</label>
-          <input id="rmProc" class="mono" type="text" placeholder="app.exe" />
+          <label for="rmProc" data-i18n="rmProcLabel">程序名称（匹配所有同名程序，多个名称用分号隔开）</label>
+          <input id="rmProc" class="mono" type="text" placeholder="git.exe; node.exe" />
         </div>
         <div class="grid-2" style="grid-template-columns:1fr 1fr;">
           <div class="field">
-            <label>动作</label>
-            <select id="rmAction">
-              <option value="Proxy">Proxy (代理)</option>
-              <option value="Direct">Direct (直连)</option>
-              <option value="Block">Block (阻止)</option>
+            <label for="rmAction" data-i18n="rmActionLabel">联网方式</label>
+            <select id="rmAction" onchange="syncRuleAction()" aria-describedby="rmActionHint">
+              <option value="Proxy" data-i18n="Proxy">代理</option>
+              <option value="Direct" data-i18n="Direct">直连</option>
+              <option value="Block" data-i18n="Block">阻止</option>
             </select>
           </div>
           <div class="field">
-            <label>出口代理节点</label>
+            <label for="rmProxyId" data-i18n="rmProxyLabel">代理节点</label>
             <select id="rmProxyId"></select>
           </div>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 2px 2px;">
-          <span style="font-size:12.5px;color:var(--text-secondary);">自动继承至所有派生子进程 (Spawned Processes)</span>
-          <div id="rmSpawnSwitch" class="switch on" onclick="this.classList.toggle('on')"></div>
+        <div id="rmActionHint" class="rule-hint"></div>
+        <div class="rule-spawn">
+          <div>
+            <label for="rmSpawnSwitch" data-i18n="rmChildren">也应用到它启动的子进程</label>
+            <div class="rule-hint" id="rmChildrenDetail" data-i18n="rmChildrenDetail">子进程有自己的规则时，优先用自己的。</div>
+          </div>
+          <button id="rmSpawnSwitch" role="switch" aria-checked="true" aria-describedby="rmChildrenDetail" class="switch on" onclick="setRuleSpawn(!this.classList.contains('on'))"></button>
         </div>
       </div>
       <div class="modal-foot">
-        <button class="btn" onclick="closeModal('ruleModal')">取消</button>
-        <button class="btn btn-primary" onclick="saveRuleModal()">保存规则</button>
+        <button class="btn" data-i18n="cancel" onclick="closeModal('ruleModal')">取消</button>
+        <button class="btn btn-primary" data-i18n="saveRule" onclick="saveRuleModal()">保存规则</button>
       </div>
     </div>
   </div>
@@ -2058,6 +2161,24 @@
     </div>
   </div>
 
+  <dialog id="directDialog" class="direct-dialog" aria-labelledby="directTitle" aria-describedby="directScope directChildren directEffect directWhen">
+    <form method="dialog" class="modal-dialog">
+      <div class="modal-head" id="directTitle"></div>
+      <div class="modal-content">
+        <div>
+          <div class="direct-label" id="directScopeLabel"></div>
+          <div class="direct-target mono" id="directTarget"></div>
+        </div>
+        <div><p id="directScope"></p><p id="directChildren"></p></div>
+        <div class="direct-effect"><p id="directEffect"></p><p id="directWhen"></p></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn" id="directCancel" value="cancel" autofocus></button>
+        <button class="btn btn-primary" id="directApply" value="apply"></button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- MODAL: GENERIC NATIVE PROMPT / CONFIRM (Replaces ugly browser prompt/confirm) -->
   <div id="dialogModal" class="modal-overlay" onclick="if(event.target===this)resolveCustomDialog(null)">
     <div class="modal-dialog" style="width:400px;">
@@ -2074,44 +2195,104 @@
         </div>
       </div>
       <div class="modal-foot">
-        <button id="dlgCancelBtn" class="btn" onclick="resolveCustomDialog(null)">取消</button>
-        <button id="dlgOkBtn" class="btn btn-primary" onclick="submitCustomDialog()">确定</button>
+        <button id="dlgCancelBtn" data-i18n="dlgCancelBtn" class="btn" onclick="resolveCustomDialog(null)">取消</button>
+        <button id="dlgOkBtn" data-i18n="dlgOkBtn" class="btn btn-primary" onclick="submitCustomDialog()">确定</button>
       </div>
     </div>
   </div>
 
   <!-- FLOATING OBSIDIAN TOAST STACK -->
-  <div id="toastStack" class="toast-stack"></div>
+  <div id="toastStack" class="toast-stack" role="status" aria-live="polite"></div>
 
 <script>
   const I18N = {
     zh: {
+      lblMenuSection: '功能',
+      lblProfile: '配置方案',
+      btnNewProf: '+ 新建',
+      btnDelProfile: '删除',
+      dlgCancelBtn: '取消',
+      dlgOkBtn: '确定',
+      timeout: '超时',
+      all: '全部',
+      thTime: '时间',
+      thProc: '程序 / 规则',
+      thHost: '目标地址',
+      thRoute: '联网方式',
+      thPing: '延迟',
+      thTraffic: '流量',
+      thStatus: '状态',
+      connEmpty: '暂无记录。尝试让应用发起一次新连接。',
+      Connected: '已连接',
+      Closed: '已关闭',
+      Connecting: '连接中',
+      Blocked: '已阻止',
+      Error: '连接失败',
+      'Blocked (Missing Proxy)': '已阻止，缺少代理节点',
+      btnManualCheckUpdate: '立即检查',
+      titleSettings: '设置',
+      descSettings: '管理启动选项、域名识别和诊断日志。',
+      lblSniTitle: '让代理服务器解析域名',
+      lblSniDesc: '可识别域名时，向代理发送域名而非目标 IP。',
+      lblAutoTitle: '启动时自动开启分流',
+      lblAutoDesc: '以管理员身份打开 PidRoute 时，自动应用当前方案。',
+      lblAutoUpdateTitle: '启动时检查更新',
+      lblAutoUpdateDesc: '启动时向 GitHub 查询新版本，由你决定是否安装。',
+      lblRelayPort: '本地中继端口',
+      relayHint: '一般无需修改。暂停并重新开启分流后生效。',
+      ruleTitle: '应用规则',
+      rmNameLabel: '规则名称',
+      rmScopeLabel: '哪些程序使用这条规则？',
+      ExactPath: '指定程序',
+      Directory: '整个文件夹',
+      ProcessName: '按名称',
+      rmExeLabel: '程序文件的完整路径',
+      rmFolderLabel: '文件夹路径（包含子文件夹里的所有程序）',
+      rmProcLabel: '程序名称（匹配所有同名程序，多个名称用分号隔开）',
+      rmActionLabel: '联网方式',
+      rmProxyLabel: '代理节点',
+      rmChildren: '也应用到它启动的子进程',
+      rmChildrenDetail: '子进程有自己的规则时，优先用自己的。',
+      browse: '浏览',
+      saveRule: '保存规则',
+      rmExeRequired: '请选择或填写程序文件的完整路径。',
+      rmDirRequired: '请填写文件夹路径。',
+      rmProcRequired: '请填写至少一个程序名称。',
       unknownPidNotice: '本次运行中有 {n} 次 TCP 路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
-      running: '透明分流运行中', paused: '分流引擎已暂停', uac: '以管理员权限激活驱动',
-      navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '内核偏好',
-      titleRules: '应用分流规则', descRules: '按进程树透明路由指定应用，未匹配的应用在内核层原包直连',
+      running: '应用分流已开启', paused: '应用分流已暂停', uac: '以管理员身份开启分流',
+      navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '设置',
+      titleRules: '应用规则', descRules: '选择应用如何联网。没有匹配规则时，默认直连。',
       discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
-      titleProxies: '代理节点', descProxies: '配置本地或远端 HTTP CONNECT / SOCKS5 出口，支持按应用绑定不同节点',
+      titleProxies: '代理节点', descProxies: '添加已有的代理服务器，再为应用选择要用的节点。',
       autoDetectBtn: '扫描本机端口', testAllBtn: '全部测速', addProxyBtn: '新建节点',
-      titleLive: '实时活动', descLive: '观测进程树命中、出口代理节点与 TLS SNI 无损嗅探域名',
-      clearBtn: '清空', followDefault: '默认', spawnedOn: '含子进程', spawnedOff: '仅主进程',
+      titleLive: '实时活动', descLive: '只记录走代理或被阻止的 TCP 连接。直连不显示在这里。',
+      clearBtn: '清空', followDefault: '默认', spawnedOn: '包含子进程', spawnedOff: '仅此程序',
       defaultBadge: '默认', setDefault: '设为默认', test: '测速', testing: '测速中...',
       emptyRules: '当前方案暂无规则 · 点击右上角「运行中应用」或「添加应用」开始配置',
       searchPlaceholder: '筛选应用或活跃子进程...',
-      treeHeader: '实时命中进程树 · 含 60 秒瞬时子进程留痕',
-      treeEmpty: '当前未检测到运行中的匹配进程（如 git / curl 等瞬时子进程退出后将在此保留 60 秒）',
-      treeRefresh: '刷新',
-      nodeRoot: '主进程',
-      nodeInherited: '继承',
-      nodeUnmanaged: '未纳管（子进程关闭 → 直连）',
-      nodeExempted: '已豁免',
-      nodeExited: '已退出',
-      nodeAgo: '前',
-      nodeConns: '连接',
-      nodeIdle: '无网络活动',
-      exemptDirectBtn: '单独直连',
-      procsUnit: '进程',
-      recentUnit: '瞬时留痕',
+      treeHeader: '新 TCP 连接将使用以下规则',
+      treePaused: '分流已暂停。下方为开启后的规则预览',
+      treeEmpty: '尚未发现匹配的进程。启动应用后再看看，已退出的进程保留 60 秒。',
+      treeRefresh: '刷新', noSearchResults: '找不到匹配的应用或进程，试试其他名称或路径。',
+      nodeRoot: '本条规则', nodeInherited: '跟随', nodeOther: '按「{name}」规则', nodeUnmatched: '没有匹配的规则',
+      nodeOff: '本条规则已关闭', nodeMainOnly: '本规则仅适用于主程序',
+      nodeExited: '已退出', nodeConns: '条连接', nodeIdle: '暂无连接记录', directStats: '直连不统计流量',
+      missingProxy: '未设置可用节点', changeDirect: '改为直连…', openRule: '查看规则',
+      procsUnit: '个进程', recentUnit: '个已退出',
+      Proxy: '代理', Direct: '直连', Block: '阻止',
+      hintProxy: '通过所选代理节点建立新的 TCP 连接',
+      hintDirect: '新建 TCP 连接不使用 PidRoute 的代理',
+      hintBlock: '阻止新建 TCP 连接，不影响 UDP',
+      spawnHint: '开启后，应用启动的子进程也跟随本规则。子进程自己的规则优先。',
+      editRule: '编辑规则', removeRule: '删除规则', inspectTree: '查看进程和联网方式',
+      selectProxy: '选择代理节点', ruleEnabled: '启用规则',
+      cancel: '取消', confirmDirect: '确认改为直连', directTitle: '让 {app} 直连？',
+      directFailed: '未能保存直连规则', previewFailed: '无法查看影响范围，请刷新后重试。',
+      directScope: '生效范围', directPath: '这个程序将跳过 PidRoute 的代理。当前方案中，其他应用从同一路径启动它时也会直连。',
+      directName: '无法获取路径，只能按名称匹配。当前方案中，其他文件夹里的同名程序也会直连。',
+      directChildren: '它启动的子进程如果没有单独的规则，也会直连。', directOnly: '这条规则不适用于子进程。',
+      directNew: '将在列表顶部新建直连规则。',
+      directWhen: '只影响新建的 TCP 连接。', directWhenPaused: '分流已暂停，开启后才会影响新的 TCP 连接。',
       discoverTitle: '选择正在运行的应用',
       discoverSearch: '搜索应用或进程...',
       discoverScanning: '正在扫描运行中的应用...',
@@ -2120,32 +2301,92 @@
       discoverAdd: '添加'
     },
     en: {
+      lblMenuSection: 'Routing',
+      lblProfile: 'Profile',
+      btnNewProf: '+ New',
+      btnDelProfile: 'Delete',
+      dlgCancelBtn: 'Cancel',
+      dlgOkBtn: 'OK',
+      timeout: 'Timed out',
+      all: 'All',
+      thTime: 'Time',
+      thProc: 'App / Rule',
+      thHost: 'Destination',
+      thRoute: 'Route',
+      thPing: 'Latency',
+      thTraffic: 'Traffic',
+      thStatus: 'Status',
+      connEmpty: 'No records yet. Try opening a new connection in the app.',
+      Connected: 'Connected',
+      Closed: 'Closed',
+      Connecting: 'Connecting',
+      Blocked: 'Blocked',
+      Error: 'Error',
+      'Blocked (Missing Proxy)': 'Blocked (missing proxy)',
+      btnManualCheckUpdate: 'Check now',
+      titleSettings: 'Preferences',
+      descSettings: 'Manage startup, hostnames and diagnostic logs.',
+      lblSniTitle: 'Let the proxy resolve hostnames',
+      lblSniDesc: 'Send the hostname to the proxy when it is available from TLS or HTTP.',
+      lblAutoTitle: 'Start routing automatically',
+      lblAutoDesc: 'Apply the current profile when PidRoute opens as administrator.',
+      lblAutoUpdateTitle: 'Check for updates on startup',
+      lblAutoUpdateDesc: 'Check GitHub for a new release. You choose whether to install it.',
+      lblRelayPort: 'Local relay port',
+      relayHint: 'Usually left unchanged. Pause and resume routing to apply.',
+      ruleTitle: 'Application rule',
+      rmNameLabel: 'Rule name',
+      rmScopeLabel: 'Which programs should this rule apply to?',
+      ExactPath: 'One program',
+      Directory: 'Folder',
+      ProcessName: 'By name',
+      rmExeLabel: 'Full path to the executable',
+      rmFolderLabel: 'Folder path, including all programs in its subfolders',
+      rmProcLabel: 'All programs with these names, separated by semicolons',
+      rmActionLabel: 'Connection',
+      rmProxyLabel: 'Proxy server',
+      rmChildren: 'Include programs it starts',
+      rmChildrenDetail: 'Each child’s own rule takes priority.',
+      browse: 'Browse',
+      saveRule: 'Save rule',
+      rmExeRequired: 'Choose an executable or enter its full path.',
+      rmDirRequired: 'Enter a folder path.',
+      rmProcRequired: 'Enter at least one program name.',
       unknownPidNotice: '{n} TCP routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
       navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
-      titleRules: 'Application Rules', descRules: 'Transparent per-app & subprocess routing. Unmatched traffic bypasses at kernel level.',
+      titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
       titleProxies: 'Proxy Servers', descProxies: 'Manage HTTP CONNECT & SOCKS5 upstreams and assign distinct proxies per application.',
       autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Ping All', addProxyBtn: 'New Proxy',
-      titleLive: 'Live Activity', descLive: 'Real-time subprocess tree matches, upstream proxy hops, and sniffed TLS SNI domains.',
-      clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Subprocesses', spawnedOff: 'Main PID',
+      titleLive: 'Live Activity', descLive: 'Only proxied and blocked TCP connections are logged here.',
+      clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Include children', spawnedOff: 'App only',
       defaultBadge: 'Default', setDefault: 'Set Default', test: 'Ping', testing: 'Pinging...',
-      emptyRules: 'No rules configured yet. Click "Running Apps" or "Add App" to route an application.',
+      emptyRules: 'Choose a running app or add an executable to create your first rule.',
       searchPlaceholder: 'Filter apps or active subprocesses...',
-      treeHeader: 'Live Process Tree · 60s Ephemeral Child Retention',
-      treeEmpty: 'No matching processes currently running (short-lived CLI children remain visible for 60s after exit).',
-      treeRefresh: 'Refresh',
-      nodeRoot: 'Main',
-      nodeInherited: 'Inherited',
-      nodeUnmanaged: 'Unmanaged (Main PID only → Direct)',
-      nodeExempted: 'Overridden',
-      nodeExited: 'Exited',
-      nodeAgo: 'ago',
-      nodeConns: 'conns',
-      nodeIdle: 'Idle',
-      exemptDirectBtn: 'Exempt Direct',
-      procsUnit: 'procs',
-      recentUnit: 'recent',
+      treeHeader: 'Rules for new TCP connections',
+      treePaused: 'Routing paused. Preview of rules when enabled',
+      treeEmpty: 'No matching processes yet. Start the app to check. Exited processes stay visible for 60 seconds.',
+      treeRefresh: 'Refresh', noSearchResults: 'No matching apps or processes. Try another name or path.',
+      nodeRoot: 'This rule', nodeInherited: 'Follows', nodeOther: 'Rule · {name}', nodeUnmatched: 'No matching rule',
+      nodeOff: 'This rule is off', nodeMainOnly: 'This rule applies to the app only',
+      nodeExited: 'Exited', nodeConns: 'connections', nodeIdle: 'No connections logged', directStats: 'Direct traffic is not logged',
+      missingProxy: 'No proxy configured', changeDirect: 'Go direct…', openRule: 'View rule',
+      procsUnit: 'running', recentUnit: 'exited',
+      Proxy: 'Proxy', Direct: 'Direct', Block: 'Block',
+      hintProxy: 'Send new TCP connections through the selected proxy',
+      hintDirect: 'Connect without a PidRoute proxy',
+      hintBlock: 'Block new TCP connections. UDP is unaffected.',
+      spawnHint: 'Children use this rule unless they have their own matching rule.',
+      editRule: 'Edit rule', removeRule: 'Delete rule', inspectTree: 'Show processes and routing rules',
+      selectProxy: 'Choose a proxy', ruleEnabled: 'Enable rule',
+      cancel: 'Cancel', confirmDirect: 'Go direct', directTitle: 'Let {app} connect directly?',
+      directFailed: 'Could not save the direct rule', previewFailed: 'Could not preview the change. Refresh and try again.',
+      directScope: 'Applies to', directPath: 'All instances at this path in the current profile will go direct, even when started by other apps.',
+      directName: 'Path unavailable. Every program with the same name in this profile will go direct, even in other folders.',
+      directChildren: 'Child processes follow this rule unless they have their own.', directOnly: 'This rule does not apply to child processes.',
+      directNew: 'A new direct rule will be added at the top of the list.',
+      directWhen: 'Only new TCP connections are affected.', directWhenPaused: 'Routing is paused. Only new TCP connections after you resume will be affected.',
       discoverTitle: 'Select Running Application',
       discoverSearch: 'Search running apps or processes...',
       discoverScanning: 'Scanning running applications...',
@@ -2187,7 +2428,7 @@
 
   function t(key) {
     const lang = (appState.settings && appState.settings.language === 'en') ? 'en' : 'zh';
-    return I18N[lang][key] || key;
+    return Object.hasOwn(I18N[lang], key) ? I18N[lang][key] : key;
   }
 
   function rpc(cmd, extra = {}) {
@@ -2261,8 +2502,9 @@
   function getDefaultProxy() {
     const s = appState.settings;
     const prof = getActiveProfile();
-    const id = (prof && prof.defaultProxyId) || s.defaultProxyId;
-    return (s.proxies || []).find(p => p.id === id) || (s.proxies || [])[0] || null;
+    const proxies = s.proxies || [];
+    return proxies.find(p => p.id === prof?.defaultProxyId)
+      || proxies.find(p => p.id === s.defaultProxyId) || proxies[0] || null;
   }
 
   function switchTab(tab) {
@@ -2364,6 +2606,8 @@
 
   function applyTranslations() {
     const isEn = appState.settings.language === 'en';
+    document.documentElement.lang = isEn ? 'en' : 'zh-CN';
+    document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.getElementById('langToggleBtn').textContent = isEn ? '中文' : 'EN';
     document.getElementById('uacPillText').textContent = t('uac');
     document.getElementById('navTextRules').textContent = t('navRules');
@@ -2408,14 +2652,14 @@
     const defPx = getDefaultProxy();
     document.getElementById('sidebarProxyLabel').textContent = defPx
       ? `${defPx.name}`
-      : 'No Proxy';
+      : t('missingProxy');
 
     const pingEl = document.getElementById('sidebarPing');
     if (defPx && defPx.lastLatencyMs != null && defPx.lastLatencyMs >= 0) {
       pingEl.textContent = `${defPx.lastLatencyMs} ms`;
       pingEl.classList.add('good');
     } else if (defPx && defPx.lastLatencyMs === -1) {
-      pingEl.textContent = 'Timeout';
+      pingEl.textContent = t('timeout');
       pingEl.classList.remove('good');
     } else {
       pingEl.textContent = defPx ? `${defPx.host}:${defPx.port}` : '—';
@@ -2465,13 +2709,19 @@
     showPopover(ev.currentTarget, items);
   }
 
+  function usesDefaultProxy(rule) {
+    return !rule.proxyId?.trim() || rule.proxyId.toLowerCase() === 'default';
+  }
+
+  function proxyForRule(rule) {
+    return usesDefaultProxy(rule) ? getDefaultProxy()
+      : appState.settings.proxies.find(p => p.id === rule.proxyId);
+  }
+
   function resolveProxyChipLabel(rule) {
-    const defPx = getDefaultProxy();
-    if (!rule.proxyId || rule.proxyId === 'default') {
-      return defPx ? `${t('followDefault')} · ${defPx.name}` : t('followDefault');
-    }
-    const found = (appState.settings.proxies || []).find(p => p.id === rule.proxyId);
-    return found ? found.name : '⚠ Missing Proxy';
+    const proxy = proxyForRule(rule);
+    if (!proxy) return `⚠ ${t('missingProxy')}`;
+    return usesDefaultProxy(rule) ? `${t('followDefault')} · ${proxy.name}` : proxy.name;
   }
 
   function inferRuleScope(r) {
@@ -2494,13 +2744,18 @@
     return false;
   }
 
+  function connectionCountLabel(count) {
+    const unit = appState.settings.language === 'en' && count === 1 ? 'connection' : t('nodeConns');
+    return `${count} ${unit}`;
+  }
+
   function formatRuleLivePillState(tree) {
     if (!tree) return { visible: false, ghostOnly: false, text: '' };
     const active = tree.activeProcessCount || 0;
     const ghost = tree.ghostProcessCount || 0;
     if (active > 0) {
       const label = ghost > 0
-        ? `${active} ${t('procsUnit')} · +${ghost}`
+        ? `${active} ${t('procsUnit')} · ${ghost} ${t('recentUnit')}`
         : `${active} ${t('procsUnit')}`;
       return { visible: true, ghostOnly: false, text: label };
     }
@@ -2511,7 +2766,7 @@
   }
 
   function canOfferChildDirectExempt(rule, node) {
-    if (!rule || !node || node.depth < 1) return false;
+    if (!rule?.enabled || !node || node.depth < 1) return false;
     if (node.status !== 'Inherited') return false;
     if (rule.action === 'Direct' || node.effectiveAction === 'Direct') return false;
     const effScope = inferRuleScope(rule);
@@ -2522,31 +2777,43 @@
     return !!(node.executablePath || node.processName);
   }
 
-  function renderTreeNodesRecursive(rule, nodes, isRootLevel) {
+  function treeDecision(rule, node, rulesById) {
+    const other = node.status === 'Overridden';
+    const winner = other ? rulesById.get(node.overriddenByRuleId) : rule;
+    const action = node.effectiveAction;
+    let text = t('nodeRoot');
+    if (other) {
+      const name = node.overriddenByRuleName || winner?.displayName || winner?.processName || winner?.directoryPrefix;
+      text = name ? t('nodeOther').replace('{name}', () => name) : t('openRule');
+    } else if (!rule.enabled) {
+      text = t('nodeOff');
+    } else if (node.status === 'Unmanaged') {
+      text = rule.includeSpawned ? t('nodeUnmatched') : t('nodeMainOnly');
+    } else if (node.status === 'Inherited') {
+      text = `${t('nodeInherited')} ${rule.displayName || rule.processName || rule.directoryPrefix || t('nodeRoot')}`;
+    }
+    const label = escapeHtml(text);
+    const reason = other && winner
+      ? `<button type="button" class="pt-source" data-rule-id="${escapeHtml(winner.id)}" onclick="jumpToRuleTree(this.dataset.ruleId)" title="${label}">${label} ↗</button>`
+      : `<span class="pt-reason" title="${label}">${label}</span>`;
+
+    // A proxy rule without a configured upstream blocks new TCP connections.
+    const missing = action === 'Proxy' && winner && !proxyForRule(winner);
+    const route = missing ? 'Block' : action;
+    const badge = `<span class="pt-badge ${route.toLowerCase()}" title="${escapeHtml(t('hint' + route))}">${escapeHtml(t(route))}</span>`;
+    const warning = missing ? `<span class="pt-warning">${escapeHtml(t('missingProxy'))}</span>` : '';
+    return { route, markup: badge + warning + reason };
+  }
+
+  function renderTreeNodesRecursive(rule, nodes, isRootLevel, rulesById) {
     if (!nodes || nodes.length === 0) return '';
     return nodes.map(node => {
-      let dotClass = 'direct';
-      if (node.isExited || node.status === 'Unmanaged') dotClass = 'hollow';
-      else if (node.effectiveAction === 'Proxy') dotClass = 'proxy';
-      else if (node.effectiveAction === 'Block') dotClass = 'block';
-
-      let badgeHtml = '';
-      if (node.status === 'RootMatch') {
-        badgeHtml = `<span class="pt-badge">${escapeHtml(t('nodeRoot'))}</span>`;
-      } else if (node.status === 'Inherited') {
-        badgeHtml = `<span class="pt-badge inherited">${escapeHtml(t('nodeInherited'))} · L${node.depth}</span>`;
-      } else if (node.status === 'Overridden') {
-        const by = node.overriddenByRuleName
-          ? `${t('nodeExempted')} · ${node.effectiveAction} (${node.overriddenByRuleName})`
-          : `${t('nodeExempted')} · ${node.effectiveAction}`;
-        badgeHtml = `<span class="pt-badge overridden">${escapeHtml(by)}</span>`;
-      } else if (node.status === 'Unmanaged') {
-        badgeHtml = `<span class="pt-badge unmanaged">${escapeHtml(t('nodeUnmanaged'))}</span>`;
-      }
-
-      const ghostBadge = node.isExited
-        ? `<span class="pt-badge ghost">${escapeHtml(t('nodeExited'))}${node.exitedAgoSeconds > 0 ? ` · ${node.exitedAgoSeconds}s ${escapeHtml(t('nodeAgo'))}` : ''}</span>`
-        : '';
+      const decision = treeDecision(rule, node, rulesById);
+      const dotClass = node.isExited ? 'hollow' : decision.route.toLowerCase();
+      const seconds = node.exitedAgoSeconds;
+      const exited = !seconds ? t('nodeExited') : appState.settings.language === 'en'
+        ? `Exited ${seconds}s ago` : `已退出 ${seconds} 秒`;
+      const ghostBadge = node.isExited ? `<span class="pt-badge ghost">${escapeHtml(exited)}</span>` : '';
 
       const hostHtml = node.lastHost
         ? `<span class="pt-host-hint mono" title="${escapeHtml(node.lastHost)}">${escapeHtml(node.lastHost)}</span>`
@@ -2554,25 +2821,27 @@
 
       const totalBytes = (node.bytesSent || 0) + (node.bytesReceived || 0);
       const statsHtml = node.connectionCount > 0
-        ? `<span class="mono" style="color:var(--text-secondary);">${node.connectionCount} ${escapeHtml(t('nodeConns'))}${totalBytes > 0 ? ' · ' + formatBytes(totalBytes) : ''}</span>`
-        : `<span style="color:var(--text-faint);">${escapeHtml(t('nodeIdle'))}</span>`;
+        ? `<span class="mono" style="color:var(--text-secondary);">${escapeHtml(connectionCountLabel(node.connectionCount))}${totalBytes > 0 ? ' · ' + formatBytes(totalBytes) : ''}</span>`
+        : `<span>${escapeHtml(t(decision.route === 'Direct' ? 'directStats' : 'nodeIdle'))}</span>`;
 
       const exemptBtn = canOfferChildDirectExempt(rule, node)
-        ? `<button class="pt-exempt-btn" data-proc="${escapeHtml(node.processName || '')}" data-exe="${escapeHtml(node.executablePath || '')}" onclick="exemptChildFromButton(event, '${escapeHtml(rule.id)}', this)">${escapeHtml(t('exemptDirectBtn'))}</button>`
+        ? `<button type="button" class="pt-exempt-btn" data-proc="${escapeHtml(node.processName || '')}" data-exe="${escapeHtml(node.executablePath || '')}" onclick="reviewChildDirect(this)" aria-label="${escapeHtml(node.processName + ' · ' + t('changeDirect'))}">${escapeHtml(t('changeDirect'))}</button>`
         : '';
 
       const childrenHtml = (node.children && node.children.length > 0)
-        ? `<div class="pt-children">${renderTreeNodesRecursive(rule, node.children, false)}</div>`
+        ? `<div class="pt-children">${renderTreeNodesRecursive(rule, node.children, false, rulesById)}</div>`
         : '';
 
       const rowHtml = `
         <div class="pt-row ${node.isExited ? 'is-ghost' : ''} ${node.status === 'Unmanaged' ? 'is-unmanaged' : ''}">
-          <div class="pt-left" title="${escapeHtml(node.executablePath || node.processName)}">
-            <span class="pt-node-dot ${dotClass}"></span>
-            <span class="pt-proc-name mono">${escapeHtml(node.processName)}</span>
-            <span class="pt-pid mono">PID ${node.pid}</span>
-            ${badgeHtml}
-            ${ghostBadge}
+          <div class="pt-left">
+            <div class="pt-identity" title="${escapeHtml(node.executablePath || node.processName)}">
+              <span class="pt-node-dot ${dotClass}"></span>
+              <span class="pt-proc-name mono">${escapeHtml(node.processName)}</span>
+              <span class="pt-pid mono">PID ${node.pid}</span>
+              ${ghostBadge}
+            </div>
+            <div class="pt-policy">${decision.markup}</div>
           </div>
           <div class="pt-right">
             ${hostHtml}
@@ -2592,7 +2861,7 @@
     const roots = (tree && tree.roots) || [];
     const summaryBits = [];
     if (tree && tree.totalConnections > 0) {
-      summaryBits.push(`${tree.totalConnections} ${t('nodeConns')}`);
+      summaryBits.push(connectionCountLabel(tree.totalConnections));
     }
     if (tree && tree.totalBytes > 0) {
       summaryBits.push(formatBytes(tree.totalBytes));
@@ -2601,14 +2870,15 @@
       ? `<span class="mono" style="color:var(--text-muted);margin-right:8px;">${escapeHtml(summaryBits.join(' · '))}</span>`
       : '';
 
+    const rulesById = new Map(getActiveProfile().rules.map(r => [r.id, r]));
     const bodyHtml = roots.length === 0
       ? `<div class="pt-empty">${escapeHtml(t('treeEmpty'))}</div>`
-      : `<div class="pt-root-list">${renderTreeNodesRecursive(rule, roots, true)}</div>`;
+      : `<div class="pt-root-list">${renderTreeNodesRecursive(rule, roots, true, rulesById)}</div>`;
 
     return `
       <div class="pt-header">
         <div class="pt-header-meta">
-          <span>${escapeHtml(t('treeHeader'))}</span>
+          <span>${escapeHtml(t(appState.isRunning ? 'treeHeader' : 'treePaused'))}</span>
         </div>
         <div style="display:flex;align-items:center;">
           ${summaryRight}
@@ -2620,7 +2890,8 @@
   }
 
   async function toggleRuleTree(ruleId, forceOpen = null) {
-    const shouldOpen = forceOpen !== null ? !!forceOpen : !expandedRuleIds.has(ruleId);
+    const shouldOpen = forceOpen !== null ? !!forceOpen
+      : !document.getElementById('rule-block-' + ruleId)?.classList.contains('expanded');
     if (shouldOpen) expandedRuleIds.add(ruleId);
     else expandedRuleIds.delete(ruleId);
 
@@ -2633,6 +2904,7 @@
     if (block && chev && drawer && rule) {
       block.classList.toggle('expanded', shouldOpen);
       chev.classList.toggle('open', shouldOpen);
+      chev.setAttribute('aria-expanded', String(shouldOpen));
       if (shouldOpen) {
         const html = buildRuleTreeDrawerInnerHtml(rule);
         drawer.innerHTML = html;
@@ -2657,32 +2929,84 @@
     }
   }
 
-  async function exemptChildFromButton(ev, parentRuleId, btnEl) {
-    ev.stopPropagation();
-    const processName = btnEl.getAttribute('data-proc') || '';
-    const executablePath = btnEl.getAttribute('data-exe') || '';
-    const res = await rpc('exemptSubprocess', { parentRuleId, processName, executablePath });
-    if (res && res.ok === false && res.error) {
-      showToast(res.error, 'error', 4500);
-      return;
+  function confirmChildDirect(plan) {
+    const dialog = document.getElementById('directDialog');
+    const isEn = appState.settings.language === 'en';
+    const byPath = plan.scope === 'ExactPath';
+    const profile = getActiveProfile();
+    const name = plan.existingRuleName || plan.target;
+    let effect = t('directNew');
+    if (plan.existingRuleId != null) {
+      const previous = t(plan.existingAction);
+      const enable = plan.existingEnabled ? '' : (isEn ? 'enable and ' : '启用并');
+      const changed = plan.existingAction !== 'Direct';
+      effect = isEn
+        ? `This will ${enable}move “${name}” to the top.${changed ? ` ${previous} will change to Direct.` : ''}`
+        : `将${enable}置顶已有规则「${name}」${changed ? `，从「${previous}」改为「直连」` : ''}。`;
     }
-    if (res && res.state) applyFullState(res.state);
-    const isEn = appState.settings && appState.settings.language === 'en';
-    showToast(
-      isEn
-        ? `Exempted "${processName}" to Direct with top priority`
-        : `已为子进程「${processName}」创建高优先级直连豁免规则`,
-      'success',
-      4000);
+
+    const program = plan.target.split(/[\\/]/).pop();
+    document.getElementById('directTitle').textContent = t('directTitle').replace('{app}', () => program);
+    document.getElementById('directScopeLabel').textContent = t('directScope') + ' · ' + profile.name;
+    document.getElementById('directTarget').textContent = plan.target;
+    document.getElementById('directScope').textContent = t(byPath ? 'directPath' : 'directName');
+    document.getElementById('directChildren').textContent = t(plan.includeSpawned ? 'directChildren' : 'directOnly');
+    document.getElementById('directEffect').textContent = effect;
+    document.getElementById('directWhen').textContent = t(appState.isRunning ? 'directWhen' : 'directWhenPaused');
+    document.getElementById('directApply').textContent = t('confirmDirect');
+    document.getElementById('directCancel').textContent = t('cancel');
+
+    // Escape must never reuse the previous confirmation.
+    dialog.returnValue = 'cancel';
+    return new Promise(resolve => {
+      dialog.addEventListener('close', () => resolve(dialog.returnValue === 'apply'), { once: true });
+      dialog.showModal();
+    });
+  }
+
+  let reviewingDirect = false;
+  async function reviewChildDirect(button) {
+    if (reviewingDirect) return;
+    const target = { processName: button.dataset.proc, executablePath: button.dataset.exe };
+    reviewingDirect = true;
+    try {
+      const response = await rpc('previewChildDirect', target);
+      if (!response?.ok || !response.preview || response.preview.profileId !== getActiveProfile().id) {
+        showToast(response?.error || t('previewFailed'), 'error');
+        return;
+      }
+      const { preview } = response;
+      if (!await confirmChildDirect(preview)) return;
+      const result = await rpc('exemptSubprocess', { ...target, preview });
+      if (result?.state) applyFullState(result.state);
+      if (!result?.ok) {
+        showToast([t('directFailed'), result?.error].filter(Boolean).join(' · '), 'error', 5000);
+        return;
+      }
+      const name = result.ruleName || target.processName;
+      showToast(appState.settings.language === 'en'
+        ? `Direct rule “${name}” saved. Manage it at the top of Rules.`
+        : `已保存「${name}」直连规则，可在应用规则顶部修改。`, 'success', 4500);
+    } finally {
+      reviewingDirect = false;
+    }
   }
 
   function jumpToRuleTree(ruleId) {
-    if (!ruleId) return;
+    if (!ruleId || !getActiveProfile().rules.some(r => r.id === ruleId)) {
+      showToast(appState.settings.language === 'en' ? 'This rule is not in the current profile.' : '当前方案中找不到这条规则。', 'warning');
+      return;
+    }
+    document.getElementById('ruleSearchInput').value = '';
     expandedRuleIds.add(ruleId);
     switchTab('rules');
     renderRules();
     const el = document.getElementById('rule-block-' + ruleId);
-    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const target = el?.querySelector('.tree-chevron-btn');
+    if (target) {
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   function patchLiveRuleTrees(forceDrawerUpdate = false) {
@@ -2700,10 +3024,10 @@
         }
       }
 
-      if (expandedRuleIds.has(r.id)) {
+      if (expandedRuleIds.has(r.id) || document.getElementById('rule-block-' + r.id)?.classList.contains('expanded')) {
         const drawerEl = document.getElementById('rule-drawer-' + r.id);
         if (!drawerEl) continue;
-        if (!forceDrawerUpdate && drawerEl.querySelector('.pt-exempt-btn:hover')) continue;
+        if (!forceDrawerUpdate && drawerEl.querySelector('button:hover, button:focus-visible')) continue;
         const sig = JSON.stringify(tree);
         if (forceDrawerUpdate || drawerRenderSig.get(r.id) !== sig) {
           drawerRenderSig.set(r.id, sig);
@@ -2721,9 +3045,9 @@
 
     const enabledTotal = allRules.filter(r => r.enabled).length;
     const defPx = getDefaultProxy();
+    const total = appState.settings.language === 'en' ? `${enabledTotal} enabled` : `已启用 ${enabledTotal} 条规则`;
     document.getElementById('rulesSummaryMeta').textContent = defPx
-      ? `${enabledTotal} active · Default: ${defPx.host}:${defPx.port}`
-      : `${enabledTotal} active`;
+      ? `${total} · ${t('followDefault')} ${defPx.host}:${defPx.port}` : total;
 
     const indexed = allRules
       .map((r, idx) => ({ r, idx }))
@@ -2740,7 +3064,7 @@
       });
 
     if (indexed.length === 0) {
-      box.innerHTML = `<div class="empty-state">${t('emptyRules')}</div>`;
+      box.innerHTML = `<div class="empty-state">${t(q ? 'noSearchResults' : 'emptyRules')}</div>`;
       return;
     }
 
@@ -2759,10 +3083,10 @@
       let scopeBadge = isEn ? 'Process' : '进程名';
       let scopeText = r.processName || '';
       if (effScope === 'ExactPath') {
-        scopeBadge = isEn ? 'Exact Path' : '精准路径';
+        scopeBadge = isEn ? 'File' : '程序文件';
         scopeText = r.executablePath || r.processName || '';
       } else if (effScope === 'Directory') {
-        scopeBadge = isEn ? 'Directory' : '目录范围';
+        scopeBadge = isEn ? 'Folder' : '文件夹';
         scopeText = r.directoryPrefix || '';
       }
 
@@ -2775,7 +3099,7 @@
       }
 
       const proxyChip = r.action === 'Proxy'
-        ? `<button class="proxy-chip-trigger" onclick="openRuleProxyPopover(event, ${idx})" title="Select Upstream Proxy">
+        ? `<button class="proxy-chip-trigger" onclick="openRuleProxyPopover(event, ${idx})" title="${t('selectProxy')}">
              <span>${escapeHtml(resolveProxyChipLabel(r))}</span>
              ${chevSvg}
            </button>`
@@ -2785,13 +3109,13 @@
         <div id="rule-block-${escapeHtml(r.id)}" class="rule-block ${isExpanded ? 'expanded' : ''}">
           <div class="list-row ${r.enabled ? '' : 'muted-row'}">
             <div class="app-identity">
-              <button id="rule-exp-${escapeHtml(r.id)}" class="tree-chevron-btn ${isExpanded ? 'open' : ''}" onclick="toggleRuleTree('${escapeHtml(r.id)}')" title="Inspect Process Tree">
+              <button id="rule-exp-${escapeHtml(r.id)}" class="tree-chevron-btn ${isExpanded ? 'open' : ''}" onclick="toggleRuleTree('${escapeHtml(r.id)}')" aria-expanded="${isExpanded}" title="${t('inspectTree')}">
                 ${treeChevRightSvg}
               </button>
               <div class="squircle-icon" style="cursor:pointer;" onclick="toggleRuleTree('${escapeHtml(r.id)}')">${iconHtml}</div>
               <div class="app-meta">
                 <div class="app-title-line">
-                  <span class="app-title" style="cursor:pointer;" onclick="toggleRuleTree('${escapeHtml(r.id)}')">${escapeHtml(r.displayName || r.processName)}</span>
+                  <span class="app-title" title="${escapeHtml(r.displayName || r.processName)}" style="cursor:pointer;" onclick="toggleRuleTree('${escapeHtml(r.id)}')">${escapeHtml(r.displayName || r.processName)}</span>
                   <button id="rule-pill-${escapeHtml(r.id)}" class="rule-live-pill ${pillState.ghostOnly ? 'ghost-only' : ''}" style="display:${pillState.visible ? 'inline-flex' : 'none'};" onclick="toggleRuleTree('${escapeHtml(r.id)}')">
                     <span class="rule-live-dot"></span>
                     <span class="rule-pill-text">${escapeHtml(pillState.text)}</span>
@@ -2806,11 +3130,11 @@
 
             <div class="row-controls">
               <div class="hover-actions">
-                <button class="quiet-icon-btn" onclick="openRuleModal(${idx})" title="Edit">${editSvg}</button>
-                <button class="quiet-icon-btn danger" onclick="deleteRule(${idx})" title="Remove">${delSvg}</button>
+                <button class="quiet-icon-btn" onclick="openRuleModal(${idx})" title="${t('editRule')}">${editSvg}</button>
+                <button class="quiet-icon-btn danger" onclick="deleteRule(${idx})" title="${t('removeRule')}">${delSvg}</button>
               </div>
 
-              <button class="tree-toggle ${r.includeSpawned ? 'active' : ''}" onclick="toggleSpawned(${idx})" title="Apply rule to all spawned child processes">
+              <button class="tree-toggle ${r.includeSpawned ? 'active' : ''}" onclick="toggleSpawned(${idx})" aria-pressed="${r.includeSpawned}" title="${t('spawnHint')}">
                 ${forkSvg}
                 <span>${r.includeSpawned ? t('spawnedOn') : t('spawnedOff')}</span>
               </button>
@@ -2819,14 +3143,14 @@
 
               <div class="segmented">
                 ${['Proxy', 'Direct', 'Block'].map(act => `
-                  <div class="seg-opt ${r.action === act ? 'selected' : ''}" onclick="setRuleAction(${idx}, '${act}')">
+                  <button class="seg-opt ${r.action === act ? 'selected' : ''}" aria-pressed="${r.action === act}" title="${t('hint' + act)}" onclick="setRuleAction(${idx}, '${act}')">
                     ${r.action === act ? `<span class="seg-dot ${act.toLowerCase()}"></span>` : ''}
-                    <span>${act}</span>
-                  </div>
+                    <span>${t(act)}</span>
+                  </button>
                 `).join('')}
               </div>
 
-              <div class="switch ${r.enabled ? 'on' : ''}" onclick="toggleRuleEnabled(${idx})"></div>
+              <button class="switch ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${r.enabled}" aria-label="${t('ruleEnabled')} · ${escapeHtml(r.displayName || r.processName)}" onclick="toggleRuleEnabled(${idx})"></button>
             </div>
           </div>
           <div id="rule-drawer-${escapeHtml(r.id)}" class="proc-tree-drawer">
@@ -2901,8 +3225,10 @@
 
   function setLiveFilter(f, el) {
     liveFilter = f;
-    document.querySelectorAll('#liveFilterSeg .seg-opt').forEach(b => b.classList.remove('selected'));
-    el.classList.add('selected');
+    document.querySelectorAll('#liveFilterSeg .seg-opt').forEach(button => {
+      button.classList.toggle('selected', button === el);
+      button.setAttribute('aria-pressed', String(button === el));
+    });
     renderConnections();
   }
 
@@ -2922,29 +3248,32 @@
       tbody.innerHTML = list.map(c => {
         const ruleSub = c.matchedRule
           ? (c.matchedRuleId
-              ? `<span class="rule-jump-link" onclick="jumpToRuleTree('${escapeHtml(c.matchedRuleId)}')" title="Inspect rule process tree"> ← ${escapeHtml(c.matchedRule)}</span>`
+              ? `<button class="rule-jump-link" data-rule-id="${escapeHtml(c.matchedRuleId)}" onclick="jumpToRuleTree(this.dataset.ruleId)" title="${escapeHtml(c.matchedRule)}">${escapeHtml(c.matchedRule)} ↗</button>`
               : `<span style="color:var(--text-faint);font-size:11px;"> ← ${escapeHtml(c.matchedRule)}</span>`)
           : '';
         const ancestrySub = c.ancestryPath
           ? `<div class="ancestry-subline mono" title="${escapeHtml(c.ancestryPath)}">↳ ${escapeHtml(c.ancestryPath)}</div>`
           : '';
-        const v6Tag = c.ipVersion === 'IPv6' ? `<span class="pill-tag" style="margin-left:6px;">IPv6</span>` : '';
+        const v6Tag = c.ipVersion === 'IPv6' ? `<span class="pill-tag">IPv6</span>` : '';
         const routeBadge = c.action === 'Proxy'
-          ? `<span class="pill-tag emerald">${escapeHtml(c.proxyName || 'Proxy')}</span>`
-          : `<span class="pill-tag rose">${c.action}</span>`;
+          ? `<span class="pill-tag emerald" title="${escapeHtml(c.proxyName || t('Proxy'))}">${escapeHtml(c.proxyName || t('Proxy'))}</span>`
+          : `<span class="pill-tag ${c.action === 'Block' ? 'rose' : ''}">${escapeHtml(t(c.action))}</span>`;
         const lat = c.latencyMs > 0 ? `${c.latencyMs} ms` : '—';
         return `
           <tr>
-            <td class="mono cell-nowrap" style="color:var(--text-faint);">${c.time}</td>
-            <td style="max-width:232px;">
-              <div style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><span style="font-weight:550;color:var(--text-primary);">${escapeHtml(c.processName)}</span>${ruleSub}</div>
+            <td class="mono cell-nowrap cell-time">${escapeHtml(c.time)}</td>
+            <td>
+              <div class="cell-app" title="${escapeHtml(c.processName)}">${escapeHtml(c.processName)}</div>
+              ${ruleSub}
               ${ancestrySub}
             </td>
-            <td class="mono cell-host" style="max-width:190px;color:var(--text-secondary);" title="${escapeHtml(c.host + ':' + c.destinationPort)}">${escapeHtml(c.host)}:${c.destinationPort}${v6Tag}</td>
-            <td class="cell-nowrap">${routeBadge}</td>
-            <td class="mono cell-nowrap" style="color:var(--accent-emerald);">${lat}</td>
-            <td class="mono cell-nowrap" style="color:var(--text-muted);">↑ ${formatBytes(c.sent)} · ↓ ${formatBytes(c.received)}</td>
-            <td class="cell-nowrap" style="font-size:11.5px;color:${c.status === 'Error' ? 'var(--accent-rose)' : 'var(--text-muted)'};">${c.status}</td>
+            <td><div class="destination mono" title="${escapeHtml(c.host + ':' + c.destinationPort)}">
+              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort}</span>${v6Tag}
+            </div></td>
+            <td class="cell-route">${routeBadge}</td>
+            <td class="mono cell-latency">${lat}</td>
+            <td class="mono cell-traffic"><span>↑ ${formatBytes(c.sent)}</span><span>↓ ${formatBytes(c.received)}</span></td>
+            <td class="cell-status ${c.status === 'Error' ? 'error' : ''}">${escapeHtml(t(c.status))}</td>
           </tr>
         `;
       }).join('');
@@ -2993,8 +3322,8 @@
       pathDesc.textContent = `${appState.logFilePath} (${isEn ? '2 MB × 3 rolling' : '2 MB × 3 自动轮转'})`;
     }
     document.getElementById('lblLogConsoleTitle').textContent = isEn
-      ? 'Engine & Diagnostic Logs (Persistent · Credentials Redacted)'
-      : '内核与诊断日志 (自动落盘 · 账密已脱敏)';
+      ? 'Diagnostic logs · Credentials hidden'
+      : '诊断日志 · 已隐藏账号和密码';
     document.getElementById('lblDiagLogsTitle').textContent = isEn ? 'Diagnostic & Crash Logs' : '运行与故障诊断日志';
     for (const id of ['btnCopyLogsLive', 'btnCopyLogsPref']) {
       const el = document.getElementById(id);
@@ -3309,10 +3638,30 @@
 
   function selectRuleScope(scope) {
     editingRuleScope = scope;
-    document.querySelectorAll('#rmScopeSeg .seg-opt').forEach(b => b.classList.toggle('selected', b.dataset.scope === scope));
-    document.getElementById('rmExeField').style.display = scope === 'ExactPath' ? 'flex' : 'none';
-    document.getElementById('rmDirField').style.display = scope === 'Directory' ? 'flex' : 'none';
-    document.getElementById('rmProcField').style.display = scope === 'ProcessName' ? 'flex' : 'none';
+    document.querySelectorAll('#rmScopeSeg .seg-opt').forEach(b => {
+      b.classList.toggle('selected', b.dataset.scope === scope);
+      b.setAttribute('aria-pressed', String(b.dataset.scope === scope));
+    });
+    document.getElementById('rmExeField').style.display = scope === 'ExactPath' ? 'block' : 'none';
+    document.getElementById('rmDirField').style.display = scope === 'Directory' ? 'block' : 'none';
+    document.getElementById('rmProcField').style.display = scope === 'ProcessName' ? 'block' : 'none';
+  }
+
+  function setRuleSpawn(enabled) {
+    const toggle = document.getElementById('rmSpawnSwitch');
+    toggle.classList.toggle('on', enabled);
+    toggle.setAttribute('aria-checked', String(enabled));
+  }
+
+  function syncRuleAction() {
+    const action = document.getElementById('rmAction').value;
+    document.getElementById('rmProxyId').disabled = action !== 'Proxy';
+    const missing = action === 'Proxy' && !appState.settings.proxies.length;
+    document.getElementById('rmActionHint').textContent = missing
+      ? (appState.settings.language === 'en'
+          ? 'Add a proxy first. Until then new TCP connections will be blocked.'
+          : '还没有代理节点。添加节点前，这条规则会阻止新的 TCP 连接。')
+      : t('hint' + action);
   }
 
   function openRuleModal(idx) {
@@ -3327,7 +3676,7 @@
       document.getElementById('rmDir').value = r.directoryPrefix || '';
       document.getElementById('rmAction').value = r.action || 'Proxy';
       document.getElementById('rmProxyId').value = r.proxyId || 'default';
-      document.getElementById('rmSpawnSwitch').classList.toggle('on', !!r.includeSpawned);
+      setRuleSpawn(!!r.includeSpawned);
       selectRuleScope(inferRuleScope(r));
     } else {
       editingRuleIcon = null;
@@ -3337,9 +3686,10 @@
       document.getElementById('rmDir').value = '';
       document.getElementById('rmAction').value = 'Proxy';
       document.getElementById('rmProxyId').value = 'default';
-      document.getElementById('rmSpawnSwitch').classList.add('on');
+      setRuleSpawn(true);
       selectRuleScope('ProcessName');
     }
+    syncRuleAction();
     document.getElementById('ruleModal').classList.add('open');
   }
 
@@ -3359,9 +3709,9 @@
     const exe = document.getElementById('rmExe').value.trim();
     const dir = document.getElementById('rmDir').value.trim();
 
-    if (editingRuleScope === 'ExactPath' && !exe) { showToast('请选择或填写可执行文件完整路径', 'warning'); return; }
-    if (editingRuleScope === 'Directory' && !dir) { showToast('请填写目录范围前缀', 'warning'); return; }
-    if (editingRuleScope === 'ProcessName' && !proc) { showToast('请填写至少一个匹配进程名', 'warning'); return; }
+    if (editingRuleScope === 'ExactPath' && !exe) { showToast(t('rmExeRequired'), 'warning'); return; }
+    if (editingRuleScope === 'Directory' && !dir) { showToast(t('rmDirRequired'), 'warning'); return; }
+    if (editingRuleScope === 'ProcessName' && !proc) { showToast(t('rmProcRequired'), 'warning'); return; }
 
     const derivedProc = proc || (exe ? exe.split('\\').pop() : (dir ? dir.split('\\').pop() : 'rule'));
     const item = {
@@ -3658,6 +4008,7 @@
     setInterval(async () => {
       const live = await rpc('pollLive');
       if (!live) return;
+      const runningChanged = appState.isRunning !== live.isRunning;
       appState.isRunning = live.isRunning;
       appState.unknownPidFlows = live.unknownPidFlows || 0;
       appState.isAdmin = live.isAdmin;
@@ -3665,7 +4016,7 @@
       appState.connections = live.connections || [];
       appState.logs = live.logs || [];
       renderHeaderAndSidebar();
-      if (currentTab === 'rules') patchLiveRuleTrees();
+      if (currentTab === 'rules') patchLiveRuleTrees(runningChanged);
       else if (currentTab === 'live') renderConnections();
     }, 900);
   })();
