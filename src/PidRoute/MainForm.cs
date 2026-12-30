@@ -548,6 +548,7 @@ public sealed partial class MainForm : Form
                         isRunning = _engine.IsRunning,
                         isAdmin = WinDivertEngine.IsAdministrator(),
                         unknownPidFlows = _engine.UnknownPidFlowCount,
+                        udpError = _engine.UdpError,
                         ruleTrees,
                         connections = _engine.GetRecentConnectionsSnapshot(),
                         logs = _engine.GetRecentLogs()
@@ -1115,6 +1116,7 @@ public sealed partial class MainForm : Form
         isRunning = _engine.IsRunning,
         isAdmin = WinDivertEngine.IsAdministrator(),
         storageWarning = _storageWarning,
+        udpError = _engine.UdpError,
         unknownPidFlows = _engine.UnknownPidFlowCount,
         settings = new
         {

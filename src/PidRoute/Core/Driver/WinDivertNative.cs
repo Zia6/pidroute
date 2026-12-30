@@ -23,7 +23,7 @@ internal static unsafe class WinDivertNative
     private const uint FLAG_OUTBOUND = 1u << 17;
     private const uint FLAG_LOOPBACK = 1u << 18;
     private const uint FLAG_IMPOSTOR = 1u << 19;
-    private const uint FLAG_IPV6 = 1u << 20;
+    internal const uint FLAG_IPV6 = 1u << 20;
 
     [StructLayout(LayoutKind.Explicit, Size = 80)]
     public struct WINDIVERT_ADDRESS

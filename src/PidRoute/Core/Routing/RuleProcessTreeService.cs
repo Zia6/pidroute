@@ -355,16 +355,31 @@ public sealed class RuleProcessTreeService
             }
         }
 
-        // 5. Evaluate effective winning rule for every node in the unified universe
-        var evalByKey = new Dictionary<ProcInstanceKey, RuleEvaluationResult>(unified.Count);
+        // Evaluate the two transports independently. A combined rule may have a different
+        // winner for UDP than for TCP. Only pay for a second pass when UDP rules exist.
+        var tcpRules = rules.Where(r => r.AppliesTo(false)).ToArray();
+        var udpRules = rules.Where(r => r.AppliesTo(true)).ToArray();
+        var tcp = new Dictionary<ProcInstanceKey, RuleEvaluationResult>(unified.Count);
+        var udp = new Dictionary<ProcInstanceKey, RuleEvaluationResult>();
+        var combined = new Dictionary<ProcInstanceKey, RuleEvaluationResult>();
         foreach (var node in unified.Values)
         {
-            evalByKey[node.Key] = EvaluateNodeInUniverse(node, rules, unified, selfPid);
+            var tcpResult = tcp[node.Key] = EvaluateNodeInUniverse(node, tcpRules, unified, selfPid);
+            if (udpRules.Length == 0) continue;
+            var udpResult = udp[node.Key] = EvaluateNodeInUniverse(node, udpRules, unified, selfPid);
+            combined[node.Key] = tcpResult.MatchedRule?.Id == udpResult.MatchedRule?.Id
+                ? tcpResult : tcpResult with { DependsOnProtocol = true };
         }
 
         // 6. Build per-rule hierarchical trees
         foreach (var rule in rules)
         {
+            var evalByKey = rule.Transport switch
+            {
+                RuleTransport.Udp => udp,
+                RuleTransport.Both => combined,
+                _ => tcp
+            };
             var summary = result[rule.Id];
 
             // Find direct matching nodes for this rule; exclude self-matching children whose parent
@@ -469,7 +484,7 @@ public sealed class RuleProcessTreeService
         string effectiveAction;
         string? overriddenBy = null;
 
-        if (eval.MatchedRule is { } candidate && candidate.Destinations != DestinationFilter.Any)
+        if (eval.DependsOnProtocol || (eval.MatchedRule is { } candidate && candidate.Destinations != DestinationFilter.Any))
         {
             status = ProcessTreeNodeStatus.Conditional;
             effectiveAction = "Conditional";

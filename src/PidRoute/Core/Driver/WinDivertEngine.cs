@@ -15,7 +15,7 @@ namespace PidRoute.Core.Driver;
 /// Maintains separate IPv4 and IPv6 socket attribution tables, two-way FIN + idle TTL flow GC,
 /// fail-closed proxy resolution, and unknown-PID telemetry counters.
 /// </summary>
-public sealed class WinDivertEngine : IDisposable
+public sealed partial class WinDivertEngine : IDisposable
 {
     private const int NUM_PACKET_THREADS = 4;
     private const int MAX_PACKET_SIZE = 65535;
@@ -98,6 +98,7 @@ public sealed class WinDivertEngine : IDisposable
         _settings = updated;
         Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
         RefreshProxyEndpointsCache(updated);
+        UpdateUdpInterception();
         Array.Clear(_decisionV4);
         Array.Clear(_decisionV6);
         for (int p = 1; p < 65536; p++)
@@ -262,6 +263,7 @@ public sealed class WinDivertEngine : IDisposable
                 t.Start();
             }
 
+            UpdateUdpInterception();
             _gcTimer = new System.Threading.Timer(_ => SweepExpiredFlows(), null, TimeSpan.FromSeconds(15), TimeSpan.FromSeconds(15));
 
             var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
@@ -281,6 +283,7 @@ public sealed class WinDivertEngine : IDisposable
             return;
 
         _running = false;
+        UpdateUdpInterception();
         _processPollCancellation?.Cancel();
         try { _processPollTask?.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
         _processPollTask = null;
@@ -964,7 +967,8 @@ public sealed class WinDivertEngine : IDisposable
         IPAddress dstIp,
         ushort dstPort,
         string ipVer,
-        RuleAction action)
+        RuleAction action,
+        string transport = "TCP")
     {
         var rec = new ConnectionRecord
         {
@@ -982,6 +986,7 @@ public sealed class WinDivertEngine : IDisposable
             DestinationIp = dstIp.ToString(),
             DestinationPort = dstPort,
             IpVersion = ipVer,
+            Transport = transport,
             Action = action,
             Status = action == RuleAction.Proxy ? "Connecting" : (action == RuleAction.Block ? "Blocked" : "Direct")
         };
@@ -1044,6 +1049,7 @@ public sealed class WinDivertEngine : IDisposable
                 c.DestinationIp,
                 c.DestinationPort,
                 c.IpVersion,
+                c.Transport,
                 Action = c.Action.ToString(),
                 Sent = c.Sent,
                 Received = c.Received,

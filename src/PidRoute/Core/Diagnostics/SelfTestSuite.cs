@@ -54,6 +54,9 @@ public static class SelfTestSuite
         TestRuleMatchBoundaries(Check);
         DestinationChecks.Run(Check);
         ProfileChecks.Run(Check);
+        await UdpChecks.RunAsync(Check).ConfigureAwait(false);
+        if (isCi && UdpDriverChecks.IsHostedWindowsRunner)
+            await UdpDriverChecks.RunAsync(Check).ConfigureAwait(false);
         TestExitedIntermediateInheritance(Check);
         TestAncestorPidReusedByLeaf(Check);
         TestSingleInstanceHandoff(Check);

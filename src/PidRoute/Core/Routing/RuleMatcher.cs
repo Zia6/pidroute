@@ -14,7 +14,8 @@ public sealed record RuleEvaluationResult(
     AppRule? MatchedRule,
     ProcessMetadata? LeafProcess,
     bool IsUnknownProcess = false,
-    IReadOnlyList<ProcessMetadata>? AncestryChain = null)
+    IReadOnlyList<ProcessMetadata>? AncestryChain = null,
+    bool DependsOnProtocol = false)
 {
     /// <summary>
     /// Formats a root-to-leaf process penetration breadcrumb (e.g. "Code.exe ▸ cmd.exe ▸ python.exe")
@@ -129,7 +130,9 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
             if (!MatchesSingleProcess(process, rule)) continue;
             var reason = !rule.Enabled ? RuleCheck.Disabled
                 : inherited && !rule.IncludeSpawned ? RuleCheck.NoChildren
-                : target is null ? RuleCheck.Match : rule.Destinations.Test(target.Value);
+                : target is null ? RuleCheck.Match
+                : !rule.AppliesTo(target.Value.IsUdp) ? RuleCheck.Transport
+                : rule.Destinations.Test(target.Value);
             trace?.Add(new(i + 1, rule.Id, rule.DisplayName, process.ProcessName, reason));
             if (reason == RuleCheck.Match) return rule;
         }

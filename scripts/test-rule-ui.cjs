@@ -274,7 +274,7 @@ test('inspect a process tree with parents and open a narrow unsaved rule draft',
   assert.match(await dialog.locator('#routeResult').innerText(), /Local <work>/);
   assert.equal(await dialog.locator('work').count(), 0);
   assert.deepEqual(await page.evaluate(() => window.lastPreview), {
-    program: 'C:\\Tools\\node.exe', parents: ['Cursor.exe'], address: '203.0.113.6', port: 443
+    program: 'C:\\Tools\\node.exe', parents: ['Cursor.exe'], address: '203.0.113.6', port: 443, isUdp: false
   });
   await dialog.locator('#routeAdd').click();
   assert.equal(await page.locator('#rmExe').inputValue(), 'C:\\Tools\\node.exe');
@@ -379,4 +379,50 @@ test('failover is opt-in, excludes self and never silently saves an invalid port
   await page.locator('#nav-live').click();
   await page.locator('#activitySearch').fill('Work');
   assert.match(await page.locator('#connTableBody').innerText(), /Standby <dev>.*\s.*Work/);
+});
+
+test('UDP must be opted into and a proxy rule requires a SOCKS5 selection', async t => {
+  const state = fixture();
+  state.settings.proxies.push({ id: 's', name: 'Relay', protocol: 'Socks5', host: 'localhost', port: 1080 });
+  state.settings.profiles[0].rules[0].processName = 'Cursor.exe';
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(0));
+  const transport = page.locator('#rmTransport');
+  assert.equal(await transport.inputValue(), 'Tcp');
+  await transport.selectOption('Both');
+  await page.locator('#rmSave').click();
+  assert.match(await page.locator('#rmActionHint').innerText(), /SOCKS5/);
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await page.locator('#rmProxyId').selectOption('s');
+  assert.match(await page.locator('#rmActionHint').innerText(), /UDP ASSOCIATE/);
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  const first = await page.evaluate(() => window.writes[0].settings.profiles[0].rules[0]);
+  assert.equal(first.transport, 'Both');
+  assert.equal(first.proxyId, 's');
+  assert.match(await page.locator('#rule-block-ide').innerText(), /TCP \+ UDP/);
+  await page.evaluate(() => openRuleModal(0, true));
+  assert.equal(await transport.inputValue(), 'Both');
+});
+
+test('UDP activity reopens the same protocol in preview and in a narrow rule draft', async t => {
+  const state = fixture();
+  state.connections = ['UDP','TCP'].map((transport, id) => ({
+    id: id + 1, transport, processName: 'Cursor.exe', destinationIp: '203.0.113.4',
+    destinationPort: 443, host: '203.0.113.4', status: 'Blocked', action: 'Block', time: '11:00:00'
+  }));
+  state.udpError = 'capture failed';
+  const page = await openRules(t, state);
+  assert.match(await page.locator('#udpNotice').innerText(), /UDP/);
+  await page.evaluate(() => switchTab('live'));
+  await page.locator('#liveFilterSeg').getByText('UDP').click();
+  assert.equal(await page.locator('[data-connection]').count(), 1);
+  await page.locator('[data-connection="1"]').click();
+  assert.equal(await page.locator('#routeTransport').inputValue(), 'Udp');
+  await page.locator('#routeAdd').waitFor();
+  assert.equal(await page.evaluate(() => window.lastPreview.isUdp), true);
+  await page.locator('#routeAdd').click();
+  assert.equal(await page.locator('#rmTransport').inputValue(), 'Udp');
+  assert.equal(await page.locator('#rmPorts').inputValue(), '443');
+  assert.equal(await page.locator('#rmNetworks').inputValue(), '203.0.113.4');
 });

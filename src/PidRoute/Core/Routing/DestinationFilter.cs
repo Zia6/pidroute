@@ -5,7 +5,7 @@ using System.Net.Sockets;
 namespace PidRoute.Core.Routing;
 
 /// <summary>The destination on the original packet, before redirection or host name inference.</summary>
-public readonly record struct ConnectionTarget(IPAddress Address, ushort Port);
+public readonly record struct ConnectionTarget(IPAddress Address, ushort Port, bool IsUdp = false);
 
 /// <summary>
 /// Compile once per rule revision. Within a field, alternatives are ORed, exclusions win,

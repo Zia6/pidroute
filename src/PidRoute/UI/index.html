@@ -1430,6 +1430,11 @@
   .rule-spawn { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .rule-hint { font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); }
   #rmActionHint { margin-top: -6px; }
+  #rmActionHint.warn, #udpNotice { color: var(--accent-rose); }
+  .transport-fields { display:grid; grid-template-columns: 100px 100px minmax(0,1fr); gap:12px; }
+  .transport-fields > *, .transport-fields select { min-width: 0; width:100%; }
+  #routeDialog .transport-fields { grid-template-columns: 94px minmax(0,1fr) 92px; }
+  #udpNotice { padding: 6px 24px; font-size: 12px; }
   .rule-targets { border: 1px solid var(--border-hairline); border-radius: 9px; padding: 10px 12px; }
   .rule-targets summary { cursor: pointer; font-size: 12px; color: var(--text-primary); }
   .rule-targets .field, .rule-targets .rule-hint { margin-top: 9px; }
@@ -1801,6 +1806,7 @@
         </div>
       </div>
     </header>
+    <div id="udpNotice" role="alert" hidden></div>
     <div id="unknownPidNotice" hidden style="padding:6px 24px;font-size:11.5px;color:var(--text-muted);"></div>
 
     <!-- TAB 1: RULES -->
@@ -1875,13 +1881,14 @@
       <div class="page-header">
         <div>
           <h1 id="titleLive" class="page-title">实时活动</h1>
-          <p id="descLive" class="page-subtitle">只记录走代理或被阻止的 TCP 连接。直连不显示在这里。</p>
+          <p id="descLive" class="page-subtitle">显示走代理或被阻止的连接。UDP 按会话汇总，直连不显示。</p>
         </div>
         <div class="actions-bar">
           <div class="segmented" id="liveFilterSeg">
             <button aria-pressed="true" class="seg-opt selected" data-i18n="all" onclick="setLiveFilter('ALL', this)">All</button>
             <button aria-pressed="false" class="seg-opt" data-i18n="Proxy" onclick="setLiveFilter('Proxy', this)">Proxy</button>
             <button aria-pressed="false" class="seg-opt" onclick="setLiveFilter('IPv6', this)">IPv6</button>
+            <button aria-pressed="false" class="seg-opt" onclick="setLiveFilter('UDP', this)">UDP</button>
             <button aria-pressed="false" class="seg-opt" data-i18n="Block" onclick="setLiveFilter('Block', this)">Block</button>
           </div>
           <button class="btn" onclick="clearConnections()">
@@ -2122,7 +2129,15 @@
           <label for="rmProc" data-i18n="rmProcLabel">程序名称（匹配所有同名程序，多个名称用分号隔开）</label>
           <input id="rmProc" class="mono" type="text" placeholder="git.exe; node.exe" />
         </div>
-        <div class="grid-2" style="grid-template-columns:1fr 1fr;">
+        <div class="transport-fields">
+          <div class="field">
+            <label for="rmTransport" data-i18n="transportLabel"></label>
+            <select id="rmTransport" onchange="syncRuleAction()" aria-describedby="rmActionHint">
+              <option value="Tcp">TCP</option>
+              <option value="Udp">UDP</option>
+              <option value="Both">TCP + UDP</option>
+            </select>
+          </div>
           <div class="field">
             <label for="rmAction" data-i18n="rmActionLabel">联网方式</label>
             <select id="rmAction" onchange="syncRuleAction()" aria-describedby="rmActionHint">
@@ -2133,7 +2148,7 @@
           </div>
           <div class="field">
             <label for="rmProxyId" data-i18n="rmProxyLabel">代理节点</label>
-            <select id="rmProxyId"></select>
+            <select id="rmProxyId" onchange="syncRuleAction()"></select>
           </div>
         </div>
         <div id="rmActionHint" class="rule-hint"></div>
@@ -2144,7 +2159,7 @@
             <input id="rmNetworks" type="text" maxlength="1024" spellcheck="false" placeholder="10.0.0.0/8, 192.168.1.20, 2001:db8::/32" />
           </div>
           <div class="field">
-            <label for="rmPorts" data-i18n="targetPorts">目标 TCP 端口</label>
+            <label for="rmPorts" data-i18n="targetPorts">目标端口</label>
             <input id="rmPorts" type="text" maxlength="1024" spellcheck="false" placeholder="443, 8000-8099, !8080" />
           </div>
           <div class="rule-hint" data-i18n="targetHint"></div>
@@ -2300,7 +2315,14 @@
           <summary data-i18n="previewParents"></summary>
           <textarea id="routeParents" spellcheck="false" maxlength="6250" placeholder="C:\Tools\Code.exe"></textarea>
         </details>
-        <div class="grid-2">
+        <div class="transport-fields">
+          <div class="field">
+            <label for="routeTransport" data-i18n="transportLabel"></label>
+            <select id="routeTransport">
+              <option value="Tcp">TCP</option>
+              <option value="Udp">UDP</option>
+            </select>
+          </div>
           <div class="field">
             <label for="routeAddress" data-i18n="previewAddress"></label>
             <input type="text" id="routeAddress" spellcheck="false" maxlength="64" placeholder="192.0.2.1" required />
@@ -2415,7 +2437,13 @@
       nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
       nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
       testRoute: '检查规则', previewLocal: '只在本机推演，不会发起连接', previewBrowse: '选择程序',
-      previewProgram: '程序路径或名称', previewAddress: '目标 IP 地址', previewPort: 'TCP 端口',
+      transportLabel: '协议', previewTransport: '协议不符',
+      previewUdpProxy: 'UDP 不能通过这个节点转发，将被阻止。请选支持 UDP 的 SOCKS5 节点。',
+      udpHelp: 'UDP 为试验功能。节点须支持 UDP ASSOCIATE，失败时不切换备用节点，也不改走直连。',
+      udpTrial: 'UDP 为试验功能。只对能识别出程序的数据包生效。',
+      udpInvalid: '这个节点不能转发 UDP。请选支持 UDP 的 SOCKS5 节点，或只对 TCP 生效。',
+      udpBlocked: 'UDP 将被阻止', udpError: 'UDP 分流异常，部分流量可能直连。请检查日志。',
+      previewProgram: '程序路径或名称', previewAddress: '目标 IP 地址', previewPort: '端口',
       previewParents: '启动它的程序（可选，每行一个，最近的在前）',
       previewHint: '使用当前方案检查新连接。只填程序名时，无法判断路径和文件夹规则。',
       previewStopped: '分流已暂停。以下是开启后的预计结果。', previewDone: '关闭', previewRun: '查看结果',
@@ -2431,13 +2459,13 @@
       activityHint: '点击目标地址查看当前规则。暂停刷新不会停止分流。',
       targetHeading: '限定目标地址和端口（可选）',
       targetNetworks: '目标 IP 或网段',
-      targetPorts: '目标 TCP 端口',
+      targetPorts: '目标端口',
       targetHint: '留空表示不限。多个值用逗号分隔，前面加 ! 表示排除，例如 !10.0.0.0/8。两栏都填写时需要同时满足。不符合时继续看下一条规则。',
       networkError: '请填 IPv4、IPv6 或网段，如 10.0.0.0/8。最多 64 项，暂不支持域名。',
       portError: '端口范围是 1–65535，可写 443, 8000-8099。最多 64 项。',
       ruleOrder: '同一程序从上到下匹配，第一条符合条件的规则生效。子进程优先匹配自己的规则。',
       positionName: '顺序', onlyPorts: '端口', conditionalAction: '按目标决定',
-      conditionalHint: '访问的地址或端口不同，联网方式可能不同。请在实时活动中查看代理和阻止记录。',
+      conditionalHint: '使用的协议、地址或端口不同，联网方式可能不同。请在实时活动中查看代理和阻止记录。',
       testCondition: '查看连接记录', ruleActions: '调整顺序或复制规则',
       higher: '上移一位', lower: '下移一位', first: '移到最前', last: '移到最后',
       duplicateRule: '复制并编辑', duplicateName: '副本', removeQuestion: '确定要删除这条规则吗？',
@@ -2459,19 +2487,19 @@
       rmExeRequired: '请选择或填写程序文件的完整路径。',
       rmDirRequired: '请填写文件夹路径。',
       rmProcRequired: '请填写至少一个程序名称。',
-      unknownPidNotice: '本次运行中有 {n} 次 TCP 路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
+      unknownPidNotice: '本次运行中有 {n} 次路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
       running: '应用分流已开启', paused: '应用分流已暂停', uac: '以管理员身份开启分流',
       navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '设置',
       titleRules: '应用规则', descRules: '选择应用如何联网。没有匹配规则时，默认直连。',
       discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
       titleProxies: '代理节点', descProxies: '添加已有的代理服务器，再为应用选择要用的节点。',
       autoDetectBtn: '扫描本机端口', testAllBtn: '全部测速', addProxyBtn: '新建节点',
-      titleLive: '实时活动', descLive: '只记录走代理或被阻止的 TCP 连接。直连不显示在这里。',
+      titleLive: '实时活动', descLive: '显示走代理或被阻止的连接。UDP 按会话汇总，直连不显示。',
       clearBtn: '清空', followDefault: '默认', spawnedOn: '包含子进程', spawnedOff: '仅此程序',
       defaultBadge: '默认', setDefault: '设为默认', test: '测速', testing: '测速中...',
       emptyRules: '当前方案暂无规则 · 点击右上角「运行中应用」或「添加应用」开始配置',
       searchPlaceholder: '筛选应用或活跃子进程...',
-      treeHeader: '新 TCP 连接将使用以下规则',
+      treeHeader: '新连接将使用以下规则',
       treePaused: '分流已暂停。下方为开启后的规则预览',
       treeEmpty: '尚未发现匹配的进程。启动应用后再看看，已退出的进程保留 60 秒。',
       treeRefresh: '刷新', noSearchResults: '找不到匹配的应用或进程，试试其他名称或路径。',
@@ -2481,9 +2509,9 @@
       missingProxy: '未设置可用节点', changeDirect: '改为直连…', openRule: '查看规则',
       procsUnit: '个进程', recentUnit: '个已退出',
       Proxy: '代理', Direct: '直连', Block: '阻止',
-      hintProxy: '通过所选代理节点建立新的 TCP 连接',
-      hintDirect: '新建 TCP 连接不使用 PidRoute 的代理',
-      hintBlock: '阻止新建 TCP 连接，不影响 UDP',
+      hintProxy: '通过所选代理节点建立新连接',
+      hintDirect: '新连接不使用 PidRoute 的代理',
+      hintBlock: '阻止所选协议的新连接', hintBlockTcp: '阻止新建 TCP 连接，不影响 UDP。',
       spawnHint: '开启后，应用启动的子进程也跟随本规则。子进程自己的规则优先。',
       editRule: '编辑规则', removeRule: '删除规则', inspectTree: '查看进程和联网方式',
       selectProxy: '选择代理节点', ruleEnabled: '启用规则',
@@ -2550,7 +2578,13 @@
       nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
       nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
       testRoute: 'Check rules', previewLocal: 'Offline preview. No connection is made.', previewBrowse: 'Browse',
-      previewProgram: 'Program path or name', previewAddress: 'Destination IP', previewPort: 'TCP port',
+      transportLabel: 'Protocol', previewTransport: 'Different protocol',
+      previewUdpProxy: 'This proxy cannot forward UDP. The datagram is blocked. Choose a UDP-capable SOCKS5 proxy.',
+      udpHelp: 'Experimental UDP requires SOCKS5 UDP ASSOCIATE. No backup or direct retry on failure.',
+      udpTrial: 'Experimental UDP only applies when the sending app can be identified.',
+      udpInvalid: 'Choose a SOCKS5 proxy with UDP support or select TCP only.',
+      udpBlocked: 'UDP blocked', udpError: 'UDP routing has a problem. Some traffic may go direct. Check the logs.',
+      previewProgram: 'Program path or name', previewAddress: 'Destination IP', previewPort: 'Port',
       previewParents: 'Parent programs (optional, one per line, nearest first)',
       previewHint: 'Uses the current profile for new connections. Provide full paths to include file and folder rules.',
       previewStopped: 'Routing is paused. This shows what would happen when enabled.', previewDone: 'Close', previewRun: 'Check route',
@@ -2566,13 +2600,13 @@
       activityHint: 'Click a destination to check current rules. Pausing the view keeps routing active.',
       targetHeading: 'Limit by destination (optional)',
       targetNetworks: 'Destination IP or network',
-      targetPorts: 'Destination TCP ports',
+      targetPorts: 'Destination ports',
       targetHint: 'Leave blank for any. Separate entries with commas and prefix exclusions with !, e.g. !10.0.0.0/8. Both fields must match when set. Other destinations continue to the next rule.',
       networkError: 'Use IPv4, IPv6 or a network such as 10.0.0.0/8. Up to 64 entries. Domains are not supported.',
       portError: 'Use ports 1–65535 or ranges like 443, 8000-8099. Up to 64 entries.',
       ruleOrder: 'First match wins from top to bottom for the same program. A child’s own rules take priority.',
       positionName: 'Position', onlyPorts: 'Ports', conditionalAction: 'By destination',
-      conditionalHint: 'The route depends on the address or port. Check activity for proxied and blocked connections.',
+      conditionalHint: 'The route depends on the protocol, address or port. Check activity for proxied and blocked connections.',
       testCondition: 'View activity', ruleActions: 'Reorder or duplicate rule',
       higher: 'Move up', lower: 'Move down', first: 'Move to top', last: 'Move to bottom',
       duplicateRule: 'Duplicate and edit', duplicateName: 'copy', removeQuestion: 'Delete this rule?',
@@ -2594,19 +2628,19 @@
       rmExeRequired: 'Choose an executable or enter its full path.',
       rmDirRequired: 'Enter a folder path.',
       rmProcRequired: 'Enter at least one program name.',
-      unknownPidNotice: '{n} TCP routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
+      unknownPidNotice: '{n} routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
       navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
       titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
       titleProxies: 'Proxy Servers', descProxies: 'Manage HTTP CONNECT & SOCKS5 upstreams and assign distinct proxies per application.',
       autoDetectBtn: 'Scan Local Ports', testAllBtn: 'Ping All', addProxyBtn: 'New Proxy',
-      titleLive: 'Live Activity', descLive: 'Only proxied and blocked TCP connections are logged here.',
+      titleLive: 'Live Activity', descLive: 'Proxied and blocked connections only. UDP is grouped by session.',
       clearBtn: 'Clear', followDefault: 'Default', spawnedOn: 'Include children', spawnedOff: 'App only',
       defaultBadge: 'Default', setDefault: 'Set Default', test: 'Ping', testing: 'Pinging...',
       emptyRules: 'Choose a running app or add an executable to create your first rule.',
       searchPlaceholder: 'Filter apps or active subprocesses...',
-      treeHeader: 'Rules for new TCP connections',
+      treeHeader: 'Rules for new connections',
       treePaused: 'Routing paused. Preview of rules when enabled',
       treeEmpty: 'No matching processes yet. Start the app to check. Exited processes stay visible for 60 seconds.',
       treeRefresh: 'Refresh', noSearchResults: 'No matching apps or processes. Try another name or path.',
@@ -2616,9 +2650,9 @@
       missingProxy: 'No proxy configured', changeDirect: 'Go direct…', openRule: 'View rule',
       procsUnit: 'running', recentUnit: 'exited',
       Proxy: 'Proxy', Direct: 'Direct', Block: 'Block',
-      hintProxy: 'Send new TCP connections through the selected proxy',
+      hintProxy: 'Send new connections through the selected proxy',
       hintDirect: 'Connect without a PidRoute proxy',
-      hintBlock: 'Block new TCP connections. UDP is unaffected.',
+      hintBlock: 'Block new connections for the selected protocol.', hintBlockTcp: 'Block new TCP connections. UDP is unaffected.',
       spawnHint: 'Children use this rule unless they have their own matching rule.',
       editRule: 'Edit rule', removeRule: 'Delete rule', inspectTree: 'Show processes and routing rules',
       selectProxy: 'Choose a proxy', ruleEnabled: 'Enable rule',
@@ -2905,6 +2939,10 @@
   }
 
   function renderHeaderAndSidebar() {
+    const udpNotice = document.getElementById('udpNotice');
+    udpNotice.hidden = !appState.udpError;
+    udpNotice.textContent = appState.udpError ? t('udpError') : '';
+    udpNotice.title = appState.udpError || '';
     const unknownNotice = document.getElementById('unknownPidNotice');
     const unknownCount = appState.unknownPidFlows || 0;
     unknownNotice.hidden = unknownCount <= 0;
@@ -2977,6 +3015,10 @@
     showPopover(ev.currentTarget, items);
   }
 
+  function transportLabel(rule) {
+    return rule.transport === 'Both' ? 'TCP + UDP' : rule.transport === 'Udp' ? 'UDP' : 'TCP';
+  }
+
   function usesDefaultProxy(rule) {
     return !rule.proxyId?.trim() || rule.proxyId.toLowerCase() === 'default';
   }
@@ -3034,7 +3076,7 @@
   }
 
   function canOfferChildDirectExempt(rule, node) {
-    if (!rule?.enabled || !node || node.depth < 1) return false;
+    if (!rule?.enabled || (rule.transport || 'Tcp') !== 'Tcp' || !node || node.depth < 1) return false;
     if (node.status !== 'Inherited') return false;
     if (rule.action === 'Direct' || node.effectiveAction === 'Direct') return false;
     const effScope = inferRuleScope(rule);
@@ -3069,7 +3111,7 @@
       ? `<button type="button" class="pt-source" data-rule-id="${escapeHtml(winner.id)}" onclick="jumpToRuleTree(this.dataset.ruleId)" title="${label}">${label} ↗</button>`
       : `<span class="pt-reason" title="${label}">${label}</span>`;
 
-    // A proxy rule without a configured upstream blocks new TCP connections.
+    // An unresolved proxy blocks matched traffic.
     const missing = action === 'Proxy' && winner && !proxyForRule(winner);
     const route = missing ? 'Block' : action;
     const badge = `<span class="pt-badge ${route.toLowerCase()}" title="${escapeHtml(t('hint' + route))}">${escapeHtml(t(route))}</span>`;
@@ -3110,7 +3152,7 @@
           <div class="pt-left">
             <div class="pt-identity" title="${escapeHtml(node.executablePath || node.processName)}">
               <span class="pt-node-dot ${dotClass}"></span>
-              <button type="button" class="pt-proc-name mono route-tree-btn" title="${t('testRoute')}" data-family="${escapeHtml(JSON.stringify(family))}" onclick="openRoutePreview(JSON.parse(this.dataset.family))">${escapeHtml(node.processName)}</button>
+              <button type="button" class="pt-proc-name mono route-tree-btn" title="${t('testRoute')}" data-family="${escapeHtml(JSON.stringify(family))}" onclick="openRoutePreview(JSON.parse(this.dataset.family), null, '${rule.transport === 'Udp' ? 'Udp' : 'Tcp'}')">${escapeHtml(node.processName)}</button>
               <span class="pt-pid mono">PID ${node.pid}</span>
               ${ghostBadge}
             </div>
@@ -3331,6 +3373,7 @@
             (r.executablePath || '').toLowerCase().includes(q) ||
             (r.targetNetworks || '').toLowerCase().includes(q) ||
             (r.targetPorts || '').toLowerCase().includes(q) ||
+            (r.transport === 'Both' ? 'tcp udp' : (r.transport || 'Tcp').toLowerCase()).includes(q) ||
             (r.directoryPrefix || '').toLowerCase().includes(q)) {
           return true;
         }
@@ -3351,7 +3394,9 @@
       const iconHtml = r.iconDataUrl
         ? `<img src="${r.iconDataUrl}" alt="" />`
         : `<span>${escapeHtml((r.displayName || r.processName || 'A')[0].toUpperCase())}</span>`;
-      const destination = [r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
+      const transport = transportLabel(r);
+      const blocked = r.action === 'Proxy' && r.transport && r.transport !== 'Tcp' && proxyForRule(r)?.protocol !== 'Socks5';
+      const destination = [transport, blocked && t('udpBlocked'), r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
       const effScope = inferRuleScope(r);
       const isEn = appState.settings && appState.settings.language === 'en';
       let scopeBadge = isEn ? 'Process' : '进程名';
@@ -3516,7 +3561,7 @@
     document.getElementById('routeAdd').style.display = 'none';
   }
 
-  function openRoutePreview(programs = [], connection = null) {
+  function openRoutePreview(programs = [], connection = null, transport = 'Tcp') {
     invalidateRoutePreview();
     const dialog = document.getElementById('routeDialog');
     document.getElementById('routeProgram').value = programs[0] || '';
@@ -3524,6 +3569,7 @@
     document.getElementById('routeParents').value = programs.slice(1, 7).join('\n');
     document.getElementById('routeAddress').value = connection?.destinationIp || '';
     document.getElementById('routePort').value = connection?.destinationPort || 443;
+    document.getElementById('routeTransport').value = connection?.transport === 'UDP' || transport === 'Udp' ? 'Udp' : 'Tcp';
     document.getElementById('routeContext').textContent = connection ?
       [t('observed'), connection.time, t(connection.action), connection.proxyName, connection.matchedRule,
        t('observedHint')].filter(Boolean).join(' · ') : '';
@@ -3556,7 +3602,8 @@
       program: document.getElementById('routeProgram').value.trim().replace(/^"|"$/g, ''),
       parents: document.getElementById('routeParents').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
       address: document.getElementById('routeAddress').value.trim(),
-      port: Number(document.getElementById('routePort').value)
+      port: Number(document.getElementById('routePort').value),
+      isUdp: document.getElementById('routeTransport').value === 'Udp'
     };
   }
 
@@ -3591,7 +3638,7 @@
   }
 
   function ruleFromPreview() {
-    const { program, address, port } = previewInput();
+    const { program, address, port, isUdp } = previewInput();
     document.getElementById('routeDialog').close();
     const file = program.split(/[\\/]/).pop();
     openRuleModal(null);
@@ -3604,6 +3651,8 @@
     document.getElementById('rmTargets').open = true;
     document.getElementById('rmNetworks').value = address;
     document.getElementById('rmPorts').value = String(port);
+    document.getElementById('rmTransport').value = isUdp ? 'Udp' : 'Tcp';
+    syncRuleAction();
     setRuleSpawn(false);
   }
 
@@ -3622,10 +3671,11 @@
     button.setAttribute('aria-pressed', String(frozenConnections !== null));
     let list = !query ? all : all.filter(c =>
       [c.processName, c.pid, c.matchedRule, c.ancestryPath, c.proxyName, c.failedPrimary, c.host, c.destinationIp,
-       c.destinationPort, c.status, t(c.status), c.action, t(c.action)]
+       c.destinationPort, c.transport || 'TCP', c.status, t(c.status), c.action, t(c.action)]
         .some(value => String(value ?? '').toLowerCase().includes(query)));
     if (liveFilter === 'Proxy') list = list.filter(c => c.action === 'Proxy');
     else if (liveFilter === 'Block') list = list.filter(c => c.action === 'Block');
+    else if (liveFilter === 'UDP') list = list.filter(c => c.transport === 'UDP');
     else if (liveFilter === 'IPv6') list = list.filter(c => c.ipVersion === 'IPv6');
     document.getElementById('activityTotal').textContent = `${list.length} / ${all.length}`;
     empty.textContent = t(all.length ? 'noSearchResults' : 'connEmpty');
@@ -3658,14 +3708,14 @@
               ${ancestrySub}
             </td>
             <td><button type="button" class="destination mono" data-connection="${escapeHtml(String(c.id))}" onclick="inspectConnection(this.dataset.connection)" title="${escapeHtml(c.host + ':' + c.destinationPort + ' · ' + t('testRoute'))}">
-              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort} ↗</span>${v6Tag}
+              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort} ↗</span>${v6Tag}${c.transport === 'UDP' ? '<span class="pill-tag">UDP</span>' : ''}
             </button></td>
             <td class="cell-route">${routeBadge}
               ${c.failedPrimary ? `<div class="rule-target-line" title="${escapeHtml(t('viaBackup') + ' · ' + c.failedPrimary + ' → ' + c.proxyName)}">${t('backupProxy')} · ${escapeHtml(c.failedPrimary)} →</div>` : ''}
             </td>
             <td class="mono cell-latency">${lat}</td>
             <td class="mono cell-traffic"><span>↑ ${formatBytes(c.sent)}</span><span>↓ ${formatBytes(c.received)}</span></td>
-            <td class="cell-status ${c.status === 'Error' ? 'error' : ''}">${escapeHtml(t(c.status))}</td>
+            <td class="cell-status ${c.status === 'Error' ? 'error' : ''}" title="${escapeHtml(c.errorDetail || '')}">${escapeHtml(t(c.status))}</td>
           </tr>
         `;
       }).join('');
@@ -4064,7 +4114,7 @@
       const proxy = r.action === 'Proxy' ? (r.proxySlot == null ? t('importDefault') : `#${r.proxySlot + 1} · ${file.proxyLabels[r.proxySlot]}`) : '';
       const summary = [t(r.action), proxy, r.includeSpawned ? t('spawnedOn') : t('spawnedOff'), !r.enabled && t('previewDisabled')].filter(Boolean);
       return `<div class="import-entry">${index + 1}. ${escapeHtml(r.name)} · ${escapeHtml(summary.join(' · '))}
-        <span class="mono">${escapeHtml([r.program, r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
+        <span class="mono">${escapeHtml([transportLabel(r), r.program, r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
     }).join('');
     dialog.showModal();
     dialog.querySelector('.modal-content').scrollTop = 0;
@@ -4113,7 +4163,7 @@
     const profile = getActiveProfile();
     const rule = profile.rules[idx];
     const items = [
-      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || '']) },
+      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || ''], null, rule.transport) },
       { label: t('duplicateRule'), onSelect: () => openRuleModal(idx, true) }
     ];
     const move = (label, to) => {
@@ -4188,13 +4238,23 @@
 
   function syncRuleAction() {
     const action = document.getElementById('rmAction').value;
-    document.getElementById('rmProxyId').disabled = action !== 'Proxy';
-    const missing = action === 'Proxy' && !appState.settings.proxies.length;
-    document.getElementById('rmActionHint').textContent = missing
-      ? (appState.settings.language === 'en'
-          ? 'Add a proxy first. Until then new TCP connections will be blocked.'
-          : '还没有代理节点。添加节点前，这条规则会阻止新的 TCP 连接。')
-      : t('hint' + action);
+    const select = document.getElementById('rmProxyId');
+    select.disabled = action !== 'Proxy';
+    const proxy = proxyForRule({ proxyId: select.value });
+    const hasUdp = document.getElementById('rmTransport').value !== 'Tcp';
+    const invalid = hasUdp && action === 'Proxy' && proxy?.protocol !== 'Socks5';
+    const hint = document.getElementById('rmActionHint');
+    hint.classList.toggle('warn', invalid);
+    if (hasUdp) {
+      hint.textContent = invalid ? t('udpInvalid') : action === 'Proxy' ? t('udpHelp') : t('udpTrial');
+    } else {
+      hint.textContent = action === 'Proxy' && !proxy
+        ? (appState.settings.language === 'en'
+            ? 'Add a proxy first. Until then new TCP connections will be blocked.'
+            : '还没有代理节点。添加节点前，这条规则会阻止新的 TCP 连接。')
+        : t(action === 'Block' ? 'hintBlockTcp' : 'hint' + action);
+    }
+    return !invalid;
   }
 
   function openRuleModal(idx, duplicate = false) {
@@ -4202,6 +4262,7 @@
     const source = idx === null ? null : profile.rules[idx];
     editingRuleIdx = duplicate ? null : idx;
     ruleEditorContext = { profileId: profile.id, sourceId: source?.id, index: idx ?? 0, source: JSON.stringify(source) };
+    document.getElementById('rmTransport').value = source?.transport || 'Tcp';
     document.getElementById('rmNetworks').value = source?.targetNetworks || '';
     document.getElementById('rmPorts').value = source?.targetPorts || '';
     document.getElementById('rmTargets').open = !!(source?.targetNetworks || source?.targetPorts);
@@ -4264,6 +4325,10 @@
     if (editingRuleScope === 'Directory' && !dir) { showToast(t('rmDirRequired'), 'warning'); return; }
     if (editingRuleScope === 'ProcessName' && !proc) { showToast(t('rmProcRequired'), 'warning'); return; }
 
+    if (!syncRuleAction()) {
+      document.getElementById('rmProxyId').focus();
+      return;
+    }
     const derivedProc = proc || (exe ? exe.split('\\').pop() : (dir ? dir.split('\\').pop() : 'rule'));
     const item = {
       id: editingRuleIdx !== null ? getActiveProfile().rules[editingRuleIdx].id : ('rule-' + Date.now()),
@@ -4273,6 +4338,7 @@
       executablePath: editingRuleScope === 'ExactPath' ? exe : null,
       directoryPrefix: editingRuleScope === 'Directory' ? dir : null,
       action: document.getElementById('rmAction').value,
+      transport: document.getElementById('rmTransport').value,
       proxyId: document.getElementById('rmProxyId').value,
       includeSpawned: document.getElementById('rmSpawnSwitch').classList.contains('on'),
       enabled: source?.enabled ?? true,
@@ -4607,6 +4673,7 @@
       const runningChanged = appState.isRunning !== live.isRunning;
       appState.isRunning = live.isRunning;
       appState.unknownPidFlows = live.unknownPidFlows || 0;
+      appState.udpError = live.udpError;
       appState.isAdmin = live.isAdmin;
       if (live.ruleTrees) appState.ruleTrees = live.ruleTrees;
       appState.connections = live.connections || [];

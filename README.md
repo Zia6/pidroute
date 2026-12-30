@@ -6,7 +6,7 @@
 
   <p>
     <strong>PidRoute — per-app proxy for Windows that follows child processes</strong><br/>
-    <sub>A free, open-source per-app proxy for Windows 10 / 11 — a Proxifier alternative.<br/>Per-app TCP proxy · Visual process tree · Subprocess inheritance · Zero TUN adapter</sub>
+    <sub>A free, open-source per-app proxy for Windows 10 / 11 — a Proxifier alternative.<br/>Per-app TCP and optional UDP · Visual process tree · Subprocess inheritance · Zero TUN adapter</sub>
   </p>
 
   <p>
@@ -47,7 +47,7 @@ Windows applications and CLI toolchains can ignore System Proxy settings and `HT
 - **Free and open source** — Native dark Windows 11 DWM Mica interface, MIT licensed, zero telemetry.
 
 > [!NOTE]
-> **Windows 10 / 11 (x64) · TCP only · Administrator privileges required.**
+> **Windows 10 / 11 (x64) · TCP by default, opt-in experimental UDP · Administrator privileges required.**
 > PidRoute is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
 
 ---
@@ -98,7 +98,7 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 
 ### 1. Inline Visual Process Tree &amp; 60-Second Ephemeral Retention
 - **Read the decision.** Expand a rule to see Proxy, Direct, or Block. “Follows Cursor” uses the Cursor rule. A link such as “Rule · Git” opens the other rule that takes priority.
-- **Preview vs. history.** The tree previews the policy for new TCP connections, including when routing is paused. Activity only logs proxied or blocked connections. Direct traffic is not counted.
+- **Preview vs. history.** The tree previews the policy for new connections, including when routing is paused. Activity only logs proxied or blocked connections. Direct traffic is not counted.
 - **60-Second Ephemeral ("Ghost") Nodes**: Short-lived CLI subprocesses such as `git-remote-https.exe` or `curl.exe` that exit in under a second remain inspectable in the tree for 60 seconds after termination.
 - **Go direct.** Review the scope before confirming. This applies across the current profile, even when another app starts the same executable. Without a path, all programs with that name match.
 - **Change it back.** The rule moves to the top of the list. New rules include children by default. Existing rules keep their child setting and are enabled. Delete a newly added rule or restore the previous action and enabled state of an updated rule as appropriate.
@@ -110,13 +110,13 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 
 To connect directly to a company Git server and proxy other Git traffic, add your normal Git proxy rule. Choose **··· → Duplicate and edit**, select Direct, expand **Limit by destination** and enter your company network, e.g. `10.0.0.0/8`. Add port `443` to restrict it to HTTPS. Saving puts the copy above the original. Use **···** to reorder.
 
-The first matching rule for the program wins. If none matches, PidRoute checks eligible ancestors, nearest first, then defaults to Direct. Changes apply to new TCP connections. A blank field matches anything. When set, both fields must match. Each accepts up to 64 entries. Use IPv4, IPv6, CIDR and ports or ranges such as `443, 8000-8099`. Prefix exclusions with `!`, e.g. `10.0.0.0/8, !10.1.0.0/16`. Exclusions win. Matching uses the original destination IP. DNS hints do not affect rule selection. Loopback stays direct.
+The first matching rule for the program wins. If none matches, PidRoute checks eligible ancestors, nearest first, then defaults to Direct. Changes apply to new TCP connections and reset UDP associations. A blank field matches anything. When set, both fields must match. Each accepts up to 64 entries. Use IPv4, IPv6, CIDR and ports or ranges such as `443, 8000-8099`. Prefix exclusions with `!`, e.g. `10.0.0.0/8, !10.1.0.0/16`. Exclusions win. Matching uses the original destination IP. DNS hints do not affect rule selection. Loopback stays direct.
 
 The tree labels conditional routes **By destination**. Traffic totals are attributed to the rule that handled each connection. **Back up before downgrading.** Versions before v0.6 ignore destination limits and may apply a narrow rule to every destination.
 
 ### Check why a connection takes a route
 
-Choose **Check rules** or click a program in the process tree. Enter an IP and TCP port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.
+Choose **Check rules** or click a program in the process tree. Select TCP or UDP and enter a destination IP and port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.
 
 This offline preview uses the current profile and does not test connectivity. Search or pause the activity view and select a destination to compare its recorded action with current rules. The recorded chain can be partial. Add any missing parent paths manually. **Add a rule for this target** creates an unsaved draft for one program, IP and port.
 
@@ -127,7 +127,15 @@ This offline preview uses the current profile and does not test connectivity. Se
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
 - **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
 
-### Optional backup proxy
+### Opt in to UDP per rule (experimental)
+
+Use **Application rules → Edit → Protocol**. TCP remains the default for both existing and new rules. Pick **UDP** to match just datagrams, or **TCP + UDP** for both. Direct and Block also respect the selected protocol. For example, a UDP-only Block rule on port `443` leaves TCP/443 alone. Applications decide whether to retry over TCP.
+
+- Proxy requires SOCKS5 with [UDP ASSOCIATE](https://www.rfc-editor.org/rfc/rfc1928.html#section-7) on the same server address. An HTTP CONNECT proxy or a successful TCP test does not establish UDP support. If a matched proxy cannot handle UDP, the datagram is dropped without retrying direct or using a backup. The rule checker evaluates configuration only.
+- Activity groups proxied UDP by process, local socket and destination. The client handles unfragmented numeric IPv4/IPv6 endpoints, up to 128 active associations, eight queued datagrams per flow, a five-second negotiation timeout and 45 seconds of inactivity. Oversize or excess datagrams can be dropped. Changing settings closes open associations.
+- UDP profile exports require v0.10 or later. **Back up local settings before downgrading.** Earlier versions may apply UDP-only rules to TCP.
+
+### Optional backup proxy for TCP
 
 Edit a proxy and select **Backup proxy**. It is off by default and applies across profiles that use the primary. A latency test checks only the selected proxy.
 
@@ -147,7 +155,7 @@ Choose **Profiles → Manage → Duplicate and switch** to edit an independent c
 - Reassembles initial client TCP payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` handshakes**—to extract the plaintext `server_name` (SNI) or HTTP `Host` header.
 - Delegates hostname resolution cleanly to your upstream proxy (`CONNECT host:443` / SOCKS5 `ATYP=0x03`), avoiding split-DNS mismatches and dual-stack IPv6 timeouts **without installing root CA certificates or decrypting TLS**.
 
-### 4. O(1) Kernel Fast-Path &amp; Sanitized Diagnostic Logs
+### 4. TCP flow lookup and diagnostic logs
 - Correlates `WINDIVERT_LAYER_SOCKET` pre-SYN events with `WINDIVERT_LAYER_NETWORK` packet threads in **O(1)** via separate IPv4/IPv6 port tables; unmatched `Direct` traffic bypasses without checksum recalculation to preserve NIC hardware offload.
 - Rolling persistent diagnostic logger (`%LOCALAPPDATA%\PidRoute\logs\pidroute.log`, capped at `2 MB × 3`) with automatic credential, path, and IP redaction on 1-click clipboard export.
 
@@ -159,21 +167,21 @@ Choose **Profiles → Manage → Duplicate and switch** to edit an independent c
 
 | Project / README source | Proxied traffic | Child inheritance | Focus / advantages over PidRoute |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP; HTTP CONNECT / SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, linked rules and direct rule preview; Windows x64, no UDP |
+| **PidRoute** | TCP via HTTP CONNECT / SOCKS5, optional UDP via SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, offline route explanations and profiles on Windows x64 |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |
 | [Clew](https://raw.githubusercontent.com/ymonster/clew-proxy/main/README.md) | TCP + UDP; SOCKS5 | Process trees including later-spawned children | UDP, command-line keyword rules, DNS forwarder, process-tree UI |
 | [Antlane](https://raw.githubusercontent.com/lprensoft/antlane/main/README.md) | TCP + UDP; SOCKS5 / HTTP CONNECT upstream options | Tombstones + nested Job Objects | UDP, persistent WFP kill switch, managed CLI commands, DNS interception |
 
-PidRoute focuses on a small Windows per-app TCP workflow, not feature parity. All five alternatives document UDP support; upstream/protocol restrictions still apply (HTTP CONNECT is TCP, not UDP).
+UDP support varies by upstream. PidRoute uses SOCKS5 UDP ASSOCIATE and keeps UDP disabled unless a rule explicitly selects it.
 
 ---
 
 ## FAQ &amp; Known Limitations
 
-- **TCP-only redirection**: Outbound **IPv4 and IPv6 TCP** streams of matched rules are redirected. Outbound UDP/QUIC datagrams pass through directly; do not assume an application will fall back to TCP. Inbound UDP port 53 DNS responses are passively observed for display telemetry only.
-- **Fail-closed scope**: While the engine runs, a matched **Proxy** rule with a missing explicitly bound proxy or no configured proxy is blocked. An unavailable upstream or failed proxy handshake closes the relay connection without retrying direct. **Unidentified processes** (PID 0 or failed metadata lookup) and unmatched processes go **Direct** to avoid disrupting unrelated traffic. The UI reports unattributed TCP routing decisions, not unique connections (retries/concurrent packets can count again). This is **not a system-wide kill switch**; stopping the engine restores direct traffic.
+- **UDP boundaries** — Without an active UDP rule, UDP including QUIC goes direct. When enabled, loopback, multicast, configured upstream endpoints, unknown or shared process ownership and unmatched traffic still go direct. No forced DNS changes. Incoming DNS replies may be observed for display hints. A UDP capture error is shown in the app.
+- **Fail-closed scope**: While the engine runs, a matched **Proxy** rule with a missing explicitly bound proxy or no configured proxy is blocked. An unavailable upstream or failed proxy handshake closes the relay connection without retrying direct. **Unidentified processes** (PID 0 or failed metadata lookup) and unmatched processes go **Direct** to avoid disrupting unrelated traffic. The UI reports unattributed routing decisions, not unique connections (retries/concurrent packets can count again). This is **not a system-wide kill switch**; stopping the engine restores direct traffic.
 - **Pre-existing connections**: TCP sockets opened before enabling a rule are not retroactively rerouted; trigger a new request or restart the target app once after enabling rules.
 - **Detached background services**: Daemons spawned by Windows `services.exe`, Task Scheduler, WSL, or an already-running parent instance outside your target app's process ancestry require their own rule.
 - **Administrator privileges &amp; kernel anti-cheat**: Loading Microsoft-signed `WinDivert64.sys` and configuring the local relay firewall rule require Administrator privileges. While the engine runs, TCP connections from other devices straight to the local relay port are dropped. Pause or exit PidRoute before games with strict kernel-level anti-cheat (e.g., Vanguard / EAC).

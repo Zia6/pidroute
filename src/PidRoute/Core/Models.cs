@@ -85,6 +85,14 @@ public sealed class ProxyServerConfig
     };
 }
 
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum RuleTransport
+{
+    Tcp,
+    Udp,
+    Both
+}
+
 public sealed class AppRule
 {
     public string Id { get; set; } = "rule-" + Guid.NewGuid().ToString("N")[..8];
@@ -94,6 +102,10 @@ public sealed class AppRule
     public string? ExecutablePath { get; set; }
     public string? DirectoryPrefix { get; set; }
     public RuleAction Action { get; set; } = RuleAction.Proxy;
+    public RuleTransport Transport { get; set; } = RuleTransport.Tcp;
+
+    public bool AppliesTo(bool udp) => Transport == RuleTransport.Both ||
+        Transport == (udp ? RuleTransport.Udp : RuleTransport.Tcp);
 
     /// <summary>
     /// Target proxy ID from <see cref="AppSettings.Proxies"/>, or "default" to follow profile/global default.
@@ -133,6 +145,7 @@ public sealed class AppRule
         ExecutablePath = ExecutablePath,
         DirectoryPrefix = DirectoryPrefix,
         Action = Action,
+        Transport = Transport,
         ProxyId = ProxyId,
         TargetNetworks = TargetNetworks,
         TargetPorts = TargetPorts,
@@ -212,6 +225,7 @@ public sealed class ConnectionRecord
     public string DestinationIp { get; init; } = "";
     public ushort DestinationPort { get; init; }
     public string IpVersion { get; init; } = "IPv4";
+    public string Transport { get; init; } = "TCP";
     public RuleAction Action { get; init; }
     public long BytesSent;
     public long BytesReceived;
@@ -316,6 +330,8 @@ public sealed class AppSettings
             prof.Rules ??= [];
             foreach (var rule in prof.Rules)
             {
+                if (!Enum.IsDefined(rule.Transport))
+                    throw new InvalidDataException("Unknown rule transport.");
                 _ = rule.Destinations;
                 rule.MatchScope ??= rule.GetEffectiveScope();
                 if (string.IsNullOrWhiteSpace(rule.ProxyId))

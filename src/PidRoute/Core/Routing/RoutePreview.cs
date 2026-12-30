@@ -3,11 +3,11 @@ using System.Text.Json.Serialization;
 namespace PidRoute.Core.Routing;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address }
+internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address, Transport }
 
 internal sealed record RuleTraceStep(int Position, string RuleId, string RuleName, string Program, RuleCheck Check);
 
-internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, string? Address, int Port);
+internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, string? Address, int Port, bool IsUdp = false);
 
 /// <summary>
 /// A read-only explanation based solely on supplied process names/paths and the current profile.
@@ -47,7 +47,7 @@ internal sealed record RoutePreview(
             };
         }
 
-        var target = new ConnectionTarget(address, (ushort)request.Port);
+        var target = new ConnectionTarget(address, (ushort)request.Port, request.IsUdp);
         if (bypass(target) is { } reason)
             return new(RuleAction.Direct, reason, null, null, []);
 
@@ -62,9 +62,11 @@ internal sealed record RoutePreview(
             return new(evaluation.Action, source, rule.Id, null, steps);
 
         var resolution = RoutingPolicyService.ResolveProxy(settings, rule);
+        if (request.IsUdp && resolution.Proxy is { Protocol: not ProxyProtocol.Socks5 })
+            return new(RuleAction.Block, "UdpProxy", rule.Id, null, steps);
         return resolution.Proxy is null
             ? new(RuleAction.Block, "MissingProxy", rule.Id, null, steps)
             : new(RuleAction.Proxy, source, rule.Id, resolution.Proxy.Name, steps,
-                RoutingPolicyService.ResolveBackup(settings, resolution.Proxy)?.Name);
+                request.IsUdp ? null : RoutingPolicyService.ResolveBackup(settings, resolution.Proxy)?.Name);
     }
 }
