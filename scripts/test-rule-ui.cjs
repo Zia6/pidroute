@@ -1031,3 +1031,22 @@ test('a paused administrator can start directly without another elevation reques
   assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'true');
   assert.deepEqual(await page.evaluate(() => window.writes.map(x => x.cmd)), ['toggleEngine']);
 });
+
+test('closing the network editor discards local names synchronously and a rapid reopen is independent', async t => {
+  const page = await openRules(t, networkFixture());
+  const result = await page.evaluate(async () => {
+    const dialog = document.getElementById('networkDialog');
+    const count = () => dialog.querySelectorAll('.network-item').length;
+    await networkEditor.open();
+    const before = count();
+    dialog.querySelector('[data-i18n="reviewCancel"]').click();
+    const after = count();
+    await networkEditor.open();
+    return [before, after, count(), dialog.open];
+  });
+  assert.deepEqual(result, [2, 0, 2, true]);
+  await page.keyboard.press('Escape');
+  await page.locator('#networkDialog').waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('.network-item').count(), 0);
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+});

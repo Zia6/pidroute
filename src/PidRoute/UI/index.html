@@ -2471,7 +2471,7 @@
       </div>
       <div class="modal-foot">
         <button type="button" id="networkReload" class="btn" data-i18n="networkReload" hidden onclick="networkEditor.open()"></button>
-        <button type="button" class="btn" data-i18n="reviewCancel" onclick="document.getElementById('networkDialog').close()"></button>
+        <button type="button" class="btn" data-i18n="reviewCancel" onclick="networkEditor.close()"></button>
         <button type="submit" class="btn btn-primary" id="networkSave" disabled></button>
       </div>
     </form>
@@ -4054,7 +4054,7 @@
       sending.saving = submit.disabled = true;
       const response = await rpc('saveNetworkProfiles', { revision: sending.revision, options: values() });
       const visible = dialog.open && sending === draft;
-      if (visible && response?.ok) dialog.close();
+      if (visible && response?.ok) close();
       if (response?.state) applyFullState(response.state);
       if (!visible) return;
       if (response?.ok) { showToast(t('networkSaved'), 'success'); return; }
@@ -4064,14 +4064,18 @@
       sending.saving = false;
       refresh();
     }
-    dialog.addEventListener('change', refresh);
-    dialog.addEventListener('close', () => {
-      if (dialog.open) return;
+    // HTMLDialogElement queues its close event. Discard local names and the
+    // pending read before hiding the window, even on an immediate reopen.
+    function close() {
+      ++opening;
       draft = null;
       rows.replaceChildren();
       preview.textContent = error.textContent = '';
-    });
-    return { open, save, applyState, summary };
+      dialog.close();
+    }
+    dialog.addEventListener('change', refresh);
+    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
+    return { open, close, save, applyState, summary };
   })();
 
   const ruleReview = (() => {
