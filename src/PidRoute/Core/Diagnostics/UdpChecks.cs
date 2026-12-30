@@ -148,7 +148,8 @@ internal static class UdpChecks
         var proxy = new ProxyServerConfig { Protocol = ProxyProtocol.Socks5, Host = ip.ToString(),
             Port = ((IPEndPoint)server.LocalEndpoint).Port };
         var key = new UdpFlowKey(42, 12, local, remote, 3, 0, "rule", proxy.Id);
-        var record = new ConnectionRecord();
+        var meter = new TrafficMeter();
+        var record = new ConnectionRecord { ProcessName = "voice.exe", Action = RuleAction.Proxy, Traffic = meter };
         var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
         using var relay = new Socks5UdpRelay((flow, bytes) =>
         {
@@ -190,6 +191,8 @@ internal static class UdpChecks
         while (record.Status == "Connected") await Task.Delay(10, ct);
         check(answer.SequenceEqual(payload) && record.Sent == 8 && record.Received == 6 && record.Status == "Closed",
             $"Unexpected sender ignored, payload-only counters and control EOF close ({ip})");
+        check(meter.Snapshot().Programs.Single().Total == new TrafficSample(8, 6),
+            $"UDP usage excludes SOCKS headers and discarded datagrams ({ip})");
     }
 
     private static async Task<byte[]> ReadCommandAsync(NetworkStream stream, bool v6, CancellationToken ct)

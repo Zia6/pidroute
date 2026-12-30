@@ -126,7 +126,7 @@ internal sealed class Socks5UdpRelay : IDisposable
         {
             ct.ThrowIfCancellationRequested();
             await socket.SendAsync(flow.Codec.Wrap(payload), ct).ConfigureAwait(false);
-            Interlocked.Add(ref flow.Record.BytesSent, payload.Length);
+            flow.Record.AddSent(payload.Length);
             lifetime.CancelAfter(IdleTimeout);
         }
     }
@@ -140,7 +140,7 @@ internal sealed class Socks5UdpRelay : IDisposable
             if (!flow.Codec.TryUnwrap(received.Buffer, out var payload)) continue;
             ct.ThrowIfCancellationRequested();
             _reply(key, payload);
-            Interlocked.Add(ref flow.Record.BytesReceived, payload.Length);
+            flow.Record.AddReceived(payload.Length);
             lifetime.CancelAfter(IdleTimeout);
         }
     }

@@ -230,7 +230,17 @@ PidRoute 会在发送代理认证信息前，用 Windows 信任链和节点地�
 - 自动重组首包 TCP 应用层数据（兼容 **2 KB+ 跨分片后量子 TLS 1.3 `X25519MLKEM768` `ClientHello`**），无损提取明文 `server_name`（SNI）或 HTTP `Host`。
 - 将真实目标主机名（`CONNECT host:443` / SOCKS5 `ATYP=0x03`）委托给上游代理网关完成远端解析，避免本地分流 DNS 缓存差异与不可达 IPv6 `AAAA` 双栈连接超时——**全程不解密 TLS 流量，无需安装任何系统根证书**。
 
-### 4. TCP 连接查找与自动脱敏滚动日志
+### 4. 哪个程序用了最多流量？
+
+打开「用量统计」看最近 60 秒的下载和上传速度。点程序名可单独看它的曲线，再点一次回到全部程序。按总用量、总速度、累计上传或下载排序。点「查看」可精确筛选该程序的实时活动。若只想查找特定程序，也可以在活动搜索框输入 `=git.exe`。
+
+![按程序查看代理用量和最近一分钟的速率](./docs/images/traffic_cn.png)
+
+- 只统计经代理转发的 TCP 流和 UDP 数据，排除代理握手、UDP 转发封装、直连及阻止。速度以最近一个完整秒为准，用量可能与网卡或服务商的计费数字不同。
+- 同名程序合并，前 256 个不同的程序名单独列出，之后遇到的新名字归入「其他程序」。统计保存在内存中，切换方案或清空实时活动后继续累计，退出后清空。
+- 「清零」需确认，作用于全部程序。已有连接继续传输。实时活动只显示最近 120 条记录，所以有用量的程序不一定还在列表里。
+
+### 5. TCP 连接查找与自动脱敏滚动日志
 - 联动 `WINDIVERT_LAYER_SOCKET` 预连接事件与 `WINDIVERT_LAYER_NETWORK` 数据包线程，未匹配应用在驱动层 **原包放行（不重算校验和，保留网卡硬件 Offload 吞吐性能）**。
 - 内置滚动持久化诊断日志（`%LOCALAPPDATA%\PidRoute\logs\pidroute.log`，`2 MB × 3` 容量封顶），一键复制导出时自动对代理凭据、本地路径、节点标签与目标 IP 进行隐私脱敏。
 
@@ -238,11 +248,11 @@ PidRoute 会在发送代理认证信息前，用 Windows 信任链和节点地�
 
 ## 方案对比
 
-**截至 2026-12-28（as of 2026-12-28）。** 以下其他项目的信息来自链接中的当前 README，非本项目实测。“未说明（not documented）”表示 README 未明确描述，不等于没有该功能。
+**截至 2026-12-30（as of 2026-12-30）。** 以下其他项目的信息来自链接中的当前 README，非本项目实测。“未说明（not documented）”表示 README 未明确描述，不等于没有该功能。
 
-| 项目 / README 来源 | 代理流量 | 子进程继承 | 侧重点 / 优于 PidRoute 的能力 |
+| 项目 / README 来源 | 代理流量 | 子进程继承 | 功能侧重 |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP 支持 HTTP CONNECT 和 SOCKS5，可选 TLS。UDP 通过 SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 进程树、离线模拟连接、配置方案。Windows x64 |
+| **PidRoute** | TCP 支持 HTTP CONNECT 和 SOCKS5，可选 TLS。UDP 通过 SOCKS5 | 最多 6 层祖先；保留已观测的退出父进程，受上述轮询限制 | 启动来源条件、进程树、离线模拟连接、冲突排查、按网络切换方案、按程序看用量。Windows x64 |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP；SOCKS5 / HTTP | 未说明（not documented） | UDP；Windows、macOS、Linux、iOS、Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP；SOCKS5 | 可选，最多 256 层 | UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务 |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP | 可选子进程规则 | UDP、代理链、流量录制；用户态注入而非内核驱动 |

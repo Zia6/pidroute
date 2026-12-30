@@ -224,7 +224,17 @@ Local settings store the ID, selected profile and optional label. Profile export
 - Reassembles initial client TCP payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` handshakes**—to extract the plaintext `server_name` (SNI) or HTTP `Host` header.
 - Delegates hostname resolution cleanly to your upstream proxy (`CONNECT host:443` / SOCKS5 `ATYP=0x03`), avoiding split-DNS mismatches and dual-stack IPv6 timeouts **without installing root CA certificates or decrypting TLS**.
 
-### 4. TCP flow lookup and diagnostic logs
+### 4. Which app is using the most data?
+
+Open **Traffic** for a 60-second chart. Select a program to isolate it, or select it again for all apps. Sort by total, speed, uploaded or downloaded bytes. Choose **View** to see recent activity for that exact name. You can also enter `=git.exe` in the activity search box.
+
+![Per-app proxy traffic and a minute of transfer rates](./docs/images/traffic.png)
+
+- Counts proxied TCP streams and UDP payloads. Excludes proxy handshakes, relay headers, direct traffic and blocked attempts. Rates use the last full second. Network adapter and billing totals can differ.
+- The first 256 program names are listed individually, with same-name processes grouped together. Additional names appear under **Other apps**. In-memory totals span profiles and survive clearing Activity. They disappear on exit.
+- **Reset** asks for confirmation and clears usage for all apps. Existing transfers continue. Activity shows the latest 120 records, so older traffic may have no corresponding entry.
+
+### 5. TCP flow lookup and diagnostic logs
 - Correlates `WINDIVERT_LAYER_SOCKET` pre-SYN events with `WINDIVERT_LAYER_NETWORK` packet threads in **O(1)** via separate IPv4/IPv6 port tables; unmatched `Direct` traffic bypasses without checksum recalculation to preserve NIC hardware offload.
 - Rolling persistent diagnostic logger (`%LOCALAPPDATA%\PidRoute\logs\pidroute.log`, capped at `2 MB × 3`) with automatic credential, path, and IP redaction on 1-click clipboard export.
 
@@ -232,11 +242,11 @@ Local settings store the ID, selected profile and optional label. Profile export
 
 ## How PidRoute Compares
 
-**As of 2026-12-28.** Other projects' cells below summarize their current linked READMEs, not our runtime tests. “Not documented” means the README does not state it, not that the feature is absent.
+**As of 2026-12-30.** Other projects' cells below summarize their current linked READMEs, not our runtime tests. “Not documented” means the README does not state it, not that the feature is absent.
 
-| Project / README source | Proxied traffic | Child inheritance | Focus / advantages over PidRoute |
+| Project / README source | Proxied traffic | Child inheritance | Key features |
 | :--- | :--- | :--- | :--- |
-| **PidRoute** | TCP via HTTP CONNECT or SOCKS5 with optional TLS, UDP via SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Process tree, offline route explanations and profiles on Windows x64 |
+| **PidRoute** | TCP via HTTP CONNECT or SOCKS5 with optional TLS, UDP via SOCKS5 | Up to 6 ancestors; observed exited-parent retention, polling limits above | Launcher conditions, process trees, route previews, rule review, network profiles and per-app totals on Windows x64 |
 | [ProxyBridge](https://raw.githubusercontent.com/InterceptSuite/ProxyBridge/master/README.md) | TCP + UDP; SOCKS5 / HTTP | Not documented | UDP; Windows, macOS, Linux, iOS, Android |
 | [ProxiFyre](https://raw.githubusercontent.com/wiresock/proxifyre/main/README.md) | IPv4/IPv6 TCP + UDP; SOCKS5 | Optional, up to 256 levels | UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service |
 | [ProxyLane](https://raw.githubusercontent.com/threatexpert/ProxyLane/main/README.md) | TCP + UDP via SOCKS5; TCP via HTTP / SSH | Optional child rules | UDP, proxy chains, traffic recording; user-mode injection rather than a kernel driver |

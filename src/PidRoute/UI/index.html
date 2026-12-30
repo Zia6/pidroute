@@ -1722,6 +1722,7 @@
   .toast-dot.error { background: var(--accent-rose); box-shadow: 0 0 8px rgba(239, 68, 68, 0.5); }
   .toast-dot.warning { background: var(--accent-amber); }
 </style>
+<link rel="stylesheet" href="traffic.css">
 </head>
 <body>
   <!-- Frameless resize edges -->
@@ -1785,6 +1786,13 @@
         </div>
         <span id="connCountBadge" class="count-pill">0</span>
       </div>
+
+      <button type="button" id="nav-traffic" class="nav-item" onclick="switchTab('traffic')">
+        <span class="nav-item-left">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v17h17M8 15v-4m5 4V5m5 10V8"/></svg>
+          <span data-i18n="navTraffic">用量统计</span>
+        </span>
+      </button>
 
       <div id="nav-settings" class="nav-item" onclick="switchTab('settings')">
         <div class="nav-item-left">
@@ -1982,7 +1990,84 @@
       </div>
     </section>
 
-    <!-- TAB 4: SETTINGS -->
+    <!-- Proxy traffic, aggregated independently of recent activity -->
+    <section id="tab-traffic" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
+      <div class="page-header">
+        <div>
+          <h1 class="page-title" data-i18n="trafficTitle">代理用量</h1>
+          <p class="page-subtitle" data-i18n="trafficScope"></p>
+        </div>
+        <button type="button" id="resetTraffic" class="btn btn-sm" data-i18n="trafficReset" disabled></button>
+      </div>
+      <div class="scroll-area">
+        <div class="inset-surface traffic-overview">
+          <div class="traffic-head">
+            <button type="button" class="traffic-focus" id="trafficFocus" disabled></button>
+            <span id="trafficElapsed"></span>
+          </div>
+          <div class="traffic-metrics">
+            <div class="traffic-metric download"><span data-i18n="trafficDown"></span><strong id="trafficDownRate"></strong></div>
+            <div class="traffic-metric upload"><span data-i18n="trafficUp"></span><strong id="trafficUpRate"></strong></div>
+            <div class="traffic-metric"><span data-i18n="trafficReceived"></span><strong id="trafficReceived"></strong></div>
+            <div class="traffic-metric"><span data-i18n="trafficSent"></span><strong id="trafficSent"></strong></div>
+          </div>
+          <div class="traffic-plot">
+            <div class="traffic-chart" id="trafficChart" role="img" tabindex="0">
+              <svg viewBox="0 0 590 120" preserveAspectRatio="none" aria-hidden="true">
+                <defs>
+                  <linearGradient id="downloadShade" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="currentColor" stop-opacity=".20" />
+                    <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+                  </linearGradient>
+                </defs>
+                <path class="traffic-guide" d="M0 0H590 M0 60H590 M0 120H590"/>
+                <path id="trafficFill" fill="url(#downloadShade)"/>
+                <path id="trafficLineDown" class="traffic-line"/>
+                <path id="trafficLineUp" class="traffic-line"/>
+              </svg>
+              <div id="trafficCrosshair" hidden></div>
+              <div id="trafficHint" hidden></div>
+              <span class="traffic-axis traffic-left" data-i18n="trafficMinute"></span>
+              <span class="traffic-axis traffic-right" data-i18n="trafficLast"></span>
+            </div>
+            <div class="traffic-scale"><span id="trafficMax"></span><span id="trafficMid"></span><span>0 B/s</span></div>
+          </div>
+        </div>
+        <div class="traffic-caption">
+          <div>
+            <h2 data-i18n="trafficApps"></h2>
+            <p data-i18n="trafficGroup"></p>
+          </div>
+          <label class="traffic-sort">
+            <span data-i18n="trafficOrder"></span>
+            <select id="trafficSort">
+              <option value="total" data-i18n="trafficTotal"></option>
+              <option value="rate" data-i18n="trafficRate"></option>
+              <option value="received" data-i18n="trafficReceived"></option>
+              <option value="sent" data-i18n="trafficSent"></option>
+            </select>
+          </label>
+        </div>
+        <div class="inset-surface">
+          <table class="traffic-table">
+            <thead><tr>
+              <th data-i18n="trafficProgram"></th>
+              <th data-i18n="trafficRate"></th>
+              <th data-i18n="trafficReceived"></th>
+              <th data-i18n="trafficSent"></th>
+              <th data-i18n="trafficTotal"></th>
+              <th data-i18n="navLive"></th>
+            </tr></thead>
+            <tbody id="trafficRows"></tbody>
+          </table>
+          <p id="trafficEmpty" data-i18n="trafficEmpty"></p>
+        </div>
+        <p class="traffic-note" id="trafficLimit" data-i18n="trafficLimit" hidden></p>
+        <p class="traffic-note" data-i18n="trafficNote"></p>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
     <section id="tab-settings" style="display:none;flex-direction:column;flex:1;overflow:hidden;">
       <div class="page-header">
         <div>
@@ -2510,6 +2595,7 @@
   <!-- FLOATING OBSIDIAN TOAST STACK -->
   <div id="toastStack" class="toast-stack" role="status" aria-live="polite"></div>
 
+<script src="traffic.js"></script>
 <script>
   const I18N = {
     zh: {
@@ -2657,6 +2743,17 @@
       rmProcRequired: '请填写至少一个程序名称。',
       unknownPidNotice: '本次运行中有 {n} 次路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
       running: '应用分流已开启', paused: '应用分流已暂停', uac: '以管理员身份开启分流',
+      navTraffic: '用量统计', trafficTitle: '代理用量', trafficScope: '只统计经 PidRoute 代理转发的 TCP 和 UDP 数据。',
+      trafficReset: '清零', trafficConfirm: '清零所有程序的用量？', trafficExplain: '将清除本次累计用量和速率曲线。已有连接继续传输，实时活动记录会保留。',
+      trafficElapsed: '已统计 {time}', trafficAll: '全部程序', trafficOther: '其他程序', trafficBack: '返回全部程序',
+      trafficDown: '下载速度', trafficUp: '上传速度', trafficSent: '累计上传', trafficReceived: '累计下载', trafficTotal: '总用量',
+      trafficMinute: '60 秒前', trafficLast: '上一秒', trafficAgo: '{n} 秒前', trafficApps: '各程序用量',
+      trafficGroup: '同名程序合并统计。点击程序名查看它的曲线。', trafficOrder: '排序', trafficRate: '总速度', trafficProgram: '程序名',
+      trafficEmpty: '还没有代理流量。使用已设为走代理的程序联网后，就能看到用量。',
+      trafficActivity: '查看', trafficLimit: '已识别前 256 个程序名，新增或无法识别的程序归入「其他程序」。',
+      trafficNote: '从启动或上次清零开始，切换方案继续累计，退出后清空。排除直连、被阻止的连接和代理协议开销。速度按上一完整秒计算。',
+      trafficChart: '最近 60 秒的下载和上传速度。用左右方向键查看每一秒。', trafficError: '暂时无法读取用量。',
+      trafficNoRecent: '该程序已不在最近的活动记录中。', trafficResume: '实时活动已暂停，继续刷新可查看新记录。',
       navRules: '应用规则', navProxies: '代理节点', navLive: '实时活动', navSettings: '设置',
       titleRules: '应用规则', descRules: '选择应用如何联网。没有匹配规则时，默认直连。',
       discoverBtn: '运行中应用', customRuleBtn: '自定义规则', pickExeBtn: '添加应用',
@@ -2842,6 +2939,17 @@
       rmProcRequired: 'Enter at least one program name.',
       unknownPidNotice: '{n} routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
+      navTraffic: 'Traffic', trafficTitle: 'Proxy traffic', trafficScope: 'TCP and UDP data forwarded through PidRoute proxies.',
+      trafficReset: 'Reset', trafficConfirm: 'Reset usage for all apps?', trafficExplain: 'This clears the chart and totals. Transfers continue and recent activity stays available.',
+      trafficElapsed: 'Counting for {time}', trafficAll: 'All apps', trafficOther: 'Other apps', trafficBack: 'Show all apps',
+      trafficDown: 'Download', trafficUp: 'Upload', trafficSent: 'Uploaded', trafficReceived: 'Downloaded', trafficTotal: 'Total',
+      trafficMinute: '60s ago', trafficLast: 'Last second', trafficAgo: '{n}s ago', trafficApps: 'Usage by app',
+      trafficGroup: 'Same names are grouped. Select an app to see its chart.', trafficOrder: 'Sort by', trafficRate: 'Speed', trafficProgram: 'App',
+      trafficEmpty: 'No proxied traffic yet. Transfer data from an app with a proxy rule to see its usage.',
+      trafficActivity: 'View', trafficLimit: 'The first 256 names are listed. Additional or unknown apps are grouped under Other apps.',
+      trafficNote: 'Counts across profiles since launch or reset. Excludes direct and blocked connections and proxy overhead. Speeds use the last full second. Totals disappear on exit.',
+      trafficChart: 'Download and upload speeds over 60 seconds. Use arrow keys to explore.', trafficError: 'Usage is temporarily unavailable.',
+      trafficNoRecent: 'This app is no longer in recent activity.', trafficResume: 'Activity is paused. Resume to see new records.',
       navRules: 'Rules', navProxies: 'Proxies', navLive: 'Activity', navSettings: 'Preferences',
       titleRules: 'Application Rules', descRules: 'Choose how apps connect. Unmatched apps go direct.',
       discoverBtn: 'Running Apps', customRuleBtn: 'Custom Rule', pickExeBtn: 'Add App',
@@ -3006,15 +3114,17 @@
 
   function switchTab(tab) {
     currentTab = tab;
-    for (const k of ['rules', 'proxies', 'live', 'settings']) {
+    for (const k of ['rules', 'proxies', 'live', 'traffic', 'settings']) {
       document.getElementById('tab-' + k).style.display = (k === tab) ? 'flex' : 'none';
       document.getElementById('nav-' + k).classList.toggle('selected', k === tab);
     }
     updateBreadcrumb();
+    if (tab === 'traffic') trafficView.refresh();
+    if (tab === 'live') renderConnections();
   }
 
   function updateBreadcrumb() {
-    const map = { rules: t('navRules'), proxies: t('navProxies'), live: t('navLive'), settings: t('navSettings') };
+    const map = { rules: t('navRules'), proxies: t('navProxies'), live: t('navLive'), traffic: t('navTraffic'), settings: t('navSettings') };
     document.getElementById('breadcrumbCurrent').textContent = map[currentTab] || '';
   }
 
@@ -3111,6 +3221,7 @@
     renderProxies();
     renderConnections();
     syncSettingsTab();
+    if (currentTab === 'traffic') trafficView.render();
   }
 
   async function persistSettings() {
@@ -4210,6 +4321,16 @@
     renderConnections();
   }
 
+  function showProgramActivity(program) {
+    document.getElementById('activitySearch').value = '=' + program;
+    setLiveFilter('ALL', document.querySelector('#liveFilterSeg .seg-opt'));
+    switchTab('live');
+    if (frozenConnections !== null) showToast(t('trafficResume'), 'info');
+    else if ((appState.connections || []).every(c => c.processName?.toLowerCase() !== program.toLowerCase())) {
+      showToast(t('trafficNoRecent'), 'info');
+    }
+  }
+
   function renderConnections() {
     const tbody = document.getElementById('connTableBody');
     const empty = document.getElementById('connEmpty');
@@ -4218,7 +4339,8 @@
     const button = document.getElementById('freezeActivity');
     button.textContent = t(frozenConnections ? 'resumeActivity' : 'freezeActivity');
     button.setAttribute('aria-pressed', String(frozenConnections !== null));
-    let list = !query ? all : all.filter(c =>
+    let list = !query ? all : query.startsWith('=') ?
+      all.filter(c => c.processName?.toLowerCase() === query.slice(1)) : all.filter(c =>
       [c.processName, c.pid, c.matchedRule, c.ancestryPath, c.proxyName, c.failedPrimary, c.host, c.destinationIp,
        c.destinationPort, c.transport || 'TCP', c.status, t(c.status), c.action, t(c.action)]
         .some(value => String(value ?? '').toLowerCase().includes(query)));
@@ -5331,6 +5453,7 @@
       renderHeaderAndSidebar();
       if (currentTab === 'rules') patchLiveRuleTrees(runningChanged);
       else if (currentTab === 'live') renderConnections();
+      else if (currentTab === 'traffic' && !document.hidden) trafficView.refresh();
     }, 900);
   })();
 </script>

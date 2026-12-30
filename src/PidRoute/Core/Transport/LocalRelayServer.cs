@@ -201,7 +201,7 @@ public sealed class LocalRelayServer : IDisposable
                 {
                     await clientStream.WriteAsync(handshake.InitialDownstreamBytes, ct).ConfigureAwait(false);
                     if (record is not null)
-                        Interlocked.Add(ref record.BytesReceived, handshake.InitialDownstreamBytes.Length);
+                        record.AddReceived(handshake.InitialDownstreamBytes.Length);
                 }
 
                 // 3b. Forward peeked client payload bytes to upstream
@@ -209,7 +209,7 @@ public sealed class LocalRelayServer : IDisposable
                 {
                     await upstreamStream.WriteAsync(initBuf.AsMemory(0, initLen), ct).ConfigureAwait(false);
                     if (record is not null)
-                        Interlocked.Add(ref record.BytesSent, initLen);
+                        record.AddSent(initLen);
                 }
 
                 // 4. Full-duplex streaming with half-close preservation and fault propagation
@@ -300,8 +300,8 @@ public sealed class LocalRelayServer : IDisposable
                     await dst.WriteAsync(buf.AsMemory(0, n), pumpCts.Token).ConfigureAwait(false);
                     if (record is not null)
                     {
-                        if (isUpload) Interlocked.Add(ref record.BytesSent, n);
-                        else Interlocked.Add(ref record.BytesReceived, n);
+                        if (isUpload) record.AddSent(n);
+                        else record.AddReceived(n);
                     }
                 }
             }

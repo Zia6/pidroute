@@ -232,6 +232,9 @@
 
   .preview-tabs {
     display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 100%;
     padding: 4px;
     border-radius: 10px;
     background: var(--surface);
@@ -418,7 +421,7 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.17.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.18.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
       <h1 data-i18n="heroTitle">看清并控制每个子进程走哪条网络路径。</h1>
@@ -427,12 +430,12 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.17.0/PidRoute-Setup-v0.17.0-x64.exe">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.18.0/PidRoute-Setup-v0.18.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.17.0/PidRoute-Portable-v0.17.0-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.18.0/PidRoute-Portable-v0.18.0-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
@@ -443,7 +446,7 @@
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.17.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.18.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
@@ -451,7 +454,8 @@
           <button class="preview-tab active" data-view="process_tree" onclick="switchShot('process_tree', this)" data-i18n="tabTree">可视化进程树</button>
           <button class="preview-tab" data-view="rules" onclick="switchShot('rules', this)" data-i18n="tabRules">应用分流规则</button>
           <button class="preview-tab" data-view="proxies" onclick="switchShot('proxies', this)" data-i18n="tabProxies">多代理服务器池</button>
-          <button class="preview-tab" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时 SNI 域名流</button>
+          <button class="preview-tab" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时活动</button>
+          <button class="preview-tab" data-view="traffic" onclick="switchShot('traffic', this)" data-i18n="tabTraffic">用量统计</button>
         </div>
         <div class="window-frame">
           <img id="showcaseImg" src="./images/process_tree_cn.png" alt="PidRoute Screenshot" />
@@ -507,7 +511,7 @@
     <section id="compare" class="section">
       <div class="section-head">
         <h2 data-i18n="cmpHeading">同类开源方案对比</h2>
-        <p data-i18n="cmpSub" style="font-size:13px;color:var(--text-3);max-width:780px;margin:8px auto 0;">截至 2026-12-28。其他项目信息摘自其当前公开 README，非本项目运行实测；“未说明”仅代表 README 未明确声明。PidRoute 专注于简洁的 Windows 按应用分流。</p>
+        <p data-i18n="cmpSub" style="font-size:13px;color:var(--text-3);max-width:780px;margin:8px auto 0;">截至 2026-12-30。其他项目信息来自各自公开的 README，未逐一实测。“未说明”仅表示 README 没有写明。</p>
       </div>
       <div class="compare-wrap">
         <table>
@@ -516,7 +520,7 @@
               <th data-i18n="cCol0">项目 / README 来源</th>
               <th data-i18n="cCol1">代理流量</th>
               <th data-i18n="cCol2">子进程继承</th>
-              <th data-i18n="cCol3">侧重点 / 优于 PidRoute 的能力</th>
+              <th data-i18n="cCol3">功能侧重</th>
             </tr>
           </thead>
           <tbody>
@@ -524,7 +528,7 @@
               <td><strong style="color:var(--text);">PidRoute</strong></td>
               <td data-i18n="pTraffic">TCP · HTTP CONNECT / SOCKS5，可加 TLS。UDP · SOCKS5（试验）</td>
               <td class="yes" data-i18n="pChild">最多 6 层祖先；保留已观测退出父进程（250 ms 轮询边界）</td>
-              <td data-i18n="pFocus">可视化进程树、检查规则、方案导入导出。Windows x64</td>
+              <td data-i18n="pFocus">启动来源、进程树、模拟连接、冲突排查、按网络切换方案、用量统计。Windows x64</td>
             </tr>
             <tr>
               <td><a href="https://github.com/InterceptSuite/ProxyBridge" target="_blank" rel="noopener" style="text-decoration:underline;">ProxyBridge</a></td>
@@ -626,7 +630,7 @@
       heroTitle: '看清并控制每个子进程走哪条网络路径。',
       heroDesc: 'PidRoute（原名 Subflow）是面向 Windows 10 / 11 的免费开源按应用透明代理。无需全局 TUN 虚拟网卡，基于微软签名 WinDivert 驱动展示实时进程树，查看开发工具启动的程序如何联网、使用哪条规则，还能在改为直连前检查影响范围。',
       downloadCta: '下载 Windows 安装版 (.exe)', portableCta: '便携绿色版 (.zip)', githubCta: 'GitHub 源码',
-      tabTree: '可视化进程树', tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时 SNI 域名流',
+      tabTree: '可视化进程树', tabRules: '应用分流规则', tabProxies: '多代理服务器池', tabActivity: '实时活动', tabTraffic: '用量统计',
       featHeading: '专为现代开发工具链与桌面环境设计',
       featSub: '不改动全局系统路由表、不安装根证书，可视化掌控选定应用及其派生子进程链。',
       f1Title: '查看子进程使用的规则', f1Desc: '同一个 Git，可以在 VS Code 中直连、在终端里走代理。最多回溯 6 层启动关系，退出后保留 60 秒供查看。',
@@ -636,9 +640,9 @@
       f5Title: 'Unified-Delay 真实延迟测速', f5Desc: '穿透代理完成真实 TLS 握手后再对加密隧道内的 /generate_204 请求计时，准确测量端到端隧道应用层 RTT，拒绝本地环回口 0 ms 假响应。',
       f6Title: '原生黑曜石无边框质感', f6Desc: 'Windows 11 DWM 硬件圆角阴影与 Mica 暗色材质，支持高分屏 DPI 自适应、多套 Profile 热切换、中英双语与系统托盘轻量常驻。',
       cmpHeading: '同类开源方案对比',
-      cmpSub: '截至 2026-12-28。其他项目信息摘自其当前公开 README，非本项目运行实测；“未说明”仅代表 README 未明确声明。PidRoute 专注于简洁的 Windows 按应用分流。',
-      cCol0: '项目 / README 来源', cCol1: '代理流量', cCol2: '子进程继承', cCol3: '侧重点 / 优于 PidRoute 的能力',
-      pTraffic: 'TCP · HTTP CONNECT / SOCKS5，可加 TLS。UDP · SOCKS5（试验）', pChild: '最多 6 层祖先；保留已观测退出父进程（250 ms 轮询边界）', pFocus: '可视化进程树、检查规则、方案导入导出。Windows x64',
+      cmpSub: '截至 2026-12-30。其他项目信息来自各自公开的 README，未逐一实测。“未说明”仅表示 README 没有写明。',
+      cCol0: '项目 / README 来源', cCol1: '代理流量', cCol2: '子进程继承', cCol3: '功能侧重',
+      pTraffic: 'TCP · HTTP CONNECT / SOCKS5，可加 TLS。UDP · SOCKS5（试验）', pChild: '最多 6 层祖先；保留已观测退出父进程（250 ms 轮询边界）', pFocus: '启动来源、进程树、模拟连接、冲突排查、按网络切换方案、用量统计。Windows x64',
       pbTraffic: 'TCP + UDP；SOCKS5 / HTTP', pbChild: '未说明（Not documented）', pbFocus: '支持 UDP；覆盖 Windows、macOS、Linux、iOS、Android',
       pfTraffic: 'IPv4/IPv6 TCP + UDP；SOCKS5', pfChild: '可选，最多 256 层', pfFocus: '支持 UDP、SOCKS5-over-TLS、DNS 代理策略、Windows 服务模式',
       plTraffic: 'SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP', plChild: '可选子进程规则', plFocus: '支持 UDP、代理链、流量录制；用户态注入而非内核驱动',
@@ -654,7 +658,7 @@
       heroTitle: 'See and control which network path child processes take.',
       heroDesc: 'PidRoute (formerly Subflow) is a free, open-source per-app proxy for Windows 10 / 11. Inspect live process trees, route selected apps and their spawned CLI descendants via Microsoft-signed WinDivert, and review which programs will go direct before saving a rule. No virtual NIC is needed.',
       downloadCta: 'Download Windows Installer (.exe)', portableCta: 'Portable ZIP', githubCta: 'GitHub',
-      tabTree: 'Visual Process Tree', tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Live TLS SNI Stream',
+      tabTree: 'Visual Process Tree', tabRules: 'Application Rules', tabProxies: 'Multi-Proxy Pool', tabActivity: 'Activity', tabTraffic: 'Traffic',
       featHeading: 'Engineered for Modern Dev Toolchains',
       featSub: 'No global routing table pollution, no root CA certificates, and transparent visibility into child-process chains.',
       f1Title: 'See which rule applies', f1Desc: 'Keep Git direct under VS Code and proxied in your terminal. Trace up to six ancestors and review exited processes for 60 seconds.',
@@ -664,9 +668,9 @@
       f5Title: 'Unified-Delay End-to-End Ping', f5Desc: 'Completes a real TLS handshake over the proxy tunnel before timing an encrypted /generate_204 round-trip for authentic end-to-end tunnel RTT.',
       f6Title: 'Native Obsidian Frameless UI', f6Desc: 'Windows 11 DWM rounded corners, dark Mica surfaces, High-DPI scaling, multiple hot-swappable profiles, bilingual UI, and background tray daemon.',
       cmpHeading: 'How PidRoute Compares',
-      cmpSub: 'As of 2026-12-28. Other projects’ cells summarize their current public READMEs, not our runtime tests; “Not documented” means unstated in the README. PidRoute focuses on a small Windows per-app routing.',
-      cCol0: 'Project / README Source', cCol1: 'Proxied Traffic', cCol2: 'Child Inheritance', cCol3: 'Focus / Advantages over PidRoute',
-      pTraffic: 'TCP via HTTP CONNECT / SOCKS5 with optional TLS, experimental UDP via SOCKS5', pChild: 'Up to 6 ancestors; observed exited-parent retention (250 ms poll bound)', pFocus: 'Visual process trees, offline route checks and profile exchange on Windows x64',
+      cmpSub: 'As of 2026-12-30. Competitor features are based on the linked public READMEs. We did not test each app. “Not documented” means the README does not specify that behavior.',
+      cCol0: 'Project / README Source', cCol1: 'Proxied Traffic', cCol2: 'Child Inheritance', cCol3: 'Key Features',
+      pTraffic: 'TCP via HTTP CONNECT / SOCKS5 with optional TLS, experimental UDP via SOCKS5', pChild: 'Up to 6 ancestors; observed exited-parent retention (250 ms poll bound)', pFocus: 'Launcher conditions, process trees, route previews, rule review, network profiles and per-app totals on Windows x64',
       pbTraffic: 'TCP + UDP; SOCKS5 / HTTP', pbChild: 'Not documented', pbFocus: 'UDP; Windows, macOS, Linux, iOS, Android',
       pfTraffic: 'IPv4/IPv6 TCP + UDP; SOCKS5', pfChild: 'Optional, up to 256 levels', pfFocus: 'UDP, SOCKS5-over-TLS, DNS proxy policy, Windows service',
       plTraffic: 'TCP + UDP via SOCKS5; TCP via HTTP / SSH', plChild: 'Optional child rules', plFocus: 'UDP, proxy chains, traffic recording; user-mode injection rather than kernel driver',
@@ -714,26 +718,23 @@
       const res = await fetch('https://api.github.com/repos/Zia6/pidroute/releases/latest');
       if (!res.ok) return;
       const rel = await res.json();
-      const assets = rel.assets || [];
-      const setupAsset = assets.find(a => a.name && a.name.endsWith('.exe'));
-      const zipAsset = assets.find(a => a.name && a.name.endsWith('.zip'));
-      if (rel.tag_name) {
-        document.getElementById('versionBadgeText').textContent = `${rel.tag_name} · MIT Open Source · Windows 10 / 11 (x64)`;
-      }
-      if (setupAsset && setupAsset.browser_download_url) {
-        document.getElementById('downloadBtn').href = setupAsset.browser_download_url;
-        const mb = (setupAsset.size / 1048576).toFixed(1);
-        const relUrl = rel.html_url || 'https://github.com/Zia6/pidroute/releases/latest';
-        document.getElementById('downloadMeta').innerHTML =
-          `${setupAsset.name} (${mb} MB) · Windows 10/11 x64 · WinDivert 2.2.2 · <a href="${relUrl}" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a>`;
-        if (setupAsset.digest) {
-          const shaEl = document.getElementById('downloadSha256');
-          if (shaEl) shaEl.textContent = `Setup ${setupAsset.digest}`;
-        }
-      }
-      if (zipAsset && zipAsset.browser_download_url) {
-        const pBtn = document.getElementById('portableBtn');
-        if (pBtn) pBtn.href = zipAsset.browser_download_url;
+      const tag = rel.tag_name;
+      if (!/^v\d+\.\d+\.\d+$/.test(tag) || !Array.isArray(rel.assets) || rel.prerelease || rel.draft) return;
+      const baseUrl = 'https://github.com/Zia6/pidroute/releases';
+      const match = name => rel.assets.find(asset => asset.name === name && asset.state === 'uploaded' &&
+        asset.size > 0 && asset.browser_download_url === `${baseUrl}/download/${tag}/${name}`);
+      const setup = match(`PidRoute-Setup-${tag}-x64.exe`);
+      const zip = match(`PidRoute-Portable-${tag}-x64.zip`);
+      if (!setup || !zip) return;
+      document.getElementById('versionBadgeText').textContent = `${tag} · MIT Open Source · Windows 10 / 11 (x64)`;
+      document.getElementById('downloadBtn').href = setup.browser_download_url;
+      document.getElementById('portableBtn').href = zip.browser_download_url;
+      const notes = document.getElementById('releaseNotesLink');
+      notes.href = `${baseUrl}/tag/${tag}`;
+      document.getElementById('downloadMeta').replaceChildren(
+        `${setup.name} (${(setup.size / 1048576).toFixed(1)} MiB) · Windows 10/11 x64 · WinDivert 2.2.2 · `, notes);
+      if (/^sha256:[a-f\d]{64}$/i.test(setup.digest)) {
+        document.getElementById('downloadSha256').textContent = `Setup ${setup.digest}`;
       }
     } catch { }
   })();

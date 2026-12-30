@@ -150,7 +150,7 @@ internal static class DomainChecks
             try { closed = await clientStream.ReadAsync(new byte[1], ct) == 0; }
             catch (IOException) { closed = true; }
             var item = JsonSerializer.SerializeToElement(engine.GetRecentConnectionsSnapshot().Single());
-            check(closed && !proxy.Pending() && !destination.Pending() &&
+            check(closed && engine.Traffic.Snapshot().Programs.Count == 0 && !proxy.Pending() && !destination.Pending() &&
                   item.GetProperty("Action").GetString() == "Block" && item.GetProperty("ObservedHost").GetString() == host,
                 $"Loopback: {(host is null ? "missing Host with a misleading DNS hint" : "unrelated Host")} opens no upstream socket");
             return;
@@ -172,11 +172,17 @@ internal static class DomainChecks
         accepted.Client.Shutdown(SocketShutdown.Send);
         byte[] reply = new byte[4];
         await clientStream.ReadExactlyAsync(reply, ct);
+        bool downstreamEnded = await clientStream.ReadAsync(new byte[1], ct) == 0;
         var records = engine.GetRecentConnectionsSnapshot();
         check(eof && request.SequenceEqual(received) && reply.AsSpan().SequenceEqual("done"u8) &&
               !proxy.Pending() && !destination.Pending() && flow.ResolveHost is null &&
               (expected == RuleAction.Direct ? records.Count == 0 :
                JsonSerializer.SerializeToElement(records.Single()).GetProperty("ObservedHost").GetString() == host),
             $"Loopback: {expected} uses one upstream, preserves bytes and half-close, and releases its deferred policy");
+        engine.ClearConnections();
+        var programs = engine.Traffic.Snapshot().Programs;
+        check(downstreamEnded && (expected == RuleAction.Direct ? programs.Count == 0 :
+              programs.Single().Total == new TrafficSample(request.Length, reply.Length)),
+            $"Loopback: {expected} usage counts only proxied application bytes once even after clearing activity");
     }
 }

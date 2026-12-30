@@ -254,8 +254,24 @@ public sealed class ConnectionRecord
     public string IpVersion { get; init; } = "IPv4";
     public string Transport { get; init; } = "TCP";
     public RuleAction Action { get; init; }
+    internal TrafficMeter? Traffic { get; init; }
     public long BytesSent;
     public long BytesReceived;
+
+    internal void AddSent(int bytes)
+    {
+        if (bytes <= 0) return;
+        Interlocked.Add(ref BytesSent, bytes);
+        if (Action == RuleAction.Proxy) Traffic?.Record(ProcessName, bytes, 0);
+    }
+
+    internal void AddReceived(int bytes)
+    {
+        if (bytes <= 0) return;
+        Interlocked.Add(ref BytesReceived, bytes);
+        if (Action == RuleAction.Proxy) Traffic?.Record(ProcessName, 0, bytes);
+    }
+
     public int LatencyMs { get; set; }
     public string Status { get; set; } = "Connecting";
     public string? ErrorDetail { get; set; }

@@ -49,6 +49,24 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'getTraffic' || cmd === 'clearTraffic') {
+          if (cmd === 'clearTraffic') {
+            window.writes.push(request);
+            state.usage = [];
+          }
+          const programs = state.usage ?? [];
+          const selection = programs.find(p => p.program === request.focus);
+          const last = selection?.rate ?? programs.reduce((sum, p) =>
+            ({ sent: sum.sent + p.rate.sent, received: sum.received + p.rate.received }), { sent: 0, received: 0 });
+          const history = Array.from({ length: 60 }, (_, i) => i === 59 ? last : { sent: 0, received: 0 });
+          const data = { programs, history, focus: selection?.program ?? null, elapsedSeconds: programs.length ? 3602 : 0 };
+          const reply = () => receive({ data: { reqId, data: structuredClone(data) } });
+          if (window.deferNextRead && cmd === 'getTraffic') {
+            window.deferNextRead = false;
+            window.releaseRead = reply;
+          } else queueMicrotask(reply);
+          return;
+        }
         if (cmd === 'testUdpProxy') {
           window.udpProbe = request.proxy;
           queueMicrotask(() => receive({ data: { reqId, data: { ok: true } } }));
@@ -825,4 +843,137 @@ test('no verified package disables both actions and an old selection triggers a 
   assert.deepEqual(await page.evaluate(() => window.writes.map(w => [w.cmd,w.version])), [['downloadUpdate','1.1.0']]);
   assert.match(await page.locator('#updVersionPill').innerText(), /1\.1\.0/);
   assert.equal(await page.locator('#updBtnPrimary').innerText(), 'Update now');
+});
+
+function trafficFixture() {
+  const state = fixture();
+  state.usage = [
+    { program: 'Git.exe', total: { sent: 2048, received: 1024 }, rate: { sent: 2, received: 1024 } },
+    { program: 'node.exe', total: { sent: 4, received: 2 ** 31 }, rate: { sent: 0, received: 12 } }
+  ];
+  state.connections = [
+    { id: 1, processName: 'git.exe', host: 'example.test', action: 'Proxy', destinationPort: 443 },
+    { id: 2, processName: 'not-git.exe', host: 'git.exe', action: 'Proxy', destinationPort: 80 }
+  ];
+  return state;
+}
+
+test('traffic ranks by total or speed, focuses the graph and supports keyboard inspection', async t => {
+  const page = await openRules(t, trafficFixture());
+  await page.locator('#nav-traffic').click();
+  assert.equal(await page.locator('.traffic-name').first().innerText(), 'node.exe');
+  assert.equal(await page.locator('#trafficReceived').innerText(), '2.0 GiB');
+  assert.equal(await page.locator('#trafficSent').innerText(), '2.0 KiB');
+  assert.match(await page.locator('#trafficElapsed').innerText(), /01:00:02/);
+  await page.locator('#trafficSort').selectOption('rate');
+  assert.equal(await page.locator('.traffic-name').first().innerText(), 'Git.exe');
+  await page.locator('.traffic-name').first().click();
+  assert.match(await page.locator('#trafficFocus').textContent(), /^Git\.exe/);
+  assert.equal(await page.locator('#trafficReceived').innerText(), '1.0 KiB');
+  const chart = page.locator('#trafficChart');
+  await chart.press('End');
+  assert.match(await page.locator('#trafficHint').innerText(), /1\.0 KiB\/s.*2 B\/s/);
+  await chart.press('Home');
+  assert.match(await chart.getAttribute('aria-label'), /60 秒前.*0 B\/s/);
+  await chart.press('Escape');
+  assert.equal(await page.locator('#trafficHint').isHidden(), true);
+  await page.locator('#trafficFocus').click();
+  assert.equal(await page.locator('#trafficReceived').innerText(), '2.0 GiB');
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+});
+
+test('traffic to activity uses the exact name, keeps a paused view and allows normal search again', async t => {
+  const page = await openRules(t, trafficFixture());
+  await page.locator('#nav-live').click();
+  await page.locator('#freezeActivity').click();
+  await page.locator('#liveFilterSeg .seg-opt').last().click();
+  await page.locator('#nav-traffic').click();
+  await page.locator('.traffic-activity').last().click();
+  assert.equal(await page.locator('#freezeActivity').getAttribute('aria-pressed'), 'true');
+  assert.equal(await page.locator('#activitySearch').inputValue(), '=Git.exe');
+  assert.equal(await page.locator('#activityTotal').textContent(), '1 / 2');
+  assert.match(await page.locator('#connTableBody').innerText(), /example\.test/);
+  await page.locator('#activitySearch').fill('git.exe');
+  assert.equal(await page.locator('#activityTotal').textContent(), '2 / 2');
+});
+
+test('traffic reset is explicit, leaves activity intact and ignores pre-reset replies', async t => {
+  const page = await openRules(t, trafficFixture());
+  await page.locator('#nav-traffic').click();
+  await page.locator('#resetTraffic').click();
+  await page.locator('#dlgCancelBtn').click();
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await page.evaluate(() => { window.deferNextRead = true; trafficView.refresh(); });
+  await page.waitForFunction(() => typeof window.releaseRead === 'function');
+  await page.locator('#resetTraffic').click();
+  await page.locator('#dlgOkBtn').click();
+  await page.evaluate(() => window.releaseRead());
+  assert.deepEqual(await page.evaluate(() => window.writes.map(r => r.cmd)), ['clearTraffic']);
+  assert.equal(await page.locator('#resetTraffic').isDisabled(), true);
+  assert.equal(await page.locator('#trafficRows tr').count(), 0);
+  assert.equal(await page.locator('#trafficEmpty').isVisible(), true);
+  assert.equal(await page.locator('#trafficSent').textContent(), '0 B');
+  await page.locator('#nav-live').click();
+  assert.equal(await page.locator('#activityTotal').textContent(), '2 / 2');
+});
+
+test('traffic fits in the minimum window, safely groups overflow and renders long program names as text', async t => {
+  const state = trafficFixture();
+  state.settings.language = 'en';
+  const hostile = '<img src=x onerror=alert(1)>'.repeat(6) + '.exe';
+  state.usage[0].program = hostile;
+  state.usage.push({ program: '', total: { sent: 44, received: 64 }, rate: { sent: 0, received: 0 } });
+  const page = await openRules(t, state);
+  await page.locator('#nav-traffic').click();
+  assert.equal(await page.locator('#trafficRows img').count(), 0);
+  assert.equal(await page.locator('.traffic-name').nth(1).getAttribute('title'), hostile);
+  assert.equal(await page.locator('.traffic-name').last().textContent(), 'Other apps');
+  assert.equal(await page.locator('.traffic-activity').last().isHidden(), true);
+  await page.locator('.traffic-name').last().click();
+  assert.equal(await page.locator('#trafficReceived').innerText(), '64 B');
+  await page.locator('.traffic-name').nth(1).click();
+  assert.equal(await page.locator('#trafficLimit').isVisible(), true);
+  const overflow = await page.evaluate(() =>
+    [...document.querySelectorAll('.sidebar, #tab-traffic, #tab-traffic .scroll-area, .traffic-overview, .traffic-metrics, .traffic-table td:not(:first-child)')]
+      .filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className || e.textContent));
+  assert.deepEqual(overflow, []);
+  assert.equal(await page.locator('.sidebar-footer').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight), true);
+});
+
+test('the public feature gallery loads all packaged UI previews in both languages and fits mobile widths', async t => {
+  const page = await browser.newPage({ offline: true, locale: 'zh-CN', viewport: { width: 390, height: 840 } });
+  t.after(() => page.close());
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../docs/index.html')).href);
+  page.setDefaultTimeout(2500);
+  for (const suffix of ['_cn', '']) {
+    const views = page.locator('.preview-tab');
+    assert.equal(await views.count(), 5);
+    assert.equal(await page.locator('.preview-tabs').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
+      el.getBoundingClientRect().right <= innerWidth), true);
+    for (const tab of await views.all()) {
+      const name = await tab.getAttribute('data-view');
+      await tab.click();
+      const image = page.locator('#showcaseImg');
+      assert.equal(await image.getAttribute('src'), './images/' + name + suffix + '.png');
+      assert.ok(await image.evaluate(async el => { await el.decode(); return el.naturalWidth; }) >= 880);
+    }
+    await page.locator('#langBtn').click();
+  }
+});
+
+test('the website selects the paired official installers by version and ignores unrelated assets', async t => {
+  const page = await browser.newPage({ offline: true });
+  t.after(() => page.close());
+  await page.addInitScript(() => {
+    const tag = 'v9.8.7';
+    const make = name => ({ name, size: 10000000, digest: 'sha256:' + '9'.repeat(64), state: 'uploaded',
+      browser_download_url: 'https://github.com/Zia6/pidroute/releases/download/' + tag + '/' + name });
+    const assets = [make('extra.exe'), make('old.zip'), make('PidRoute-Setup-v9.8.7-x64.exe'), make('PidRoute-Portable-v9.8.7-x64.zip')];
+    window.fetch = async () => ({ ok: true, json: async () => ({ tag_name: tag, assets }) });
+  });
+  await page.goto(pathToFileURL(path.resolve(__dirname, '../docs/index.html')).href);
+  assert.match(await page.locator('#downloadBtn').getAttribute('href'), /v9\.8\.7\/PidRoute-Setup-v9\.8\.7-x64\.exe$/);
+  assert.match(await page.locator('#portableBtn').getAttribute('href'), /v9\.8\.7\/PidRoute-Portable-v9\.8\.7-x64\.zip$/);
+  assert.match(await page.locator('#releaseNotesLink').getAttribute('href'), /\/tag\/v9\.8\.7$/);
+  assert.match(await page.locator('#downloadSha256').textContent(), /^Setup sha256:9{64}$/);
 });

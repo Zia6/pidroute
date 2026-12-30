@@ -429,7 +429,7 @@ public sealed partial class MainForm : Form
                     Directory.CreateDirectory(_screenshotDir);
                     await Task.Delay(550);
                     string suffix = _demoMode && _demoLang == "zh" ? "_cn" : "";
-                    foreach (var (tab, baseName) in new[] { ("rules", "rules"), ("proxies", "proxies"), ("live", "activity") })
+                    foreach (var (tab, baseName) in new[] { ("rules", "rules"), ("proxies", "proxies"), ("live", "activity"), ("traffic", "traffic") })
                     {
                         await _webView.CoreWebView2.ExecuteScriptAsync($"switchTab('{tab}')");
                         await Task.Delay(220);
@@ -1016,6 +1016,11 @@ public sealed partial class MainForm : Form
                 }
                 break;
             }
+
+            case "getTraffic":
+            case "clearTraffic":
+                ReplyWithTraffic(reqId, msg, cmd == "clearTraffic");
+                break;
 
             case "clearConnections":
                 _engine.ClearConnections();

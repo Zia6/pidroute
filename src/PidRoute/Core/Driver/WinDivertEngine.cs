@@ -40,6 +40,7 @@ public sealed partial class WinDivertEngine : IDisposable
     private readonly DnsSnooper _dnsSnooper = new();
     private readonly LocalRelayServer _relay;
     private readonly AppLogger _logger;
+    internal TrafficMeter Traffic { get; } = new();
     private readonly ConcurrentQueue<ConnectionRecord> _recentConnections = new();
     private readonly object _treeSnapshotLock = new();
     private Dictionary<string, RuleProcessTreeSummary> _cachedRuleTrees = new();
@@ -856,6 +857,7 @@ public sealed partial class WinDivertEngine : IDisposable
         var rec = new ConnectionRecord
         {
             Id = Interlocked.Increment(ref _nextConnId),
+            Traffic = Traffic,
             Time = DateTime.Now.ToString("HH:mm:ss"),
             Pid = pid,
             ProcessCreationFileTime = eval.LeafProcess?.CreationFileTime ?? 0,

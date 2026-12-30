@@ -13,6 +13,8 @@ internal static class UpdateChecks
         {
             var html = document.ReadToEnd();
             check(html.Contains("updBtnDownload") && html.Contains("id=\"rulesContainer\"") &&
+                  html.Contains("const trafficView =") && html.Contains(".traffic-chart") &&
+                  !html.Contains("src=\"traffic.js\"") && !html.Contains("href=\"traffic.css\"") &&
                   ClientPage.IsDocument(ClientPage.Url) && !ClientPage.IsDocument("about:blank") &&
                   !ClientPage.IsDocument(ClientPage.Url + "?page=1") && !ClientPage.IsDocument(null),
                 "Packaged UI is embedded and the native bridge accepts only its exact document");

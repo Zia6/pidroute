@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace PidRoute;
 
 /// <summary>The app's only interactive document. Serve a fresh stream from the
@@ -14,9 +16,23 @@ internal static class ClientPage
 
     internal static bool IsDocument(string? url) => string.Equals(url, Url, StringComparison.Ordinal);
 
-    internal static Stream Open() =>
-        typeof(ClientPage).Assembly.GetManifestResourceStream("PidRoute.UI.index.html")
-        ?? throw new InvalidDataException("PidRoute user interface was not embedded in the application.");
+    // Keep the source UI usable by the offline browser tests. Inline the exact same
+    // assets in production so no additional URL needs permission to access the bridge.
+    internal static Stream Open()
+    {
+        static string Read(string name)
+        {
+            using var resource = typeof(ClientPage).Assembly.GetManifestResourceStream($"PidRoute.UI.{name}")
+                ?? throw new InvalidDataException($"Missing embedded interface resource {name}.");
+            using var reader = new StreamReader(resource, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+
+        var html = Read("index.html")
+            .Replace("<link rel=\"stylesheet\" href=\"traffic.css\">", $"<style>{Read("traffic.css")}</style>")
+            .Replace("<script src=\"traffic.js\"></script>", $"<script>{Read("traffic.js")}</script>");
+        return new MemoryStream(Encoding.UTF8.GetBytes(html), writable: false);
+    }
 
     internal static bool CanOpenLink(string? link)
     {
