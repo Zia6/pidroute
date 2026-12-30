@@ -1,0 +1,35 @@
+namespace PidRoute;
+
+/// <summary>The app's only interactive document. Serve a fresh stream from the
+/// installed assembly, without a writable runtime UI folder or external assets.</summary>
+internal static class ClientPage
+{
+    internal const string Url = "https://pidroute.local/index.html";
+    internal const string Headers =
+        "Content-Type: text/html; charset=utf-8\r\n" +
+        "Cache-Control: no-store\r\n" +
+        "X-Content-Type-Options: nosniff\r\n" +
+        "Content-Security-Policy: default-src 'none'; img-src data:; style-src 'unsafe-inline'; " +
+        "script-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+    internal static bool IsDocument(string? url) => string.Equals(url, Url, StringComparison.Ordinal);
+
+    internal static Stream Open() =>
+        typeof(ClientPage).Assembly.GetManifestResourceStream("PidRoute.UI.index.html")
+        ?? throw new InvalidDataException("PidRoute user interface was not embedded in the application.");
+
+    internal static bool CanOpenLink(string? link)
+    {
+        if (!Uri.TryCreate(link, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            !uri.IsDefaultPort || !string.IsNullOrEmpty(uri.UserInfo)) return false;
+
+        string? root = uri.Host switch
+        {
+            "github.com" => "/Zia6/pidroute",
+            "zia6.github.io" => "/pidroute",
+            _ => null
+        };
+        return root is not null && (uri.AbsolutePath.Equals(root, StringComparison.OrdinalIgnoreCase) ||
+            uri.AbsolutePath.StartsWith(root + "/", StringComparison.OrdinalIgnoreCase));
+    }
+}

@@ -100,6 +100,7 @@ public static class SelfTestSuite
 
         // 11. UpdateService SemVer comparison, SHA-256 package integrity & HTTP Range resumable download
         TestUpdateServiceSemVerAndSha256(Check);
+        await UpdateChecks.RunAsync(Check).ConfigureAwait(false);
         await TestUpdateResumableRangeDownloadAsync(Check).ConfigureAwait(false);
 
         // 12. Visual Process Tree: ancestry breadcrumbs, 60s ghost retention, overrides & unmanaged preview

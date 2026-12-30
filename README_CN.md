@@ -63,8 +63,13 @@ Windows 应用与命令行工具可能忽略系统代理及 `HTTP_PROXY` / `HTTP
 
 | 发行版本 | 安装包文件名 | 适用场景 |
 | :--- | :--- | :--- |
-| **Windows 标准安装版（推荐）** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | 自动安装至 `C:\Program Files\PidRoute`，注册开始菜单/桌面快捷方式与系统卸载项，支持可选免弹窗开机自启与应用内 SHA-256 校验一键静默更新。 |
+| **Windows 标准安装版（推荐）** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | 自动安装至 `C:\Program Files\PidRoute`，注册开始菜单/桌面快捷方式与系统卸载项，可选登录自启，应用内安装前校验 SHA-256。 |
 | **独立绿色便携版** | [`PidRoute-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/pidroute/releases/latest) | 内嵌单文件打包（仅含 `PidRoute.exe`、`WinDivert.dll`、`WinDivert64.sys` 及许可声明），解压即用，无需安装 `.NET` 运行时。 |
+
+**检查、下载和安装可以分开。** 在左下角点「检查更新」。从 v0.17 起，可选「仅下载」，程序会把通过 SHA-256 校验的更新包放进本机临时缓存，保持当前版本运行。之后点「安装并重启」时会再次校验。缓存被清理后会重新下载。也可以直接选择「立即更新」。
+
+- 首次运行分流引擎或从普通权限进程安装时，Windows 可能需要你确认权限。开机检查更新不会自动安装。安装包准备写入文件时会请求 PidRoute 退出，等不到正常退出就中止升级。其他软件使用的 WinDivert 服务不会被强制停止。
+- 便携版更新要求目录可写。驱动文件一致时，程序会用新文件替换当前程序，把上一份保留为 `PidRoute.exe.previous`。如果新进程无法启动，将尝试恢复上一份。驱动变化时，请将完整 ZIP 解压到新目录。
 
 ### 2. 配置代理服务器
 

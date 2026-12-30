@@ -175,7 +175,8 @@ public sealed partial class MainForm : Form
         menu.Items.Add("Check for Updates / 检查更新", null, async (_, _) =>
         {
             ShowMainWindow();
-            await CheckAndNotifyUpdateAsync(manualTrigger: true);
+            if (_webView.CoreWebView2 is { } core && ClientPage.IsDocument(core.Source))
+                await core.ExecuteScriptAsync("void triggerManualUpdateCheck();");
         });
         menu.Items.Add("Quit / 彻底退出", null, (_, _) => ExitApplication());
 
@@ -399,28 +400,24 @@ public sealed partial class MainForm : Form
         await _webView.EnsureCoreWebView2Async(env);
 
         _webView.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
-        _webView.CoreWebView2.Settings.AreDevToolsEnabled = true;
-        _webView.CoreWebView2.Settings.IsStatusBarEnabled = false;
-
-        string uiFolder = Path.Combine(AppContext.BaseDirectory, "UI");
-        if (!File.Exists(Path.Combine(uiFolder, "index.html")))
+        var core = _webView.CoreWebView2;
+        core.Settings.AreDevToolsEnabled = false;
+        core.Settings.IsStatusBarEnabled = false;
+        core.Settings.AreHostObjectsAllowed = false;
+        core.Settings.AreDefaultScriptDialogsEnabled = false;
+        core.NavigationStarting += (_, ev) => ev.Cancel = !ClientPage.IsDocument(ev.Uri);
+        core.FrameNavigationStarting += (_, ev) => ev.Cancel = true;
+        core.NewWindowRequested += (_, ev) => ev.Handled = true;
+        core.PermissionRequested += (_, ev) => ev.State = CoreWebView2PermissionState.Deny;
+        core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+        core.WebResourceRequested += (_, ev) =>
         {
-            uiFolder = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "PidRoute", "RuntimeUI");
-            Directory.CreateDirectory(uiFolder);
-            using var resStream = typeof(MainForm).Assembly.GetManifestResourceStream("PidRoute.UI.index.html");
-            if (resStream is not null)
-            {
-                using var outFs = File.Create(Path.Combine(uiFolder, "index.html"));
-                resStream.CopyTo(outFs);
-            }
-        }
-
-        _webView.CoreWebView2.SetVirtualHostNameToFolderMapping(
-            "pidroute.local",
-            uiFolder,
-            CoreWebView2HostResourceAccessKind.Allow);
+            bool page = ClientPage.IsDocument(ev.Request.Uri) && ev.Request.Method == "GET" &&
+                ev.ResourceContext == CoreWebView2WebResourceContext.Document;
+            ev.Response = page
+                ? env.CreateWebResourceResponse(ClientPage.Open(), 200, "OK", ClientPage.Headers)
+                : env.CreateWebResourceResponse(null, 404, "Not found", "Cache-Control: no-store");
+        };
 
         _webView.CoreWebView2.WebMessageReceived += OnWebMessageReceived;
         if (_screenshotDir is not null)
@@ -472,7 +469,7 @@ public sealed partial class MainForm : Form
         await ObserveNetworkAsync(startup: true);
         if (_networkStopped) return;
         SetNetworkTimer();
-        _webView.CoreWebView2.Navigate("https://pidroute.local/index.html");
+        _webView.CoreWebView2.Navigate(ClientPage.Url);
 
         if (_screenshotDir is null && !_keepStopped &&
             !Environment.GetCommandLineArgs().Contains("--keep-stopped", StringComparer.OrdinalIgnoreCase) &&
@@ -490,45 +487,17 @@ public sealed partial class MainForm : Form
 
         if (_screenshotDir is null && !_demoMode && _settings.AutoCheckUpdates)
         {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(3000).ConfigureAwait(false);
-                await CheckAndNotifyUpdateAsync(manualTrigger: false).ConfigureAwait(false);
-            });
+            await Task.Delay(3000);
+            if (!IsDisposed && !_allowExit && _settings.AutoCheckUpdates && _latestUpdate is null)
+                await CheckAndNotifyUpdateAsync(manualTrigger: false);
         }
-    }
-
-    private async Task<UpdateCheckResult> CheckAndNotifyUpdateAsync(bool manualTrigger)
-    {
-        var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
-        var res = await UpdateService.CheckForUpdatesAsync(defPx).ConfigureAwait(false);
-        _latestUpdate = res;
-
-        if (!IsDisposed)
-        {
-            BeginInvoke(() =>
-            {
-                SendReply("push", BuildFullState());
-                if (res.Ok && res.HasUpdate && !manualTrigger && _trayIcon.Visible)
-                {
-                    string title = _settings.Language == "en"
-                        ? $"PidRoute v{res.LatestVersion} Available"
-                        : $"发现 PidRoute 新版本 v{res.LatestVersion}";
-                    string body = _settings.Language == "en"
-                        ? "Click to view release notes and install with 1 click."
-                        : "点击打开主界面查看更新内容并一键升级。";
-                    _trayIcon.ShowBalloonTip(4500, title, body, ToolTipIcon.Info);
-                }
-            });
-        }
-
-        return res;
     }
 
     private async void OnWebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
         try
         {
+            if (!ClientPage.IsDocument(e.Source) || !ClientPage.IsDocument(_webView.CoreWebView2?.Source)) return;
             using var doc = JsonDocument.Parse(e.WebMessageAsJson);
             var root = doc.RootElement;
             if (root.ValueKind == JsonValueKind.String)
@@ -1101,42 +1070,15 @@ public sealed partial class MainForm : Form
                 break;
             }
 
+            case "downloadUpdate":
             case "installUpdate":
-            {
-                if (_latestUpdate is null || !_latestUpdate.HasUpdate)
-                {
-                    SendReply(reqId, new { ok = false, error = "No pending update available." });
-                    break;
-                }
-
-                try
-                {
-                    var defPx = RoutingPolicyService.ResolveProxy(_settings, null).Proxy;
-                    SendReply("updateProgress", new { percent = 1, stage = "downloading" });
-                    string verifiedPath = await UpdateService.DownloadAndVerifyUpdateAsync(
-                        _latestUpdate,
-                        defPx,
-                        pct => SendReply("updateProgress", new { percent = pct, stage = pct >= 99 ? "verifying" : "downloading" }));
-
-                    SendReply("updateProgress", new { percent = 100, stage = "launching" });
-                    UpdateService.LaunchVerifiedUpdate(verifiedPath, _latestUpdate.IsInstalledEdition, _engine.IsRunning);
-                    SendReply(reqId, new { ok = true });
-                    await Task.Delay(250);
-                    ExitApplication();
-                }
-                catch (Exception ex)
-                {
-                    _engine.AddLog($"[Update Error] {ex.Message}");
-                    SendReply(reqId, new { ok = false, error = ex.Message });
-                }
+                await TransferUpdateAsync(reqId, msg, install: cmd == "installUpdate");
                 break;
-            }
 
             case "openExternalUrl":
             {
                 string url = msg.TryGetProperty("url", out var up) ? (up.GetString() ?? "") : "";
-                if (url.StartsWith("https://github.com/Zia6/pidroute", StringComparison.OrdinalIgnoreCase) ||
-                    url.StartsWith("https://zia6.github.io/pidroute", StringComparison.OrdinalIgnoreCase))
+                if (ClientPage.CanOpenLink(url))
                 {
                     try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
                 }
@@ -1498,8 +1440,8 @@ public sealed partial class MainForm : Form
             {
                 BeginInvoke(() =>
                 {
-                    if (!IsDisposed && _webView.CoreWebView2 is not null)
-                        _webView.CoreWebView2.PostWebMessageAsJson(json);
+                    if (!IsDisposed && _webView.CoreWebView2 is { } web && ClientPage.IsDocument(web.Source))
+                        web.PostWebMessageAsJson(json);
                 });
             }
             catch (ObjectDisposedException) { }
@@ -1507,8 +1449,8 @@ public sealed partial class MainForm : Form
             return;
         }
 
-        if (_webView.CoreWebView2 is not null)
-            _webView.CoreWebView2.PostWebMessageAsJson(json);
+        if (_webView.CoreWebView2 is { } view && ClientPage.IsDocument(view.Source))
+            view.PostWebMessageAsJson(json);
     }
 
     private void RelaunchAsAdmin()

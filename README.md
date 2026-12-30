@@ -63,8 +63,13 @@ Grab the latest build from **[GitHub Releases](https://github.com/Zia6/pidroute/
 
 | Edition | Package | Best For |
 | :--- | :--- | :--- |
-| **Windows Installer (Recommended)** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | Installs to `C:\Program Files\PidRoute`, adds Start Menu / Desktop shortcuts, optional silent logon autostart, and 1-click in-app SHA-256 self-updates. |
+| **Windows Installer (Recommended)** | [`PidRoute-Setup-vX.Y.Z-x64.exe`](https://github.com/Zia6/pidroute/releases/latest) | Installs to `C:\Program Files\PidRoute`, adds Start Menu / Desktop shortcuts, optional startup at sign-in and in-app updates verified with SHA-256. |
 | **Standalone Portable ZIP** | [`PidRoute-Portable-vX.Y.Z-x64.zip`](https://github.com/Zia6/pidroute/releases/latest) | Self-contained single-file `PidRoute.exe` + `WinDivert.dll` + `WinDivert64.sys` (no `.NET` runtime installation required). |
+
+**Check now and install later.** From v0.17, choose **Check for updates → Download only** to verify a release with SHA-256 and cache it locally without installing or restarting. **Install & restart** verifies the package again and downloads it again if the cache was cleared. **Update now** still performs both steps.
+
+- Windows can request consent when starting the routing engine or installing from a standard process. Startup checks do not install releases. Setup asks PidRoute to exit only when preparing to install. It stops the upgrade if the app remains busy and leaves the shared WinDivert service alone.
+- Portable updates need a writable directory and matching driver files. The previous program is kept as `PidRoute.exe.previous`. If the replacement cannot be launched, the updater attempts to restore it. Extract the entire ZIP into a new directory when drivers change.
 
 ### 2. Configure Your Proxy Server
 

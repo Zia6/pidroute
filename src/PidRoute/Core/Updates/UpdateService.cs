@@ -22,7 +22,8 @@ public sealed record UpdateCheckResult(
     long AssetSizeBytes,
     string? ExpectedSha256,
     bool IsInstalledEdition,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    bool IsPrepared = false);
 
 /// <summary>
 /// Privacy-respecting, proxy-aware GitHub Releases update checker and SHA-256-verified self-upgrader.
@@ -45,7 +46,7 @@ public static class UpdateService
     public static string GetCurrentVersionString()
     {
         var ver = typeof(UpdateService).Assembly.GetName().Version;
-        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.16.0";
+        return ver is not null ? $"{ver.Major}.{ver.Minor}.{ver.Build}" : "0.17.0";
     }
 
     public static bool IsInstalledEdition()
@@ -76,7 +77,7 @@ public static class UpdateService
                 : "https://github.com/Zia6/pidroute/releases/latest";
             string body = root.TryGetProperty("body", out var bodyProp) ? (bodyProp.GetString() ?? "") : "";
 
-            string targetExt = installed ? ".exe" : ".zip";
+            string expectedName = ReleaseFileName(latestVer, installed);
             string? assetName = null;
             string? downloadUrl = null;
             long assetSize = 0;
@@ -87,7 +88,7 @@ public static class UpdateService
                 foreach (var asset in assetsProp.EnumerateArray())
                 {
                     string name = asset.TryGetProperty("name", out var np) ? (np.GetString() ?? "") : "";
-                    if (!name.EndsWith(targetExt, StringComparison.OrdinalIgnoreCase))
+                    if (name != expectedName)
                         continue;
 
                     assetName = name;
@@ -110,7 +111,7 @@ public static class UpdateService
             }
 
             bool newer = IsNewerVersion(currentVer, latestVer);
-            return new UpdateCheckResult(
+            var result = new UpdateCheckResult(
                 Ok: true,
                 HasUpdate: newer,
                 CurrentVersion: currentVer,
@@ -122,6 +123,9 @@ public static class UpdateService
                 AssetSizeBytes: assetSize,
                 ExpectedSha256: sha256,
                 IsInstalledEdition: installed);
+            if (!newer) return result;
+            if (!IsOfficialPackage(result)) return result with { AssetDownloadUrl = null };
+            return result with { IsPrepared = await Task.Run(() => IsPrepared(result), ct).ConfigureAwait(false) };
         }
         catch (Exception ex)
         {
@@ -154,7 +158,13 @@ public static class UpdateService
         if (string.IsNullOrWhiteSpace(update.ExpectedSha256))
             throw new InvalidOperationException("Release asset is missing a SHA-256 digest; refusing unverified self-upgrade.");
 
-        string stageDir = customStageDir ?? Path.Combine(Path.GetTempPath(), "PidRoute", "Updates");
+        if (update.AssetName != ReleaseFileName(update.LatestVersion, update.IsInstalledEdition) ||
+            Path.GetFileName(update.AssetName) != update.AssetName ||
+            (customStageDir is null && !IsOfficialPackage(update)))
+            throw new InvalidDataException("Unexpected release asset or version.");
+        string stageDir = customStageDir ?? UpdatesDirectory;
+        RejectLink(Path.GetDirectoryName(stageDir)!);
+        RejectLink(stageDir);
         Directory.CreateDirectory(stageDir);
 
         string safeFileName = Path.GetFileName(update.AssetName);
@@ -163,8 +173,11 @@ public static class UpdateService
         // Deterministic .part path per target SHA-256 so even manual UI retries resume from existing bytes on disk
         string partPath = $"{finalPath}.{digestTag}.part";
 
-        // Reuse already downloaded package if its SHA-256 already matches
-        if (File.Exists(finalPath) && VerifyFileSha256(finalPath, update.ExpectedSha256))
+        RejectLink(finalPath);
+        RejectLink(partPath);
+        // Reuse a verified local package without contacting the CDN.
+        if (File.Exists(finalPath) && new FileInfo(finalPath).Length == update.AssetSizeBytes &&
+            VerifyFileSha256(finalPath, update.ExpectedSha256))
         {
             if (customStageDir is null)
                 AppLogger.Shared.Info($"[Updater] Reusing cached SHA-256 verified package: {finalPath}");
@@ -181,7 +194,8 @@ public static class UpdateService
             ct,
             customStageDir).ConfigureAwait(false);
 
-        if (!VerifyFileSha256(partPath, update.ExpectedSha256))
+        if ((update.AssetSizeBytes > 0 && new FileInfo(partPath).Length != update.AssetSizeBytes) ||
+            !VerifyFileSha256(partPath, update.ExpectedSha256))
         {
             try { File.Delete(partPath); } catch { }
             throw new CryptographicException("Downloaded update package failed SHA-256 integrity verification.");
@@ -194,55 +208,100 @@ public static class UpdateService
         return finalPath;
     }
 
-    public static void LaunchVerifiedUpdate(string verifiedPackagePath, bool isInstalledEdition, bool engineRunning)
+    private static string UpdatesDirectory => Path.Combine(Path.GetTempPath(), "PidRoute", "Updates");
+
+    private static string ReleaseFileName(string version, bool installed) => installed
+        ? $"PidRoute-Setup-v{version}-x64.exe" : $"PidRoute-Portable-v{version}-x64.zip";
+
+    internal static bool IsOfficialPackage(UpdateCheckResult result)
     {
-        if (isInstalledEdition && verifiedPackagePath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+        string version = result.LatestVersion;
+        if (!result.Ok || !result.HasUpdate || !Version.TryParse(version, out var parsed) ||
+            parsed.Build < 0 || parsed.Revision >= 0 || parsed.ToString() != version ||
+            !IsNewerVersion(result.CurrentVersion, version)) return false;
+        string expected = ReleaseFileName(version, result.IsInstalledEdition);
+        return result.AssetName == expected && result.AssetSizeBytes > 0 &&
+            result.AssetDownloadUrl == $"{OfficialReleaseDownloadPrefix}v{version}/{expected}" &&
+            ParseSha256Digest(result.ExpectedSha256) is not null;
+    }
+
+    internal static bool MatchesSelection(UpdateCheckResult result, string? version, string? digest) =>
+        IsOfficialPackage(result) && result.LatestVersion == version &&
+        ParseSha256Digest(result.ExpectedSha256) == ParseSha256Digest(digest);
+
+    private static void RejectLink(string path)
+    {
+        if ((File.Exists(path) || Directory.Exists(path)) &&
+            File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("The update cache path is redirected.");
+    }
+
+    internal static bool IsPrepared(UpdateCheckResult result, string? stageDirectory = null)
+    {
+        if (!IsOfficialPackage(result)) return false;
+        string folder = stageDirectory ?? UpdatesDirectory;
+        string file = Path.Combine(folder, result.AssetName!);
+        try
         {
-            var psi = new ProcessStartInfo
+            if (!File.Exists(file)) return false;
+            RejectLink(Path.GetDirectoryName(folder)!);
+            RejectLink(folder);
+            RejectLink(file);
+            return new FileInfo(file).Length == result.AssetSizeBytes && VerifyFileSha256(file, result.ExpectedSha256!);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    internal static ProcessStartInfo StartInfo(string path, bool installed, bool engineRunning, bool elevated)
+    {
+        var start = new ProcessStartInfo { FileName = path, UseShellExecute = false };
+        if (installed)
+        {
+            start.Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCLOSEAPPLICATIONS /AUTOLAUNCH" +
+                (engineRunning ? "" : " /KEEPSTOPPED");
+            if (!elevated)
             {
-                FileName = verifiedPackagePath,
-                Arguments = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /AUTOLAUNCH" + (engineRunning ? "" : " /KEEPSTOPPED"),
-                UseShellExecute = true,
-                Verb = "runas"
-            };
-            Process.Start(psi);
-            return;
+                // Only after the user explicitly selects installation.
+                start.UseShellExecute = true;
+                start.Verb = "runas";
+            }
+        }
+        else
+        {
+            start.ArgumentList.Add("--relaunch");
+            start.ArgumentList.Add("--wait-for-instance");
+            start.ArgumentList.Add(engineRunning ? "--autostart" : "--keep-stopped");
+        }
+        return start;
+    }
+
+    internal static void LaunchVerifiedUpdate(string verifiedPackagePath, UpdateCheckResult result, bool engineRunning)
+    {
+        if (!IsOfficialPackage(result) || result.IsInstalledEdition != IsInstalledEdition() ||
+            verifiedPackagePath != Path.Combine(UpdatesDirectory, result.AssetName!))
+            throw new InvalidDataException("Selected release changed. Check for updates again.");
+
+        // Verify again under an open read handle that excludes concurrent writes
+        // and deletion through the launch or archive extraction.
+        RejectLink(verifiedPackagePath);
+        using var source = new FileStream(verifiedPackagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (source.Length != result.AssetSizeBytes ||
+            !Convert.ToHexString(SHA256.HashData(source)).Equals(ParseSha256Digest(result.ExpectedSha256), StringComparison.OrdinalIgnoreCase))
+            throw new CryptographicException("Update package integrity check failed.");
+
+        void Start(string path)
+        {
+            var info = StartInfo(path, result.IsInstalledEdition, engineRunning, Driver.WinDivertEngine.IsAdministrator());
+            using var process = Process.Start(info) ?? throw new IOException("The update could not start.");
         }
 
-        if (verifiedPackagePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
+        if (result.IsInstalledEdition) Start(verifiedPackagePath);
+        else
         {
-            string extractDir = Path.Combine(Path.GetTempPath(), "PidRoute", "Updates", "portable_" + Guid.NewGuid().ToString("N")[..8]);
-            Directory.CreateDirectory(extractDir);
-            ZipFile.ExtractToDirectory(verifiedPackagePath, extractDir, overwriteFiles: true);
-
-            string? extractedExe = Directory.GetFiles(extractDir, "PidRoute.exe", SearchOption.AllDirectories).FirstOrDefault()
-                ?? throw new FileNotFoundException("PidRoute.exe not found inside portable archive.");
-
-            string targetDir = (Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory).TrimEnd('\\');
-            string targetExe = Path.Combine(targetDir, "PidRoute.exe");
-            int currentPid = Environment.ProcessId;
-
-            string scriptPath = Path.Combine(Path.GetTempPath(), "PidRoute", "Updates", $"apply_portable_{currentPid}.ps1");
-            string psScript = $@"
-$ErrorActionPreference = 'Stop'
-for ($i = 0; $i -lt 40; $i++) {{
-    if (-not (Get-Process -Id {currentPid} -ErrorAction SilentlyContinue)) {{ break }}
-    Start-Sleep -Milliseconds 250
-}}
-if (Get-Process -Id {currentPid} -ErrorAction SilentlyContinue) {{ throw 'PidRoute did not exit' }}
-Copy-Item -LiteralPath '{extractedExe.Replace("'", "''")}' -Destination '{targetExe.Replace("'", "''")}' -Force
-Start-Process -FilePath '{targetExe.Replace("'", "''")}' -ArgumentList '--relaunch','{(engineRunning ? "--autostart" : "--keep-stopped")}'
-Remove-Item -LiteralPath '{extractDir.Replace("'", "''")}' -Recurse -Force
-";
-            File.WriteAllText(scriptPath, psScript, Encoding.UTF8);
-
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{scriptPath}\"",
-                CreateNoWindow = true,
-                UseShellExecute = false
-            });
+            source.Position = 0;
+            using var zip = new ZipArchive(source, ZipArchiveMode.Read);
+            var path = Environment.ProcessPath ?? throw new FileNotFoundException("Missing executable path.");
+            PortableUpdate.Apply(zip, path, result.LatestVersion, () => Start(path));
         }
     }
 

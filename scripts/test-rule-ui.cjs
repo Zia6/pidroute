@@ -83,6 +83,20 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data } }));
           return;
         }
+        if (cmd === 'downloadUpdate' || cmd === 'installUpdate') {
+          window.writes.push(request);
+          const changed = request.version !== state.latestUpdate.latestVersion ||
+            request.sha256 !== state.latestUpdate.expectedSha256;
+          if (!changed) state.latestUpdate.isPrepared = true;
+          const data = { ok: !changed && cmd === 'downloadUpdate', changed,
+            canceled: !changed && cmd === 'installUpdate', update: state.latestUpdate };
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
+          return;
+        }
+        if (cmd === 'checkUpdate') {
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone({ update: state.latestUpdate, state }) } }));
+          return;
+        }
         if (cmd === 'getNetworkProfiles') {
           const data = { ok: true, revision: state.revision, options: state.localOptions, networks: state.localNetworks };
           queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
@@ -755,4 +769,60 @@ test('network changes reject an outdated editor and deleting a profile discloses
   await page.evaluate(() => { deleteCurrentProfile(); });
   assert.match(await page.locator('#dialogModal').innerText(), /解除 1 个网络/);
   assert.equal(await page.evaluate(() => window.writes.length), 1);
+});
+
+function updateFixture() {
+  const state = fixture();
+  state.isAdmin = false;
+  state.appVersion = '1.0.0';
+  state.latestUpdate = { ok: true, hasUpdate: true, latestVersion: '1.1.0', currentVersion: '1.0.0',
+    expectedSha256: 'a'.repeat(64), assetName: 'PidRoute-Setup-v1.1.0-x64.exe', assetSizeBytes: 12,
+    isInstalledEdition: true, assetDownloadUrl: 'https://github.com/Zia6/pidroute/releases/download/v1.1.0/PidRoute-Setup-v1.1.0-x64.exe',
+    releaseNotes: '### News\n- UI <script>test</script>' };
+  return state;
+}
+
+test('download only never launches an installer and a canceled install keeps a reusable package', async t => {
+  const state = updateFixture();
+  const page = await openRules(t, state);
+  await page.evaluate(() => triggerManualUpdateCheck());
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  assert.match(await page.locator('#updActionHint').innerText(), /不安装.*确认权限/);
+  assert.equal(await page.locator('#updNotesBox script').count(), 0);
+  await page.locator('#updBtnDownload').click();
+  await page.locator('#updBtnDownload').waitFor({ state: 'hidden' });
+  assert.match(await page.locator('#updActionHint').innerText(), /已下载并校验/);
+  assert.equal(await page.locator('#updBtnPrimary').innerText(), '安装并重启');
+  await page.locator('#updBtnSecondary').click();
+  assert.deepEqual(await page.evaluate(() => window.writes.map(w => w.cmd)), ['downloadUpdate']);
+  await page.evaluate(() => openUpdateModal());
+  await page.locator('#updBtnPrimary').click();
+  assert.match(await page.locator('#updActionHint').innerText(), /已取消安装/);
+  const writes = await page.evaluate(() => window.writes);
+  assert.equal(writes[1].cmd, 'installUpdate');
+  assert.equal(writes[1].version, '1.1.0');
+  assert.equal(writes[1].sha256, state.latestUpdate.expectedSha256);
+  assert.equal(await page.locator('#updBtnSecondary').isEnabled(), true);
+});
+
+test('no verified package disables both actions and an old selection triggers a check without installing', async t => {
+  const state = updateFixture();
+  state.settings.language = 'en';
+  const page = await openRules(t, state);
+  await page.evaluate(() => {
+    appState.latestUpdate.expectedSha256 = null;
+    openUpdateModal();
+  });
+  assert.equal(await page.locator('#updBtnPrimary').isEnabled(), false);
+  assert.equal(await page.locator('#updBtnDownload').isVisible(), false);
+  await page.evaluate(() => {
+    appState.latestUpdate.expectedSha256 = 'b'.repeat(64);
+    openUpdateModal();
+    appState.latestUpdate.latestVersion = '1.2.0';
+  });
+  await page.locator('#updBtnDownload').click();
+  await page.locator('#updBtnDownload').waitFor();
+  assert.deepEqual(await page.evaluate(() => window.writes.map(w => [w.cmd,w.version])), [['downloadUpdate','1.1.0']]);
+  assert.match(await page.locator('#updVersionPill').innerText(), /1\.1\.0/);
+  assert.equal(await page.locator('#updBtnPrimary').innerText(), 'Update now');
 });

@@ -2315,12 +2315,13 @@
           </div>
           <div class="upd-kv-row">
             <span id="updKvSecKey" class="upd-kv-key">安全与更新校验</span>
-            <span class="upd-kv-val mono" style="color:var(--accent-emerald);">DPAPI · SHA-256 Verified</span>
+            <span class="upd-kv-val mono" style="color:var(--accent-emerald);">DPAPI · SHA-256</span>
           </div>
         </div>
 
         <!-- New update release notes & hash -->
         <div id="updNewReleaseBody" style="display:none;flex-direction:column;gap:10px;">
+          <div id="updActionHint" class="rule-hint" role="status"></div>
           <div id="updNotesBox" class="upd-notes-list"></div>
           <div id="updShaBox" class="mono" style="font-size:10.5px;color:var(--text-faint);background:rgba(255,255,255,0.02);padding:6px 10px;border-radius:7px;border:1px solid var(--border-hairline);word-break:break-all;"></div>
         </div>
@@ -2340,10 +2341,11 @@
         </div>
       </div>
 
-      <div class="modal-foot" style="justify-content:space-between;background:rgba(0,0,0,0.18);">
+      <div class="modal-foot" style="justify-content:space-between;flex-wrap:wrap;background:rgba(0,0,0,0.18);">
         <button id="updBtnGithub" class="btn" onclick="openUpdateReleasePage()" style="color:var(--text-secondary);">查看更新日志 ↗</button>
         <div style="display:flex;gap:8px;">
-          <button id="updBtnSecondary" class="btn" style="display:none;" onclick="closeModal('updateModal')">稍后</button>
+          <button id="updBtnSecondary" class="btn" style="display:none;" onclick="if(!isInstallingUpdate)closeModal('updateModal')">稍后</button>
+          <button id="updBtnDownload" class="btn" style="display:none;" onclick="transferUpdate(false)">仅下载</button>
           <button id="updBtnPrimary" class="btn btn-primary" onclick="onUpdateModalPrimaryClick()">完成</button>
         </div>
       </div>
@@ -3644,7 +3646,7 @@
     const editSvg = `<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`;
     box.innerHTML = indexed.map(({ r, idx }) => {
       const iconHtml = r.iconDataUrl
-        ? `<img src="${r.iconDataUrl}" alt="" />`
+        ? `<img src="${escapeHtml(r.iconDataUrl)}" alt="" />`
         : `<span>${escapeHtml((r.displayName || r.processName || 'A')[0].toUpperCase())}</span>`;
       const transport = transportLabel(r);
       const blocked = r.action === 'Proxy' && r.transport && r.transport !== 'Tcp' && proxyForRule(r)?.protocol !== 'Socks5';
@@ -4349,6 +4351,7 @@
   }
 
   let updateModalAction = 'close';
+  let updateSelection = null;
 
   function formatReleaseNotesHtml(markdown) {
     const lines = String(markdown || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
@@ -4380,6 +4383,10 @@
     const btnGh = document.getElementById('updBtnGithub');
     const btnSec = document.getElementById('updBtnSecondary');
     const btnPri = document.getElementById('updBtnPrimary');
+    const download = document.getElementById('updBtnDownload');
+    download.style.display = 'none';
+    download.disabled = btnSec.disabled = false;
+    updateSelection = null;
 
     document.getElementById('updKvVerKey').textContent = isEn ? 'Installed Version' : '当前已装版本';
     document.getElementById('updKvDrvKey').textContent = isEn ? 'Packet Driver' : '内核驱动引擎';
@@ -4437,8 +4444,20 @@
       document.getElementById('updShaBox').textContent = upd.expectedSha256 ? `SHA-256 · ${upd.expectedSha256}` : '';
       btnSec.style.display = 'inline-flex';
       btnSec.textContent = isEn ? 'Later' : '稍后';
-      btnPri.disabled = !upd.assetDownloadUrl || !upd.expectedSha256;
-      btnPri.textContent = isEn ? 'Download & Update' : '一键下载并升级';
+      const canUpdate = !!(upd.assetDownloadUrl && upd.expectedSha256);
+      const ready = !!upd.isPrepared;
+      updateSelection = canUpdate ? { version: upd.latestVersion, sha256: upd.expectedSha256 } : null;
+      btnPri.disabled = !canUpdate;
+      btnPri.textContent = ready ? (isEn ? 'Install & restart' : '安装并重启') : (isEn ? 'Update now' : '立即更新');
+      download.style.display = canUpdate && !ready ? 'inline-flex' : 'none';
+      download.textContent = isEn ? 'Download only' : '仅下载';
+      const note = !canUpdate ? (isEn ? 'No verified package for this edition.' : '没有可校验的对应版本安装包。')
+        : ready ? (isEn ? 'Downloaded and verified. Install when ready.' : '已下载并校验。你可以稍后再安装。')
+        : (isEn ? 'Download only saves the verified package without installing or restarting.' : '仅下载会保存并校验更新包，不安装、不重启。');
+      const prompt = canUpdate && upd.isInstalledEdition && !appState.isAdmin
+        ? (isEn ? 'Windows may ask for permission to install.' : '安装时 Windows 可能需要你确认权限。') : '';
+      const restart = canUpdate ? (isEn ? 'Installing restarts PidRoute.' : '安装会重启 PidRoute。') : '';
+      document.getElementById('updActionHint').textContent = [note, restart, prompt].filter(Boolean).join(' ');
       return;
     }
 
@@ -4458,7 +4477,7 @@
   }
 
   function onUpdateModalPrimaryClick() {
-    if (updateModalAction === 'install') startOneClickUpdate();
+    if (updateModalAction === 'install') transferUpdate(true);
     else if (updateModalAction === 'retry') triggerManualUpdateCheck();
     else closeModal('updateModal');
   }
@@ -4473,7 +4492,7 @@
   }
 
   async function triggerManualUpdateCheck() {
-    if (isCheckingUpdate) return;
+    if (isCheckingUpdate || isInstallingUpdate) return;
     isCheckingUpdate = true;
     const prefBtn = document.getElementById('btnManualCheckUpdate');
     if (prefBtn) prefBtn.disabled = true;
@@ -4516,26 +4535,37 @@
     const pct = document.getElementById('updProgressPct');
     const stage = document.getElementById('updProgressStage');
     const isEn = appState.settings && appState.settings.language === 'en';
+    if (!isInstallingUpdate) return;
     wrap.style.display = 'flex';
     bar.style.width = `${p.percent || 0}%`;
     pct.textContent = `${p.percent || 0}%`;
     if (p.stage === 'verifying') stage.textContent = isEn ? 'Verifying SHA-256 integrity...' : '正在校验安装包 SHA-256 完整性...';
-    else if (p.stage === 'launching') stage.textContent = isEn ? 'Applying update & restarting...' : '校验通过，正在静默升级并重启...';
+    else if (p.stage === 'launching') stage.textContent = isEn ? 'Applying update & restarting...' : '正在安装并重启 PidRoute…';
     else stage.textContent = isEn ? 'Downloading update package...' : '正在下载新版本安装包...';
   }
 
-  async function startOneClickUpdate() {
-    if (isInstallingUpdate) return;
+  async function transferUpdate(install) {
+    if (isInstallingUpdate || isCheckingUpdate || !updateSelection) return;
+    const en = appState.settings.language === 'en';
     isInstallingUpdate = true;
-    const btn = document.getElementById('updBtnPrimary');
-    btn.disabled = true;
-    applyUpdateProgress({ percent: 1, stage: 'downloading' });
-    const res = await rpc('installUpdate');
-    if (!res || !res.ok) {
-      isInstallingUpdate = false;
-      btn.disabled = false;
-      document.getElementById('updProgressWrap').style.display = 'none';
-      showToast('自动升级失败: ' + ((res && res.error) || '请点击左下角前往 GitHub 手动下载'), 'error', 5200);
+    for (const id of ['updBtnPrimary','updBtnDownload','updBtnSecondary']) document.getElementById(id).disabled = true;
+    applyUpdateProgress({ percent: 1, stage: appState.latestUpdate?.isPrepared ? 'verifying' : 'downloading' });
+    const result = await rpc(install ? 'installUpdate' : 'downloadUpdate', updateSelection);
+    if (result?.ok && install) return; // The new process takes over.
+    isInstallingUpdate = false;
+    if (result?.update) appState.latestUpdate = result.update;
+    if (result?.changed) {
+      await triggerManualUpdateCheck();
+      return;
+    }
+    renderUpdateModalState('available');
+    if (result?.canceled) {
+      document.getElementById('updActionHint').textContent = en
+        ? 'Installation canceled. PidRoute is still running.' : '已取消安装，当前版本继续运行。';
+    } else if (!result?.ok) {
+      const error = document.getElementById('updErrorBody');
+      error.style.display = 'block';
+      error.textContent = result?.error || (en ? 'Update failed. Try again.' : '更新失败，请重试。');
     }
   }
 
@@ -5231,7 +5261,7 @@
 
     box.innerHTML = `<div class="inset-surface">` + filtered.map((a, i) => {
       const added = existingPaths.has((a.executablePath || '').toLowerCase());
-      const icon = a.iconDataUrl ? `<img src="${a.iconDataUrl}" />` : `<span>${escapeHtml(a.displayName[0])}</span>`;
+      const icon = a.iconDataUrl ? `<img src="${escapeHtml(a.iconDataUrl)}" alt="" />` : `<span>${escapeHtml(a.displayName[0])}</span>`;
       return `
         <div class="list-row" style="padding:9px 13px;">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">

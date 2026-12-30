@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.16.0"
+  #define MyAppVersion "0.17.0"
 #endif
 
 #ifndef PublishDir
@@ -40,7 +40,8 @@ Compression=lzma2/fast
 SolidCompression=no
 WizardStyle=modern
 WizardSizePercent=110
-CloseApplications=force
+CloseApplications=no
+CloseApplicationsFilter=PidRoute.exe,Subflow.exe
 RestartApplications=no
 
 [Languages]
@@ -49,6 +50,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
 chinesesimplified.AutoStartTask=开机自动在后台托盘启动 PidRoute（免 UAC 弹窗）
+chinesesimplified.StillRunning=PidRoute 尚未正常退出。请从托盘退出 PidRoute 后重试。
+english.StillRunning=PidRoute is still running. Exit PidRoute from its tray menu and retry.
 english.AutoStartTask=Start PidRoute minimized in system tray on Windows sign-in
 chinesesimplified.AutoUpdateTask=启动时自动检查 GitHub 新版本推送
 english.AutoUpdateTask=Automatically check GitHub Releases for updates on startup
@@ -79,24 +82,25 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 ; Retire legacy OS registrations; UsePreviousTasks preserves the user's autostart selection.
-Filename: "schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated
-Filename: "schtasks.exe"; Parameters: "/Create /TN ""PidRoute Autostart"" /TR ""\""{app}\{#MyAppExeName}\"" --relaunch --minimized --autostart"" /SC ONLOGON /RL HIGHEST /F"; Tasks: autostart; Flags: runhidden waituntilterminated
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN ""PidRoute Autostart"" /TR ""\""{app}\{#MyAppExeName}\"" --relaunch --minimized --autostart"" /SC ONLOGON /RL HIGHEST /F"; Tasks: autostart; Flags: runhidden waituntilterminated
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart --enable-update-check"; Tasks: autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart"; Tasks: not autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; Keep the original RunOnceId so uninstall skips the stale legacy executable command.
 Filename: "{app}\{#MyAppExeName}"; Parameters: "--quit-existing"; Flags: runhidden waituntilterminated; RunOnceId: "StopSubflowDaemon"
-; Keep the original RunOnceId so uninstall stops the shared driver only once.
-Filename: "sc.exe"; Parameters: "stop WinDivert"; Flags: runhidden waituntilterminated; RunOnceId: "StopWinDivertKernelService"
+; Supersede the old uninstall log entry with a read-only query. Other programs
+; can still be using the shared WinDivert service when PidRoute is uninstalled.
+Filename: "{sys}\sc.exe"; Parameters: "query WinDivert"; Flags: runhidden waituntilterminated; RunOnceId: "StopWinDivertKernelService"
 ; Keep the original RunOnceId so this command supersedes stale task-removal log entries.
-Filename: "schtasks.exe"; Parameters: "/Delete /TN ""PidRoute Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowAutostart"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""PidRoute Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowAutostart"
 ; Keep the original RunOnceId so this command supersedes stale firewall-removal log entries.
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PidRoute Local Transparent Relay"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowFirewall"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""PidRoute Local Transparent Relay"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveSubflowFirewall"
 ; Also clean legacy registrations if any survived an earlier upgrade.
-Filename: "schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLegacyAutostart"
-Filename: "netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLegacyFirewall"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLegacyAutostart"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveLegacyFirewall"
 
 [Code]
 function ShouldWriteDriverFile(TargetPath, ExpectedSha256Lower: String): Boolean;
@@ -134,55 +138,36 @@ begin
   end;
 end;
 
-procedure StopExistingPidRouteAndDriver();
-var
-  ResultCode: Integer;
-  PrevInstallDir: String;
-  CandidateExe: String;
-begin
-  // 1. Signal running PidRoute instance via ShutdownEvent from previous install location or default Program Files
-  if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{8B4E3C92-51D4-4E2A-9D40-1C7A8B6F0101}_is1', 'InstallLocation', PrevInstallDir) then
-  begin
-    CandidateExe := AddBackslash(RemoveQuotes(PrevInstallDir)) + '{#MyAppExeName}';
-    if FileExists(CandidateExe) then
-      Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-    // An upgrade may still have only the legacy executable in the previous install directory.
-    CandidateExe := AddBackslash(RemoveQuotes(PrevInstallDir)) + 'Subflow.exe';
-    if FileExists(CandidateExe) then
-      Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  end;
-
-  CandidateExe := ExpandConstant('{autopf}\{#MyAppName}\{#MyAppExeName}');
-  if FileExists(CandidateExe) then
-    Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-
-  // Cover the legacy default directory even when no previous installation is registered.
-  CandidateExe := ExpandConstant('{autopf}\Subflow\Subflow.exe');
-  if FileExists(CandidateExe) then
-    Exec(CandidateExe, '--quit-existing', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-
-  Sleep(600);
-
-  // 2. Ensure process has exited so PidRoute.exe is unlocked
-  Exec('taskkill.exe', '/F /IM {#MyAppExeName}', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  // The legacy process name must also be unlocked before [InstallDelete] removes it.
-  Exec('taskkill.exe', '/F /IM Subflow.exe', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-
-  // 3. Request Windows SCM to unload WinDivert kernel driver so WinDivert64.sys is released
-  Exec('sc.exe', 'stop WinDivert', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Sleep(500);
-end;
-
-function InitializeSetup(): Boolean;
-begin
-  StopExistingPidRouteAndDriver();
-  Result := True;
-end;
+function OpenShutdownEvent(Access: LongWord; Inherit: Boolean; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SignalShutdown(EventHandle: THandle): Boolean;
+  external 'SetEvent@kernel32.dll stdcall';
+function ReleaseEvent(EventHandle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  EventHandle: THandle;
+  I: Integer;
 begin
-  StopExistingPidRouteAndDriver();
+  // Merely opening or cancelling Setup must leave the running app alone.
+  // Signal only our app in this session. Do not run a prior binary, kill
+  // unrelated processes by name, or stop a system-wide driver.
   Result := '';
+  if not CheckForMutexes('Local\Subflow_SingleInstance_Mutex') then Exit;
+
+  for I := 1 to 100 do
+  begin
+    EventHandle := OpenShutdownEvent(2, False, 'Local\Subflow_Shutdown_Event');
+    if EventHandle <> 0 then
+    begin
+      SignalShutdown(EventHandle);
+      ReleaseEvent(EventHandle);
+    end;
+    Sleep(100);
+    if not CheckForMutexes('Local\Subflow_SingleInstance_Mutex') then Exit;
+  end;
+  Result := CustomMessage('StillRunning');
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

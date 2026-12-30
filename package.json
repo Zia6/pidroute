@@ -1,0 +1,10 @@
+{
+  "name": "pidroute-ui-tests",
+  "private": true,
+  "scripts": {
+    "test": "node --test scripts/test-rule-ui.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}
