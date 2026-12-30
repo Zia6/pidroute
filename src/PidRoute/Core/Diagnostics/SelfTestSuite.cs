@@ -68,6 +68,7 @@ public static class SelfTestSuite
         TestExitedIntermediateInheritance(Check);
         TestAncestorPidReusedByLeaf(Check);
         TestSingleInstanceHandoff(Check);
+        StartupChecks.Run(Check);
         TestProxyDraft(Check);
         TestRelayIngressGuard(Check);
 

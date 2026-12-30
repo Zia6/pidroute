@@ -47,7 +47,7 @@ Windows applications and CLI toolchains can ignore System Proxy settings and `HT
 - **Free and open source** — Native dark Windows 11 DWM Mica interface, MIT licensed, zero telemetry.
 
 > [!NOTE]
-> **Windows 10 / 11 (x64) · TCP by default, opt-in experimental UDP · Administrator privileges required.**
+> **Windows 10 / 11 (x64) · TCP by default, opt-in experimental UDP · Administrator privileges required for routing.**
 > Launching again checks for an existing instance before requesting elevation. A normal shortcut asks the running window to open when permitted. Background launches return quietly. Installing the driver or starting routing for the first time may still require Windows confirmation.
 > PidRoute is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
 
@@ -71,9 +71,16 @@ Grab the latest build from **[GitHub Releases](https://github.com/Zia6/pidroute/
 - Windows can request consent when starting the routing engine or installing from a standard process. Startup checks do not install releases. Setup asks PidRoute to exit only when preparing to install. It stops the upgrade if the app remains busy and leaves the shared WinDivert service alone.
 - Portable updates need a writable directory and matching driver files. The previous program is kept as `PidRoute.exe.previous`. If the replacement cannot be launched, the updater attempts to restore it. Extract the entire ZIP into a new directory when drivers change.
 
+**Only need to manage rules or check for updates?** Open **PidRoute - Manage rules** from the Start menu or run `PidRoute.exe --manage`. This entry opens paused without requesting administrator access. If PidRoute is already running, it only tries to show the existing window and leaves active connections alone.
+
+- New configurations start paused. Turning on routing may require Windows consent. Declining leaves the desktop available for rules, route previews and downloads.
+- Your existing **Preferences → Start routing automatically** setting is preserved. With it enabled a normal shortcut can request permission on launch. Turn it off to open paused next time.
+- The installer option to open the tray at Windows sign-in controls launching the app. Routing follows the app setting and available permissions. Background startup never requests interactive elevation.
+- The installer itself can still request consent. Choose to install when you are available.
+
 ### 2. Configure Your Proxy Server
 
-Open **Proxies** → click **Scan Local Ports** to detect active local `HTTP CONNECT` / `SOCKS5` listeners in under 200 ms (or click **New Proxy** to add an upstream gateway with optional DPAPI-encrypted credentials) → click **Ping** to verify end-to-end tunnel RTT.
+Open **Proxies** → click **Scan Local Ports** to detect active local `HTTP CONNECT` / `SOCKS5` listeners (or click **New Proxy** to add an upstream gateway with optional DPAPI-encrypted credentials) → click **Ping** to verify end-to-end tunnel RTT.
 
 ### 3. Select an Application &amp; Activate
 

@@ -79,6 +79,35 @@ public sealed class JsonSettingsStore : ISettingsStore
         _protector = protector ?? new DpapiCredentialProtector();
     }
 
+    // Read just the startup preference before showing any elevation UI. Do not
+    // migrate, repair, decrypt credentials or create defaults in the launcher.
+    internal static bool WantsAutomaticRouting(string? appDataRoot = null)
+    {
+        var root = appDataRoot ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (string.IsNullOrEmpty(root)) return false;
+        var file = Path.Combine(root, "PidRoute", "settings.json");
+        if (!File.Exists(file))
+        {
+            if (File.Exists(file + ".bak")) return false; // recover in the ordinary desktop first
+            file = Path.Combine(root, "Subflow", "settings.json");
+        }
+        try
+        {
+            using var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var document = JsonDocument.Parse(stream);
+            var settings = document.RootElement;
+            if (settings.ValueKind != JsonValueKind.Object) return false;
+            if (settings.TryGetProperty("autoStartEngine", out var enabled))
+                return enabled.ValueKind == JsonValueKind.True;
+            // Settings from before the toggle always started the engine.
+            return settings.TryGetProperty("proxy", out var legacy) && legacy.ValueKind == JsonValueKind.Object;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
     private static string ResolveDefaultSettingsPath(string appDataRoot, Action<string> logWarning)
     {
         string newPath = Path.Combine(appDataRoot, "PidRoute", "settings.json");
@@ -553,6 +582,7 @@ public sealed class JsonSettingsStore : ISettingsStore
         return new AppSettings
         {
             SchemaVersion = 3,
+            AutoStartEngine = false,
             Proxies = initialProxies,
             DefaultProxyId = defId,
             ActiveProfileId = "prof-default",

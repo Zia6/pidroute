@@ -49,6 +49,14 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'elevateAndStart' || cmd === 'toggleEngine') {
+          window.writes.push(request);
+          const data = cmd === 'toggleEngine' ? { ok: true, state: { ...state, isRunning: request.enable } } : { ok: false };
+          const reply = () => receive({ data: { reqId, data: structuredClone(data) } });
+          if (cmd === 'elevateAndStart' && state.holdElevation) window.releaseElevation = reply;
+          else queueMicrotask(reply);
+          return;
+        }
         if (cmd === 'getTraffic' || cmd === 'clearTraffic') {
           if (cmd === 'clearTraffic') {
             window.writes.push(request);
@@ -976,4 +984,50 @@ test('the website selects the paired official installers by version and ignores 
   assert.match(await page.locator('#portableBtn').getAttribute('href'), /v9\.8\.7\/PidRoute-Portable-v9\.8\.7-x64\.zip$/);
   assert.match(await page.locator('#releaseNotesLink').getAttribute('href'), /\/tag\/v9\.8\.7$/);
   assert.match(await page.locator('#downloadSha256').textContent(), /^Setup sha256:9{64}$/);
+});
+
+test('rule management and startup preferences do not ask to start the engine', async t => {
+  const state = trafficFixture();
+  state.isAdmin = state.isRunning = state.settings.autoStartEngine = false;
+  const page = await openRules(t, state);
+  assert.match(await page.locator('#uacPill').getAttribute('title'), /编辑规则/);
+  assert.match(await page.locator('#engineSwitch').getAttribute('aria-label'), /管理员/);
+  assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'false');
+  await page.locator('#nav-settings').click();
+  await page.locator('#autoStartSwitch').press('Space');
+  assert.equal(await page.locator('#autoStartSwitch').getAttribute('aria-checked'), 'true');
+  await page.locator('#autoStartSwitch').click();
+  assert.equal(await page.locator('#autoStartSwitch').getAttribute('aria-checked'), 'false');
+  assert.deepEqual(await page.evaluate(() => window.writes.map(x => [x.cmd, x.settings.autoStartEngine])),
+    [['saveSettings', true], ['saveSettings', false]]);
+  assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'false');
+});
+
+test('one deliberate start at a time and canceled consent leaves the editor usable', async t => {
+  const state = fixture();
+  state.isRunning = state.isAdmin = false;
+  state.holdElevation = true;
+  const page = await openRules(t, state);
+  await page.locator('#engineSwitch').press('Space');
+  await page.waitForFunction(() => typeof window.releaseElevation === 'function');
+  assert.equal(await page.locator('#uacPill').isDisabled(), true);
+  await page.evaluate(() => { renderHeaderAndSidebar(); onToggleEngine(); });
+  assert.equal(await page.locator('#engineSwitch').isDisabled(), true);
+  await page.evaluate(() => window.releaseElevation());
+  assert.equal(await page.locator('#engineSwitch').isEnabled(), true);
+  assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'false');
+  assert.equal(await page.getByText('分流未开启，仍可编辑规则和检查更新。').isVisible(), true);
+  await page.locator('#nav-settings').click();
+  assert.equal(await page.locator('#btnManualCheckUpdate').isEnabled(), true);
+  assert.deepEqual(await page.evaluate(() => window.writes.map(x => x.cmd)), ['elevateAndStart']);
+});
+
+test('a paused administrator can start directly without another elevation request', async t => {
+  const state = fixture();
+  state.isRunning = false;
+  const page = await openRules(t, state);
+  assert.equal(await page.locator('#uacPill').isHidden(), true);
+  await page.locator('#engineSwitch').click();
+  assert.equal(await page.locator('#engineSwitch').getAttribute('aria-checked'), 'true');
+  assert.deepEqual(await page.evaluate(() => window.writes.map(x => x.cmd)), ['toggleEngine']);
 });

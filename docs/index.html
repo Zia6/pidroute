@@ -421,7 +421,7 @@
     <section class="hero">
       <div class="release-pill">
         <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.18.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
+        <span id="versionBadgeText">v0.19.0 · MIT Open Source · Windows 10 / 11 (x64)</span>
       </div>
 
       <h1 data-i18n="heroTitle">看清并控制每个子进程走哪条网络路径。</h1>
@@ -430,12 +430,12 @@
       </p>
 
       <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.18.0/PidRoute-Setup-v0.18.0-x64.exe">
+        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.19.0/PidRoute-Setup-v0.19.0-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
         </a>
 
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.18.0/PidRoute-Portable-v0.18.0-x64.zip">
+        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.19.0/PidRoute-Portable-v0.19.0-x64.zip">
           <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
           <span data-i18n="portableCta">便携绿色版 (.zip)</span>
         </a>
@@ -446,7 +446,7 @@
         </a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.18.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
+      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.19.0-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
       <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
 
       <div class="showcase">
@@ -572,8 +572,8 @@
       <div class="steps-grid">
         <div class="step-card">
           <div class="step-num">STEP 01</div>
-          <h4 data-i18n="s1Title">一键安装到系统</h4>
-          <p data-i18n="s1Desc">运行 PidRoute-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。</p>
+          <h4 data-i18n="s1Title">安装或解压便携版</h4>
+          <p data-i18n="s1Desc">新配置默认暂停。安装版可从开始菜单选择「仅管理规则」，便携版可用 --manage 打开。</p>
         </div>
         <div class="step-card">
           <div class="step-num">STEP 02</div>
@@ -583,7 +583,7 @@
         <div class="step-card">
           <div class="step-num">STEP 03</div>
           <h4 data-i18n="s3Title">勾选应用开启分流</h4>
-          <p data-i18n="s3Desc">从「运行中应用」添加程序，默认包含子进程。打开左上角开关后，在目标应用中发起新连接。</p>
+          <p data-i18n="s3Desc">从「运行中应用」添加程序。打开左上角开关，按 Windows 提示确认权限，再在目标程序中发起新连接。</p>
         </div>
       </div>
     </section>
@@ -649,9 +649,9 @@
       clTraffic: 'TCP + UDP；SOCKS5', clChild: '进程树，含后续派生子进程', clFocus: '支持 UDP、命令行关键词规则、DNS 转发器、进程树界面',
       alTraffic: 'TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游', alChild: '墓碑 + 嵌套 Job Objects', alFocus: '支持 UDP、持久 WFP 网络锁、CLI 命令托管、DNS 拦截',
       qsHeading: '30 秒快速上手',
-      s1Title: '一键安装到系统', s1Desc: '运行 PidRoute-Setup 安装包自动注册开始菜单、桌面快捷方式与可选免弹窗开机自启（亦提供纯净便携版）。',
+      s1Title: '安装或解压便携版', s1Desc: '新配置默认暂停。安装版可从开始菜单选择「仅管理规则」，便携版可用 --manage 打开。',
       s2Title: '一键扫描本机代理', s2Desc: '在「代理节点」页点击「扫描本机端口」，自动识别本机活跃的 HTTP CONNECT / SOCKS5 代理或本地调试端口并测速。',
-      s3Title: '勾选应用开启分流', s3Desc: '从「运行中应用」添加程序，默认包含子进程。打开左上角开关后，在目标应用中发起新连接。'
+      s3Title: '勾选应用开启分流', s3Desc: '从「运行中应用」添加程序。打开左上角开关，按 Windows 提示确认权限，再在目标程序中发起新连接。'
     },
     en: {
       navFeatures: 'Features', navCompare: 'Comparison', navStart: 'Quick Start', navBlog: 'Blog',
@@ -677,9 +677,9 @@
       clTraffic: 'TCP + UDP; SOCKS5', clChild: 'Process trees including later-spawned children', clFocus: 'UDP, command-line keyword rules, DNS forwarder, process-tree UI',
       alTraffic: 'TCP + UDP; SOCKS5 / HTTP CONNECT upstream options', alChild: 'Tombstones + nested Job Objects', alFocus: 'UDP, persistent WFP kill switch, managed CLI commands, DNS interception',
       qsHeading: 'Up and Running in 30 Seconds',
-      s1Title: '1-Click Windows Setup', s1Desc: 'Run PidRoute-Setup.exe to register Start Menu, Desktop shortcut, Installed Apps & optional silent boot autostart (or use the standalone Portable ZIP).',
+      s1Title: 'Install or unzip', s1Desc: 'New configurations start paused. Choose Manage rules from the Start menu or use --manage with the portable app.',
       s2Title: 'Scan Local Proxy Ports', s2Desc: 'Click "Scan Local Ports" in Proxies to auto-detect active local HTTP CONNECT, SOCKS5, SSH tunnel, or debug proxy listeners and test RTT.',
-      s3Title: 'Select Apps & Activate', s3Desc: 'Pick target apps from Running Apps (Include children is on by default) and toggle the engine switch.'
+      s3Title: 'Select Apps & Activate', s3Desc: 'Choose Running Apps, pick an app, turn routing on and confirm Windows permissions if prompted. Open a new connection in that app.'
     }
   };
 

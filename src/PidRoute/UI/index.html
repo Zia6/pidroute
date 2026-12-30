@@ -1753,7 +1753,7 @@
           <span class="status-dot"></span>
           <span id="engineStatusText" class="engine-title">分流引擎已就绪</span>
         </div>
-        <div id="engineSwitch" class="switch switch-emerald" onclick="onToggleEngine()"></div>
+        <button type="button" role="switch" aria-checked="false" id="engineSwitch" class="switch switch-emerald" onclick="onToggleEngine()" disabled></button>
       </div>
       <div class="engine-upstream">
         <span id="sidebarProxyLabel" class="upstream-name mono">127.0.0.1:7897</span>
@@ -1839,9 +1839,9 @@
         <button id="topbarUpdatePill" class="pill-tag emerald" style="display:none;cursor:pointer;border:1px solid rgba(16,185,129,0.35);padding:3px 10px;" onclick="openUpdateModal()">
           <span id="topbarUpdateText">↑ 发现新版本</span>
         </button>
-        <button id="uacPill" class="uac-pill" style="display:none;" onclick="elevateAndStart()">
+        <button id="uacPill" class="uac-pill" style="display:none;" onclick="onToggleEngine()">
           <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-          <span id="uacPillText">以管理员权限激活驱动</span>
+          <span id="uacPillText">开启分流（需管理员权限）</span>
         </button>
 
         <div class="win-controls">
@@ -2096,9 +2096,9 @@
           <div class="list-row" style="padding:15px 18px;">
             <div>
               <div id="lblAutoTitle" data-i18n="lblAutoTitle" style="font-size:13px;font-weight:600;">启动时自动开启分流</div>
-              <div id="lblAutoDesc" data-i18n="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">以管理员身份打开 PidRoute 时，自动应用当前方案。</div>
+              <div id="lblAutoDesc" data-i18n="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">打开时自动启动分流，Windows 可能要求确认权限。关闭后可先编辑规则，再手动开启。</div>
             </div>
-            <div id="autoStartSwitch" class="switch" onclick="toggleGlobalSetting('autoStartEngine')"></div>
+            <button type="button" role="switch" aria-checked="false" aria-labelledby="lblAutoTitle" aria-describedby="lblAutoDesc" id="autoStartSwitch" class="switch" onclick="toggleGlobalSetting('autoStartEngine')"></button>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
@@ -2634,7 +2634,7 @@
       lblSniTitle: '识别 TCP 域名',
       lblSniDesc: '用 TLS SNI 或 HTTP Host 匹配域名并交给代理解析。关闭后跳过域名规则。',
       lblAutoTitle: '启动时自动开启分流',
-      lblAutoDesc: '以管理员身份打开 PidRoute 时，自动应用当前方案。',
+      lblAutoDesc: '打开时自动启动分流，Windows 可能要求确认权限。关闭后可先编辑规则，再手动开启。',
       lblAutoUpdateTitle: '启动时检查更新',
       lblAutoUpdateDesc: '启动时向 GitHub 查询新版本，由你决定是否安装。',
       lblRelayPort: '本地中继端口',
@@ -2742,7 +2742,9 @@
       rmDirRequired: '请填写文件夹路径。',
       rmProcRequired: '请填写至少一个程序名称。',
       unknownPidNotice: '本次运行中有 {n} 次路由判断无法归属到进程，已直连（重试可能重复计数，并非独立连接数）。',
-      running: '应用分流已开启', paused: '应用分流已暂停', uac: '以管理员身份开启分流',
+      running: '应用分流已开启', paused: '应用分流已暂停', uac: '开启分流（需管理员权限）',
+      uacWhy: '开启分流需要管理员权限。现在可以编辑规则、模拟连接和下载更新。',
+      uacStopped: '分流未开启，仍可编辑规则和检查更新。', engineOff: '暂停分流', engineOn: '开启分流',
       navTraffic: '用量统计', trafficTitle: '代理用量', trafficScope: '只统计经 PidRoute 代理转发的 TCP 和 UDP 数据。',
       trafficReset: '清零', trafficConfirm: '清零所有程序的用量？', trafficExplain: '将清除本次累计用量和速率曲线。已有连接继续传输，实时活动记录会保留。',
       trafficElapsed: '已统计 {time}', trafficAll: '全部程序', trafficOther: '其他程序', trafficBack: '返回全部程序',
@@ -2830,7 +2832,7 @@
       lblSniTitle: 'Identify TCP hostnames',
       lblSniDesc: 'Read TLS SNI or HTTP Host for domain rules and proxy resolution. Turning this off skips domain rules.',
       lblAutoTitle: 'Start routing automatically',
-      lblAutoDesc: 'Apply the current profile when PidRoute opens as administrator.',
+      lblAutoDesc: 'Start routing on launch. Windows may ask for permission. Turn this off to open PidRoute paused.',
       lblAutoUpdateTitle: 'Check for updates on startup',
       lblAutoUpdateDesc: 'Check GitHub for a new release. You choose whether to install it.',
       lblRelayPort: 'Local relay port',
@@ -2938,7 +2940,9 @@
       rmDirRequired: 'Enter a folder path.',
       rmProcRequired: 'Enter at least one program name.',
       unknownPidNotice: '{n} routing decisions could not be attributed to a process and went direct during this app session (retries may count again; not unique connections).',
-      running: 'Routing Active', paused: 'Engine Paused', uac: 'Activate Driver as Admin',
+      running: 'Routing Active', paused: 'Engine Paused', uac: 'Start routing as admin',
+      uacWhy: 'Routing needs administrator access. You can edit rules, preview routes and download updates now.',
+      uacStopped: 'Routing stayed off. You can still manage rules and check for updates.', engineOff: 'Pause routing', engineOn: 'Start routing',
       navTraffic: 'Traffic', trafficTitle: 'Proxy traffic', trafficScope: 'TCP and UDP data forwarded through PidRoute proxies.',
       trafficReset: 'Reset', trafficConfirm: 'Reset usage for all apps?', trafficExplain: 'This clears the chart and totals. Transfers continue and recent activity stays available.',
       trafficElapsed: 'Counting for {time}', trafficAll: 'All apps', trafficOther: 'Other apps', trafficBack: 'Show all apps',
@@ -2996,7 +3000,7 @@
     isRunning: false,
     isAdmin: false,
     settings: {
-      language: 'zh', localRelayPort: 34010, sniffTlsSni: true, autoStartEngine: true,
+      language: 'zh', localRelayPort: 34010, sniffTlsSni: true, autoStartEngine: false,
       proxies: [], defaultProxyId: null, activeProfileId: 'prof-default',
       profiles: [{ id: 'prof-default', name: 'Default', rules: [] }]
     },
@@ -3284,7 +3288,13 @@
     document.getElementById('uacPill').style.display = appState.isAdmin ? 'none' : 'inline-flex';
     const mod = document.getElementById('engineModule');
     mod.classList.toggle('running', appState.isRunning);
-    document.getElementById('engineSwitch').classList.toggle('on', appState.isRunning);
+    const engine = document.getElementById('engineSwitch');
+    engine.classList.toggle('on', appState.isRunning);
+    engine.disabled = engineActionPending;
+    engine.setAttribute('aria-checked', String(!!appState.isRunning));
+    engine.title = t(appState.isRunning ? 'engineOff' : appState.isAdmin ? 'engineOn' : 'uac');
+    engine.setAttribute('aria-label', engine.title);
+    document.getElementById('uacPill').title = t('uacWhy');
     document.getElementById('engineStatusText').textContent = appState.isRunning ? t('running') : t('paused');
 
     const defPx = getDefaultProxy();
@@ -4427,6 +4437,7 @@
   function syncSettingsTab() {
     document.getElementById('sniSwitch').classList.toggle('on', !!appState.settings.sniffTlsSni);
     document.getElementById('autoStartSwitch').classList.toggle('on', !!appState.settings.autoStartEngine);
+    document.getElementById('autoStartSwitch').setAttribute('aria-checked', String(!!appState.settings.autoStartEngine));
     document.getElementById('autoUpdateSwitch').classList.toggle('on', !!appState.settings.autoCheckUpdates);
     document.getElementById('relayPortInput').value = appState.settings.localRelayPort || 34010;
     const isEn = appState.settings && appState.settings.language === 'en';
@@ -4849,13 +4860,26 @@
     } finally { save.disabled = false; }
   }
 
+  let engineActionPending = false;
   async function onToggleEngine() {
-    if (!appState.isRunning && !appState.isAdmin) { elevateAndStart(); return; }
-    const res = await rpc('toggleEngine', { enable: !appState.isRunning });
-    if (!res.ok && res.error) showToast(res.error, 'error', 4800);
-    if (res.state) applyFullState(res.state);
+    if (engineActionPending) return;
+    engineActionPending = true;
+    const controls = ['engineSwitch', 'uacPill'].map(id => document.getElementById(id));
+    controls.forEach(el => el.disabled = true);
+    try {
+      if (!appState.isRunning && !appState.isAdmin) {
+        const result = await rpc('elevateAndStart');
+        if (!result?.ok) showToast(t('uacStopped'), 'info', 4800);
+        return;
+      }
+      const res = await rpc('toggleEngine', { enable: !appState.isRunning });
+      if (!res.ok && res.error) showToast(res.error, 'error', 4800);
+      if (res.state) applyFullState(res.state);
+    } finally {
+      engineActionPending = false;
+      controls.forEach(el => el.disabled = false);
+    }
   }
-  function elevateAndStart() { rpc('elevateAndStart'); }
 
   function setRuleAction(idx, act) { getActiveProfile().rules[idx].action = act; persistSettings(); }
   function toggleSpawned(idx) { const r = getActiveProfile().rules[idx]; r.includeSpawned = !r.includeSpawned; persistSettings(); }

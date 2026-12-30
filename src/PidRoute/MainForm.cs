@@ -472,7 +472,6 @@ public sealed partial class MainForm : Form
         _webView.CoreWebView2.Navigate(ClientPage.Url);
 
         if (_screenshotDir is null && !_keepStopped &&
-            !Environment.GetCommandLineArgs().Contains("--keep-stopped", StringComparer.OrdinalIgnoreCase) &&
             WinDivertEngine.IsAdministrator() && (_forceAutoStart || _settings.AutoStartEngine))
         {
             var (ok, err) = _engine.Start();
@@ -524,6 +523,8 @@ public sealed partial class MainForm : Form
         switch (cmd)
         {
             case "getState":
+                if (_screenshotDir is null)
+                    AppLogger.Shared.Info($"Desktop ready (PID={Environment.ProcessId}, Routing={_engine.IsRunning})");
                 SendReply(reqId, _demoMode ? BuildDemoFullState() : BuildFullState());
                 break;
 
@@ -673,7 +674,8 @@ public sealed partial class MainForm : Form
             }
 
             case "elevateAndStart":
-                RelaunchAsAdmin();
+                if (!TryRelaunchAsAdmin())
+                    SendReply(reqId, new { ok = false });
                 break;
 
             case "getConnectionPrograms":
@@ -1458,10 +1460,11 @@ public sealed partial class MainForm : Form
             view.PostWebMessageAsJson(json);
     }
 
-    private void RelaunchAsAdmin()
+    private bool TryRelaunchAsAdmin()
     {
         string? exe = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(exe)) return;
+        if (string.IsNullOrEmpty(exe) || _screenshotDir is not null || _allowExit ||
+            WinDivertEngine.IsAdministrator()) return false;
 
         try
         {
@@ -1476,12 +1479,18 @@ public sealed partial class MainForm : Form
             {
                 elevated.Dispose();
                 ExitApplication();
+                return true;
             }
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            // Declining Windows consent is a normal return to rule management.
         }
         catch (Exception ex)
         {
-            _engine.AddLog($"Elevation cancelled or failed: {ex.Message}");
+            _engine.AddLog($"Unable to start routing as administrator: {ex.Message}");
         }
+        return false;
     }
 
     private void ToggleEngineFromTray()
@@ -1494,7 +1503,7 @@ public sealed partial class MainForm : Form
         {
             if (!WinDivertEngine.IsAdministrator())
             {
-                RelaunchAsAdmin();
+                TryRelaunchAsAdmin();
                 return;
             }
             _engine.Start();

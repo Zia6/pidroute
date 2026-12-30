@@ -1,5 +1,6 @@
 using PidRoute.Core.Diagnostics;
 using PidRoute.Core.Driver;
+using PidRoute.Core.Storage;
 
 namespace PidRoute;
 
@@ -51,9 +52,8 @@ internal static class Program
         using var instance = SingleInstance.TryEnter(InstanceMutexName, ShowEventName, args);
         if (instance is null) return 0;
 
-        if (screenshotDir is null && !WinDivertEngine.IsAdministrator() &&
-            !args.Contains("--no-elevate", StringComparer.OrdinalIgnoreCase) &&
-            !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))
+        var plan = StartupPlan.From(args);
+        if (plan.NeedsConsent(WinDivertEngine.IsAdministrator(), () => JsonSettingsStore.WantsAutomaticRouting()))
         {
             string? exe = Environment.ProcessPath;
             if (!string.IsNullOrEmpty(exe))
@@ -96,12 +96,9 @@ internal static class Program
             e.SetObserved();
         };
 
-        bool forceAutoStart = args.Contains("--autostart", StringComparer.OrdinalIgnoreCase);
-        bool keepStopped = args.Contains("--keep-stopped", StringComparer.OrdinalIgnoreCase);
-        bool startMinimized = args.Contains("--minimized", StringComparer.OrdinalIgnoreCase);
         bool enableUpdateCheck = args.Contains("--enable-update-check", StringComparer.OrdinalIgnoreCase);
-        AppLogger.Shared.Info($"PidRoute starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={startMinimized}, KeepStopped={keepStopped})");
-        Application.Run(new MainForm(forceAutoStart, startMinimized, enableUpdateCheck: enableUpdateCheck, keepStopped: keepStopped));
+        AppLogger.Shared.Info($"PidRoute starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={plan.Minimized}, KeepStopped={plan.KeepStopped})");
+        Application.Run(new MainForm(plan.ForceStart, plan.Minimized, enableUpdateCheck: enableUpdateCheck, keepStopped: plan.KeepStopped));
         return 0;
     }
 }

@@ -1,5 +1,5 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "0.18.0"
+  #define MyAppVersion "0.19.0"
 #endif
 
 #ifndef PublishDir
@@ -49,10 +49,12 @@ Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
-chinesesimplified.AutoStartTask=开机自动在后台托盘启动 PidRoute（免 UAC 弹窗）
+chinesesimplified.ManageRules=仅管理规则
+english.ManageRules=Manage rules
+chinesesimplified.AutoStartTask=登录时在托盘打开 PidRoute（是否开启分流由应用设置决定）
 chinesesimplified.StillRunning=PidRoute 尚未正常退出。请从托盘退出 PidRoute 后重试。
 english.StillRunning=PidRoute is still running. Exit PidRoute from its tray menu and retry.
-english.AutoStartTask=Start PidRoute minimized in system tray on Windows sign-in
+english.AutoStartTask=Open PidRoute in the tray at sign-in (routing follows app settings)
 chinesesimplified.AutoUpdateTask=启动时自动检查 GitHub 新版本推送
 english.AutoUpdateTask=Automatically check GitHub Releases for updates on startup
 
@@ -78,15 +80,16 @@ Type: files; Name: "{autodesktop}\Subflow.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Comment: "Zero-TUN Per-App Transparent Proxy for Windows"
+Name: "{autoprograms}\{#MyAppName} - {cm:ManageRules}"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--manage"; Comment: "{cm:ManageRules}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon; Comment: "Zero-TUN Per-App Transparent Proxy for Windows"
 
 [Run]
 ; Retire legacy OS registrations; UsePreviousTasks preserves the user's autostart selection.
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""Subflow Autostart"" /F"; Flags: runhidden waituntilterminated
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""Subflow Local Transparent Relay"""; Flags: runhidden waituntilterminated
-Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN ""PidRoute Autostart"" /TR ""\""{app}\{#MyAppExeName}\"" --relaunch --minimized --autostart"" /SC ONLOGON /RL HIGHEST /F"; Tasks: autostart; Flags: runhidden waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart --enable-update-check"; Tasks: autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --autostart"; Tasks: not autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{sys}\schtasks.exe"; Parameters: "/Create /TN ""PidRoute Autostart"" /TR ""\""{app}\{#MyAppExeName}\"" --relaunch --minimized"" /SC ONLOGON /RL HIGHEST /F"; Tasks: autostart; Flags: runhidden waituntilterminated
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch --enable-update-check"; Tasks: autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Parameters: "--relaunch"; Tasks: not autocheckupdates; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 ; Keep the original RunOnceId so uninstall skips the stale legacy executable command.
