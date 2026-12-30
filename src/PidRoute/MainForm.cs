@@ -469,6 +469,9 @@ public sealed partial class MainForm : Form
                 }
             };
         }
+        await ObserveNetworkAsync(startup: true);
+        if (_networkStopped) return;
+        SetNetworkTimer();
         _webView.CoreWebView2.Navigate("https://pidroute.local/index.html");
 
         if (_screenshotDir is null && !_keepStopped &&
@@ -569,6 +572,7 @@ public sealed partial class MainForm : Form
                         isAdmin = WinDivertEngine.IsAdministrator(),
                         unknownPidFlows = _engine.UnknownPidFlowCount,
                         udpError = _engine.UdpError,
+                        networkSummary = NetworkSummary(),
                         ruleTrees,
                         connections = _engine.GetRecentConnectionsSnapshot(),
                         logs = _engine.GetRecentLogs()
@@ -707,6 +711,13 @@ public sealed partial class MainForm : Form
                 SendReply(reqId, new { programs = _engine.GetObservedProgramChain(msg.GetProperty("id").GetInt64()) });
                 break;
 
+            case "getNetworkProfiles":
+                await ShowNetworkProfilesAsync(reqId);
+                break;
+            case "saveNetworkProfiles":
+                await SaveNetworkProfilesAsync(reqId, msg);
+                break;
+
             case "switchProfile":
             case "exportProfile":
             case "pickProfile":
@@ -726,6 +737,12 @@ public sealed partial class MainForm : Form
 
             case "saveSettings":
             {
+                if (msg.TryGetProperty("expectedProfileId", out var profileId) &&
+                    profileId.GetString() != _settings.ActiveProfileId)
+                {
+                    SendReply(reqId, new { ok = false, changed = true, state = BuildFullState() });
+                    break;
+                }
                 if (msg.TryGetProperty("expectedRevision", out var revision) &&
                     (revision.ValueKind != JsonValueKind.String || !revision.TryGetGuid(out var expected) ||
                      expected != _settings.Revision))
@@ -757,6 +774,9 @@ public sealed partial class MainForm : Form
                     break;
                 }
 
+                // Bindings live only in the native store. A generic edit, copy or
+                // import cannot create or replace a network association.
+                parsed.NetworkProfiles = _settings.NetworkProfiles.Copy();
                 try { parsed.EnsureValidStructure(); }
                 catch (RuleFieldFormatException error)
                 {
@@ -778,7 +798,10 @@ public sealed partial class MainForm : Form
                 _storageWarning = saveRes.BackupWarning;
                 if (!string.IsNullOrEmpty(saveRes.BackupWarning))
                     _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
+                bool profileChanged = parsed.ActiveProfileId != _settings.ActiveProfileId;
                 _settings = parsed;
+                if (profileChanged) MarkManualProfile();
+                SetNetworkTimer();
                 HydrateActiveProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
@@ -1159,6 +1182,7 @@ public sealed partial class MainForm : Form
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
+        networkSummary = NetworkSummary(),
         logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
         isRunning = _engine.IsRunning,
@@ -1244,6 +1268,7 @@ public sealed partial class MainForm : Form
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
+        networkSummary = NetworkSummary(),
         latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,
         isAdmin = true,
@@ -1594,6 +1619,7 @@ public sealed partial class MainForm : Form
             return;
         }
 
+        StopNetworkObserver();
         _trayIcon.Visible = false;
         _showRegistration?.Unregister(null);
         _showRegistration = null;
@@ -1608,6 +1634,7 @@ public sealed partial class MainForm : Form
     private void ExitApplication()
     {
         _allowExit = true;
+        StopNetworkObserver();
         _trayIcon.Visible = false;
         try { _shutdownEvent?.Dispose(); } catch { }
         _engine.Dispose();

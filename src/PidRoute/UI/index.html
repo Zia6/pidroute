@@ -1365,6 +1365,23 @@
   #tab-rules .search-box { min-width: 100px; flex: 1; max-width: 360px; }
   #rulesSummaryMeta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #testRouteBtn, #reviewBtn { flex-shrink: 0; }
+  #networkDialog .modal-dialog { width: min(570px,94vw); max-height: 92vh; }
+  .network-opts { display:flex; gap:9px; align-items:center; font-size:13px; font-weight:600; cursor:pointer; }
+  .network-opts input { width:16px; height:16px; accent-color:var(--accent-mint,#78dfb4); }
+  .network-rows { display:grid; gap:10px; }
+  .network-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:9px; padding:12px; border:1px solid var(--border-hairline); background:rgba(255,255,255,.03); border-radius:10px; }
+  .network-item > * { min-width:0; }
+  .network-name { grid-column:1/-1; display:flex; align-items:center; gap:12px; font-size:13px; }
+  .network-name strong { flex:1; min-width:0; unicode-bidi:isolate; }
+  .network-name small { font-size:11.5px; flex-shrink:0; color:var(--text-muted); }
+  .network-name small.active { color:#78dfb4; }
+  .network-item input, .network-item select { width:100%; min-width:0; }
+  #networkPreview { font-size:12px; padding:10px 12px; background:rgba(120,223,180,.065); color:#91dfbd; border-radius:8px; }
+  #networkPreview.warning { background:rgba(227,190,120,.07); color:#e9cb96; }
+  #networkError { color:#ffab9d; font-size:12px; }
+  #networkError:empty, #networkReload[hidden] { display:none; }
+  #networkReload { margin-right:auto; }
+  #networkManage { flex-shrink:0; }
   #reviewDialog .modal-dialog { width: min(565px, 94vw); max-height: 90vh; }
   #reviewDialog .modal-head small { max-width: 55%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
   #reviewDialog .modal-content { gap: 11px; }
@@ -1985,6 +2002,14 @@
 
           <div class="list-row" style="padding:15px 18px;">
             <div>
+              <div data-i18n="networkTitle" style="font-size:13px;font-weight:600;">按网络切换方案</div>
+              <div id="networkSummary" class="rule-hint" style="margin-top:3px;"></div>
+            </div>
+            <button type="button" id="networkManage" data-i18n="networkManage" class="btn btn-sm" onclick="networkEditor.open()"></button>
+          </div>
+
+          <div class="list-row" style="padding:15px 18px;">
+            <div>
               <div id="lblAutoTitle" data-i18n="lblAutoTitle" style="font-size:13px;font-weight:600;">启动时自动开启分流</div>
               <div id="lblAutoDesc" data-i18n="lblAutoDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">以管理员身份打开 PidRoute 时，自动应用当前方案。</div>
             </div>
@@ -2346,6 +2371,25 @@
     </form>
   </dialog>
 
+  <dialog id="networkDialog" class="direct-dialog" aria-labelledby="networkTitle">
+    <form class="modal-dialog" onsubmit="event.preventDefault(); networkEditor.save()">
+      <div class="modal-head" id="networkTitle" data-i18n="networkTitle"></div>
+      <div class="modal-content">
+        <label class="network-opts"><input type="checkbox" id="networkEnabled" /><span data-i18n="networkEnable"></span></label>
+        <div class="rule-hint" data-i18n="networkHelp"></div>
+        <div class="network-rows" id="networkRows"></div>
+        <div id="networkPreview" role="status"></div>
+        <div class="rule-hint" data-i18n="networkPrivacy"></div>
+        <div id="networkError" role="alert"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" id="networkReload" class="btn" data-i18n="networkReload" hidden onclick="networkEditor.open()"></button>
+        <button type="button" class="btn" data-i18n="reviewCancel" onclick="document.getElementById('networkDialog').close()"></button>
+        <button type="submit" class="btn btn-primary" id="networkSave" disabled></button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="reviewDialog" class="direct-dialog" aria-labelledby="reviewTitle" aria-describedby="reviewStatus">
     <div class="modal-dialog">
       <div class="modal-head">
@@ -2520,6 +2564,19 @@
       nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
       nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
       nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
+      networkTitle: '按网络切换方案', networkManage: '管理网络', networkEnable: '连接已指定的网络时自动切换',
+      networkHelp: '给当前网络选一个方案。选择「不指定」即可解除关联。手动切换优先，直到下次网络变化或重启软件。',
+      networkPrivacy: '仅在本机保存 Windows 网络标识和你填写的备注，不随方案导出。网络名称只用于显示。切换方案影响新连接，已有 UDP 会话会重置。',
+      networkOff: '已关闭。可为家里和办公室分别指定方案。', networkOffStored: '自动切换已关闭。仍保留 {n} 个网络的设置。',
+      networkOn: '已开启 · {n} 个网络', networkChecking: '正在读取已连接的网络…', networkMatched: '正在使用该网络的指定方案。',
+      networkUnmapped: '当前没有匹配的网络，保留现有方案。', networkManual: '正在使用手动选择的方案。',
+      networkConflict: '同时连接的网络指定了不同方案，保留现有方案。', networkUnavailable: '无法读取 Windows 网络，保留现有方案。可以关闭自动切换。',
+      networkFailed: '上次切换未能保存，保留现有方案。请重新打开网络设置。', networkUnassigned: '不指定', networkNoRows: '没有已连接或已记住的网络。',
+      networkConnected: '已连接', networkOffline: '未连接', networkAlias: '本机备注（可选）', networkAliasExample: '例如，办公室',
+      networkProfile: '使用方案', networkUnknown: '网络 #{n}', networkChoose: '请为至少一个网络选择方案，或关闭自动切换。',
+      networkSave: '保存', networkSwitch: '保存并切换', networkUse: '保存后使用「{name}」。', networkKeep: '保存后继续使用当前方案。',
+      networkReload: '重新读取', networkChanged: '网络或配置已变化，请重新读取后再保存。', networkInvalid: '网络或方案无效，请重新读取。', networkSaved: '网络设置已保存',
+      networkDelete: '同时解除 {n} 个网络的关联。', networkRemove: '保存后将解除 {n} 个网络的关联。',
       reviewTitle: '排查冲突', reviewLoading: '正在检查当前方案…', reviewClean: '没有发现规则被完全覆盖或明显的配置问题。',
       reviewCount: '有 {count} 条规则需要查看', reviewEmptyProgram: '没有指定程序，规则不会生效。请填写进程名、程序路径或文件夹。',
       reviewEmptyPorts: '排除项覆盖了所有指定端口。请减少排除项或调整端口范围。',
@@ -2692,6 +2749,19 @@
       nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
       nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
       nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
+      networkTitle: 'Profiles by network', networkManage: 'Manage networks', networkEnable: 'Switch profiles when joining a mapped network',
+      networkHelp: 'Choose a profile for a connected network. Select Unassigned to remove it. A manual choice lasts until a mapped network changes or PidRoute restarts.',
+      networkPrivacy: 'Only Windows network IDs and your labels are stored locally. They are omitted from exports. Network names are for display only. Switching affects new connections and resets UDP sessions.',
+      networkOff: 'Off. Assign different profiles for home and work.', networkOffStored: 'Off. Saved networks · {n}',
+      networkOn: 'On · {n} networks', networkChecking: 'Reading connected networks…', networkMatched: 'Using the assigned profile.',
+      networkUnmapped: 'No mapped network. Keeping the current profile.', networkManual: 'Using your manual selection.',
+      networkConflict: 'Connected networks select different profiles. Keeping the current profile.', networkUnavailable: 'Windows networks unavailable. Keeping the current profile. You can still turn switching off.',
+      networkFailed: 'Could not save the last switch. Keeping the current profile. Reopen network settings.', networkUnassigned: 'Unassigned', networkNoRows: 'No connected or remembered networks.',
+      networkConnected: 'Connected', networkOffline: 'Disconnected', networkAlias: 'Local label (optional)', networkAliasExample: 'e.g. Office',
+      networkProfile: 'Use profile', networkUnknown: 'Network #{n}', networkChoose: 'Assign a profile to at least one network or turn switching off.',
+      networkSave: 'Save', networkSwitch: 'Save and switch', networkUse: 'Saving will use “{name}”.', networkKeep: 'Saving will keep the current profile.',
+      networkReload: 'Reload', networkChanged: 'The network or configuration changed. Reload before saving.', networkInvalid: 'Invalid network or profile. Reload and try again.', networkSaved: 'Network settings saved',
+      networkDelete: 'Also removes {n} network assignments.', networkRemove: 'Saving will remove {n} network assignments.',
       reviewTitle: 'Find conflicts', reviewLoading: 'Checking the active profile…', reviewClean: 'No fully covered rules or obvious configuration issues found.',
       reviewCount: 'Rules to review · {count}', reviewEmptyProgram: 'No program selected. Enter a process name, executable path or folder.',
       reviewEmptyPorts: 'All selected ports are excluded. Adjust the ranges or remove an exception.',
@@ -2852,6 +2922,7 @@
   }
 
   function rpc(cmd, extra = {}) {
+    if (cmd === 'saveSettings') extra = { ...extra, expectedProfileId: appState.settings.activeProfileId };
     return new Promise((resolve) => {
       const reqId = 'r_' + Math.random().toString(36).slice(2);
       pendingRpc.set(reqId, resolve);
@@ -3014,6 +3085,7 @@
 
   function applyFullState(st) {
     ruleReview.applyState(st);
+    networkEditor.applyState(st);
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
     if (changedProfile) {
@@ -3087,6 +3159,7 @@
   }
 
   function renderHeaderAndSidebar() {
+    networkEditor.summary();
     const udpNotice = document.getElementById('udpNotice');
     udpNotice.hidden = !appState.udpError;
     udpNotice.textContent = appState.udpError ? t('udpError') : '';
@@ -3741,6 +3814,143 @@
     document.getElementById('routeAdd').style.display = 'none';
   }
 
+  const networkEditor = (() => {
+    const byId = id => document.getElementById(id);
+    const dialog = byId('networkDialog');
+    const rows = byId('networkRows');
+    const enabled = byId('networkEnabled');
+    const preview = byId('networkPreview');
+    const error = byId('networkError');
+    const submit = byId('networkSave');
+    const reload = byId('networkReload');
+    let draft;
+    let opening = 0;
+    function summary() {
+      const info = appState.networkSummary;
+      const text = info?.enabled ? t('networkOn').replace('{n}', info.count) + ' · ' + t('network' + info.status)
+        : info?.count ? t('networkOffStored').replace('{n}', info.count) : t('networkOff');
+      if (byId('networkSummary').textContent !== text) byId('networkSummary').textContent = text;
+    }
+    function stale(text = t('networkChanged')) {
+      draft = null;
+      error.textContent = text;
+      reload.hidden = false;
+      submit.disabled = true;
+    }
+    function applyState(state) {
+      if (dialog.open && draft && draft.revision !== state.revision) stale();
+    }
+    function values() {
+      return { enabled: enabled.checked, bindings: draft.entries.filter(e => e.select.value).map(e =>
+        ({ networkId: e.id, profileId: e.select.value, label: e.alias.value.trim() || null })) };
+    }
+    function refresh() {
+      if (!draft || draft.saving) return;
+      const options = values();
+      const matches = new Set(draft.entries.filter(e => e.connected && e.select.value).map(e => e.select.value));
+      const target = options.enabled && matches.size === 1 && appState.settings.profiles.find(p => matches.has(p.id));
+      const switching = target && target.id !== appState.settings.activeProfileId;
+      const invalid = options.enabled && (!options.bindings.length || draft.unavailable);
+      const removed = draft.entries.filter(e => e.wasBound && !e.select.value).length;
+      let hint = !options.enabled ? t('networkKeep') : draft.unavailable ? t('networkUnavailable') :
+        invalid ? t('networkChoose') : matches.size > 1 ? t('networkConflict') : !target ?
+        t('networkUnmapped') : t('networkUse').replace('{name}', () => target.name);
+      if (removed) hint += ' ' + t('networkRemove').replace('{n}', removed);
+      preview.textContent = hint;
+      preview.classList.toggle('warning', !!(invalid || removed || (options.enabled && matches.size > 1)));
+      submit.disabled = !!invalid;
+      submit.textContent = t(switching ? 'networkSwitch' : 'networkSave');
+      for (const e of draft.entries) e.alias.disabled = !e.select.value;
+    }
+    function row(id, network, binding, index) {
+      const block = document.createElement('div');
+      block.className = 'network-item';
+      const name = document.createElement('div');
+      name.className = 'network-name';
+      const title = document.createElement('strong');
+      title.textContent = network?.name || binding?.label || t('networkUnknown').replace('{n}', index + 1);
+      const state = document.createElement('small');
+      state.classList.toggle('active', !!network);
+      state.textContent = t(network ? 'networkConnected' : 'networkOffline');
+      name.append(title, state);
+      function field(caption, input) {
+        const label = document.createElement('label');
+        label.className = 'field';
+        const text = document.createElement('span');
+        text.className = 'rule-hint';
+        text.textContent = t(caption);
+        label.append(text, input);
+        return label;
+      }
+      const select = document.createElement('select');
+      select.add(new Option(t('networkUnassigned'), ''));
+      for (const p of appState.settings.profiles) select.add(new Option(p.name, p.id));
+      select.value = binding?.profileId || '';
+      const alias = document.createElement('input');
+      alias.type = 'text';
+      alias.maxLength = 64;
+      alias.placeholder = t('networkAliasExample');
+      alias.value = binding?.label || '';
+      block.append(name, field('networkProfile', select), field('networkAlias', alias));
+      rows.append(block);
+      return { id, connected: !!network, wasBound: !!binding, select, alias };
+    }
+    async function open() {
+      const generation = ++opening;
+      draft = null;
+      rows.replaceChildren();
+      error.textContent = '';
+      preview.textContent = t('networkChecking');
+      preview.classList.remove('warning');
+      enabled.checked = false;
+      enabled.disabled = submit.disabled = true;
+      reload.hidden = true;
+      submit.textContent = t('networkSave');
+      if (!dialog.open) dialog.showModal();
+      dialog.querySelector('.modal-content').scrollTop = 0;
+      const response = await rpc('getNetworkProfiles');
+      if (!dialog.open || generation !== opening) return;
+      if (!response?.ok || response.revision !== appState.revision) { stale(); return; }
+      const { revision, options, networks } = response;
+      const online = new Map((networks || []).map(n => [n.id, n]));
+      const stored = new Map(options.bindings.map(b => [b.networkId, b]));
+      const ids = [...new Set([...online.keys(), ...stored.keys()])];
+      const entries = ids.map((id, i) => row(id, online.get(id), stored.get(id), i));
+      draft = { revision, entries, unavailable: networks == null };
+      enabled.disabled = !ids.length;
+      enabled.checked = options.enabled;
+      if (!networks || !ids.length) {
+        error.textContent = t(!networks ? 'networkUnavailable' : 'networkNoRows');
+        reload.hidden = false;
+      }
+      refresh();
+    }
+    async function save() {
+      if (!draft || draft.saving || submit.disabled) return;
+      const sending = draft;
+      sending.saving = submit.disabled = true;
+      const response = await rpc('saveNetworkProfiles', { revision: sending.revision, options: values() });
+      const visible = dialog.open && sending === draft;
+      if (visible && response?.ok) dialog.close();
+      if (response?.state) applyFullState(response.state);
+      if (!visible) return;
+      if (response?.ok) { showToast(t('networkSaved'), 'success'); return; }
+      if (response?.changed || response?.invalid) { stale(t(response.invalid ? 'networkInvalid' : 'networkChanged')); return; }
+      if (response?.unavailable) { sending.unavailable = true; reload.hidden = false; }
+      error.textContent = response?.unavailable ? t('networkUnavailable') : response?.error || t('profileError');
+      sending.saving = false;
+      refresh();
+    }
+    dialog.addEventListener('change', refresh);
+    dialog.addEventListener('close', () => {
+      if (dialog.open) return;
+      draft = null;
+      rows.replaceChildren();
+      preview.textContent = error.textContent = '';
+    });
+    return { open, save, applyState, summary };
+  })();
+
   const ruleReview = (() => {
     const byId = id => document.getElementById(id);
     const dialog = byId('reviewDialog');
@@ -4352,6 +4562,7 @@
     const items = [
       { label: t('renameProfile'), onSelect: () => changeProfileName(false) },
       { label: t('copyProfile'), onSelect: () => changeProfileName(true) },
+      { label: t('networkTitle'), onSelect: () => networkEditor.open() },
       { label: t('exportProfile'), onSelect: exportProfile },
       { label: t('importProfile'), onSelect: pickProfile }
     ];
@@ -4413,7 +4624,9 @@
     if (appState.settings.profiles.length <= 1) return;
     const cur = getActiveProfile();
     const en = appState.settings.language === 'en';
-    const ok = await showConfirmDialog(t('btnDelProfile'), en ? `Delete "${cur.name}" and all its rules?` : `确定删除「${cur.name}」及其全部规则吗？`);
+    const count = appState.networkSummary?.activeCount || 0;
+    const question = en ? `Delete "${cur.name}" and all its rules?` : `确定删除「${cur.name}」及其全部规则吗？`;
+    const ok = await showConfirmDialog(t('btnDelProfile'), question + (count ? ' ' + t('networkDelete').replace('{n}', count) : ''));
     if (!ok || cur.id !== getActiveProfile().id) return;
     const draft = structuredClone(appState.settings);
     draft.profiles = draft.profiles.filter(p => p.id !== cur.id);
@@ -5080,6 +5293,7 @@
       appState.isRunning = live.isRunning;
       appState.unknownPidFlows = live.unknownPidFlows || 0;
       appState.udpError = live.udpError;
+      if (live.networkSummary) appState.networkSummary = live.networkSummary;
       appState.isAdmin = live.isAdmin;
       if (live.ruleTrees) appState.ruleTrees = live.ruleTrees;
       appState.connections = live.connections || [];

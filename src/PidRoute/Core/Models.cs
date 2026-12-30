@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using PidRoute.Core.Profiles;
 using PidRoute.Core.Routing;
 
 namespace PidRoute.Core;
@@ -284,6 +285,7 @@ public sealed class AppSettings
     /// Opt-in startup update check (defaults to false to honor zero-unrequested-network privacy policy).
     /// </summary>
     public bool AutoCheckUpdates { get; set; } = false;
+    public NetworkProfileOptions NetworkProfiles { get; set; } = new();
 
     public List<ProxyServerConfig> Proxies { get; set; } = [];
     public string? DefaultProxyId { get; set; }
@@ -302,6 +304,7 @@ public sealed class AppSettings
         UseDnsFallbackForTarget = UseDnsFallbackForTarget,
         AutoStartEngine = AutoStartEngine,
         AutoCheckUpdates = AutoCheckUpdates,
+        NetworkProfiles = NetworkProfiles.Copy(),
         DefaultProxyId = DefaultProxyId,
         ActiveProfileId = ActiveProfileId,
         Proxies = Proxies.Select(p => p.DeepClone()).ToList(),
@@ -337,6 +340,9 @@ public sealed class AppSettings
 
         if (!Profiles.Any(p => p.Id == ActiveProfileId))
             ActiveProfileId = Profiles[0].Id;
+
+        NetworkProfiles ??= new();
+        NetworkProfiles.Reconcile(Profiles);
 
         if (Proxies.Count > 0)
         {

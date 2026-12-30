@@ -83,6 +83,17 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data } }));
           return;
         }
+        if (cmd === 'getNetworkProfiles') {
+          const data = { ok: true, revision: state.revision, options: state.localOptions, networks: state.localNetworks };
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
+          return;
+        }
+        if (cmd === 'saveNetworkProfiles') {
+          window.writes.push(request);
+          const data = state.forceStale ? { ok: false, changed: true, state } : { ok: true, state };
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
+          return;
+        }
         if (cmd === 'reviewRules') {
           const findings = state.findings || (state.settings.profiles[0].rules[0].id === 'ide'
             ? [{ index: 2, ruleId: 'git', earlierIndex: 0, reason: 'Shadowed' }] : []);
@@ -675,4 +686,73 @@ test('review renders untrusted names and links to the exact rule or hostname set
   await page.locator('#tab-settings').waitFor();
   assert.equal(await dialog.isVisible(), false);
   assert.deepEqual(await page.evaluate(() => window.writes), []);
+});
+
+function networkFixture() {
+  const state = fixture();
+  state.revision = 'r1';
+  state.settings.profiles.push({ id: 'home', name: 'Home', rules: [] });
+  state.localOptions = { enabled: false, bindings: [] };
+  state.localNetworks = [{ id: 'wi', name: 'Wi-Fi <script>hi</script>' }, { id: 'vpn', name: 'VPN' }];
+  return state;
+}
+
+test('network profiles show the target, flag conflicting networks and submit only the chosen local ID and label', async t => {
+  const page = await openRules(t, networkFixture());
+  await page.evaluate(() => switchTab('settings'));
+  await page.locator('#networkManage').click();
+  const rows = page.locator('.network-item');
+  assert.equal(await rows.count(), 2);
+  assert.match(await rows.first().innerText(), /<script>/);
+  assert.equal(await rows.first().locator('script').count(), 0);
+  assert.equal(await page.locator('#networkEnabled').isChecked(), false);
+  await page.locator('#networkEnabled').check();
+  assert.equal(await page.locator('#networkSave').isDisabled(), true);
+  await rows.first().locator('select').selectOption('home');
+  await rows.first().locator('input').fill('  本机备注  ');
+  assert.match(await page.locator('#networkPreview').innerText(), /Home/);
+  assert.equal(await page.locator('#networkSave').innerText(), '保存并切换');
+  await rows.last().locator('select').selectOption('dev');
+  assert.match(await page.locator('#networkPreview').innerText(), /不同方案/);
+  assert.equal(await page.locator('#networkSave').innerText(), '保存');
+  await rows.last().locator('select').selectOption('');
+  await page.locator('#networkSave').click();
+  await page.locator('#networkDialog').waitFor({ state: 'hidden' });
+  const [write] = await page.evaluate(() => window.writes);
+  assert.equal(write.revision, 'r1');
+  assert.deepEqual(write.options, { enabled: true, bindings: [{ networkId: 'wi', profileId: 'home', label: '本机备注' }] });
+  assert.equal(JSON.stringify(write).includes('Wi-Fi'), false);
+  assert.equal(await rows.count(), 0);
+});
+
+test('network settings allow pausing and removing an offline binding even if Windows network reads fail', async t => {
+  const state = networkFixture();
+  state.localNetworks = null;
+  state.localOptions = { enabled: true, bindings: [{ networkId: 'wi', profileId: 'dev', label: 'Office' }] };
+  const page = await openRules(t, state);
+  await page.evaluate(() => networkEditor.open());
+  assert.match(await page.locator('#networkRows').innerText(), /Office/);
+  assert.equal(await page.locator('#networkSave').isDisabled(), true);
+  await page.locator('#networkEnabled').uncheck();
+  assert.equal(await page.locator('#networkSave').isDisabled(), false);
+  await page.locator('#networkRows select').selectOption('');
+  assert.match(await page.locator('#networkPreview').innerText(), /解除 1 个/);
+  await page.locator('#networkSave').click();
+  assert.deepEqual(await page.evaluate(() => window.writes[0].options), { enabled: false, bindings: [] });
+});
+
+test('network changes reject an outdated editor and deleting a profile discloses its local assignments', async t => {
+  const state = networkFixture();
+  state.networkSummary = { enabled: true, count: 2, activeCount: 1, status: 'Manual' };
+  state.forceStale = true;
+  const page = await openRules(t, state);
+  await page.evaluate(() => networkEditor.open());
+  await page.locator('#networkSave').click();
+  await page.locator('#networkReload').waitFor();
+  assert.match(await page.locator('#networkError').innerText(), /已变化/);
+  assert.equal(await page.locator('#networkSave').isDisabled(), true);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { deleteCurrentProfile(); });
+  assert.match(await page.locator('#dialogModal').innerText(), /解除 1 个网络/);
+  assert.equal(await page.evaluate(() => window.writes.length), 1);
 });

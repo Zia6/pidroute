@@ -57,9 +57,13 @@ public static class SelfTestSuite
         LauncherChecks.Run(Check);
         await DomainChecks.RunAsync(Check).ConfigureAwait(false);
         ProfileChecks.Run(Check);
+        NetworkProfileChecks.Run(Check);
         await UdpChecks.RunAsync(Check).ConfigureAwait(false);
         if (isCi && UdpDriverChecks.IsHostedWindowsRunner)
+        {
+            NetworkProfileChecks.CheckHostedReader(Check);
             await UdpDriverChecks.RunAsync(Check).ConfigureAwait(false);
+        }
         TestExitedIntermediateInheritance(Check);
         TestAncestorPidReusedByLeaf(Check);
         TestSingleInstanceHandoff(Check);

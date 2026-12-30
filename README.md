@@ -198,6 +198,23 @@ Choose **Profiles → Manage → Duplicate and switch** to edit an independent c
 - **Import profile** previews the rules and lets you map proxy references to local nodes. Import always creates a separate inactive profile. Review paths if applications are installed elsewhere on this PC.
 - The interchange format supports up to 1 MiB, 512 rules and 64 named proxy references. Raw `settings.json` files and UNC executable paths are not supported.
 
+### Switch profiles when joining the office network
+
+1. Create a work profile and open **Settings → Profiles by network → Manage networks**. The profile menu also opens this editor.
+2. Assign the connected network, add an optional local label and enable automatic switching. Review the selected profile before choosing **Save and switch**.
+3. A manual choice lasts until a mapped network changes or PidRoute restarts. Turning switching off keeps your mappings. Select **Unassigned** to remove a mapping.
+
+Off by default. When enabled, PidRoute checks [connected Windows network IDs](https://learn.microsoft.com/windows/win32/api/netlistmgr/nf-netlistmgr-inetwork-getnetworkid) at startup and about every 2.5 seconds. Later changes require two matching observations. Missing, unreadable or conflicting assignments keep the current profile. Switching affects new TCP connections and resets active UDP sessions. Traffic can still use the old profile during the transition.
+
+Local settings store the ID, selected profile and optional label. Profile exports omit them. Windows names are displayed only in the editor. A recreated Windows network may require reassignment. This convenience feature does not authenticate a network.
+
+<details>
+<summary>Example · assign a profile to the studio network</summary>
+
+![Assign a profile to a connected Windows network](./docs/images/networks.png)
+
+</details>
+
 ### 3. Fragment-Safe TLS 1.3 SNI Remote Hostname Resolution (No MITM)
 - Reassembles initial client TCP payload segments—including **2 KB+ Post-Quantum TLS 1.3 (`X25519MLKEM768`) `ClientHello` handshakes**—to extract the plaintext `server_name` (SNI) or HTTP `Host` header.
 - Delegates hostname resolution cleanly to your upstream proxy (`CONNECT host:443` / SOCKS5 `ATYP=0x03`), avoiding split-DNS mismatches and dual-stack IPv6 timeouts **without installing root CA certificates or decrypting TLS**.
