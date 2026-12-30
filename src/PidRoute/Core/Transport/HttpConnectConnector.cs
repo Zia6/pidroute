@@ -47,7 +47,7 @@ public sealed class HttpConnectConnector : IProxyConnector
             int n = await proxyStream.ReadAsync(respBuf.AsMemory(totalRead, respBuf.Length - totalRead), ct)
                 .ConfigureAwait(false);
             if (n <= 0)
-                throw new IOException("HTTP proxy closed connection before completing CONNECT header.");
+                throw new EndOfStreamException("HTTP proxy closed connection before completing CONNECT header.");
 
             totalRead += n;
             headerEnd = FindHeaderEnd(respBuf.AsSpan(0, totalRead));

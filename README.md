@@ -127,6 +127,14 @@ This offline preview uses the current profile and does not test connectivity. Se
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.
 - **End-to-End Tunnel RTT Probe**: Completes a full TLS handshake through the proxy tunnel before timing an encrypted `HEAD /generate_204` round-trip, measuring authentic upstream circuit RTT rather than `0 ms` local loopback ACKs.
 
+### Optional backup proxy
+
+Edit a proxy and select **Backup proxy**. It is off by default and applies across profiles that use the primary. A latency test checks only the selected proxy.
+
+- New connections try the primary first. A network error, abrupt disconnect or five-second timeout during setup allows one attempt with the named backup (ten-second timeout). Each proxy uses its own credentials.
+- An explicit refusal or authentication rejection ends the attempt. Established tunnels never switch or replay application data. If both proxies fail the connection fails without a direct fallback.
+- Activity shows which proxy was attempted. Removing a backup clears its references. Proxy-level failover settings are local and do not travel with a rules file.
+
 ### Back up, copy and switch profiles
 
 Choose **Profiles → Manage → Duplicate and switch** to edit an independent copy of a profile. Right-click the tray icon to switch profiles for new connections.

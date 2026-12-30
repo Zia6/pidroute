@@ -69,6 +69,7 @@ public static class SelfTestSuite
 
         // 5. Issue #5: HTTP CONNECT coalesced server-first bytes & fragmented headers over live loopback relay
         await TestHttpConnectCoalescedAndLoopbackRelayAsync(Check).ConfigureAwait(false);
+        await FailoverChecks.RunAsync(Check).ConfigureAwait(false);
 
         // 6. Issue #6: Dual-stack separate socket attribution & remote-port verification
         TestDualStackSocketAttribution(Check);

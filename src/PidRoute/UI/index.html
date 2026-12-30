@@ -1996,18 +1996,18 @@
   <div id="proxyModal" class="modal-overlay" onclick="if(event.target===this)closeModal('proxyModal')">
     <div class="modal-dialog">
       <div class="modal-head">
-        <span id="proxyModalTitle">配置代理节点</span>
+        <span id="proxyModalTitle" data-i18n="configureNode">配置代理节点</span>
         <button class="quiet-icon-btn" onclick="closeModal('proxyModal')">
           <svg viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
         </button>
       </div>
       <div class="modal-content">
         <div class="field">
-          <label>节点名称</label>
+          <label for="pxName" data-i18n="nodeName">节点名称</label>
           <input id="pxName" type="text" placeholder="例如: Local HTTP Proxy / SSH SOCKS5 / Corp Gateway" />
         </div>
         <div class="field">
-          <label>代理协议</label>
+          <label data-i18n="nodeProtocol">代理协议</label>
           <div class="segmented" id="pxProtoSeg">
             <div class="seg-opt selected" data-proto="Http" onclick="selectModalProto('Http')">HTTP CONNECT</div>
             <div class="seg-opt" data-proto="Socks5" onclick="selectModalProto('Socks5')">SOCKS5</div>
@@ -2015,36 +2015,41 @@
         </div>
         <div class="grid-2">
           <div class="field">
-            <label>主机地址</label>
+            <label for="pxHost" data-i18n="nodeHost">主机地址</label>
             <input id="pxHost" class="mono" type="text" value="127.0.0.1" />
           </div>
           <div class="field">
-            <label>端口</label>
-            <input id="pxPort" class="mono" type="number" value="7890" />
+            <label for="pxPort" data-i18n="nodePort">端口</label>
+            <input id="pxPort" class="mono" type="number" required min="1" max="65535" step="1" value="7890" />
           </div>
         </div>
           <div class="grid-2" style="grid-template-columns:1fr 1fr;">
           <div class="field">
-            <label>用户名 (可选)</label>
+            <label for="pxUser" data-i18n="nodeUser">用户名 (可选)</label>
             <input id="pxUser" type="text" placeholder="免密留空" />
           </div>
           <div class="field">
-            <label id="pxPassLabel">密码 (DPAPI 加密存储)</label>
+            <label for="pxPass" id="pxPassLabel" data-i18n="nodePassword">密码 (DPAPI 加密存储)</label>
             <input id="pxPass" type="password" placeholder="免密留空" />
           </div>
         </div>
         <div id="pxClearPassRow" style="display:none;align-items:center;justify-content:space-between;padding:2px 2px 0;">
-          <span style="font-size:11.5px;color:var(--text-muted);">当前节点已加密保存密码（输入框留空将保留原密码）</span>
+          <span style="font-size:11.5px;color:var(--text-muted);" data-i18n="nodeKeep">当前节点已加密保存密码（输入框留空将保留原密码）</span>
           <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--accent-rose);cursor:pointer;">
             <input id="pxClearPassCheck" type="checkbox" />
-            <span>清除已存密码</span>
+            <span data-i18n="nodeClear">清除已存密码</span>
           </label>
+        </div>
+        <div class="field">
+          <label for="pxBackup" data-i18n="backupProxy">备用节点</label>
+          <select id="pxBackup" aria-describedby="pxBackupHint"></select>
+          <div id="pxBackupHint" class="rule-hint" data-i18n="backupHint" style="margin-top:6px"></div>
         </div>
         <div id="pxModalTestMsg" class="mono" style="font-size:11.5px;min-height:16px;"></div>
       </div>
       <div class="modal-foot">
-        <button class="btn" onclick="testModalProxy()">测试延迟</button>
-        <button class="btn btn-primary" onclick="saveProxyModal()">保存</button>
+        <button class="btn" onclick="testModalProxy()" data-i18n="test">测试延迟</button>
+        <button class="btn btn-primary" onclick="saveProxyModal()" data-i18n="nodeSave">保存</button>
       </div>
     </div>
   </div>
@@ -2403,6 +2408,12 @@
       lblRelayPort: '本地中继端口',
       relayHint: '一般无需修改。暂停并重新开启分流后生效。',
       ruleTitle: '应用规则',
+      backupProxy: '备用节点', noBackup: '不使用备用节点', viaBackup: '已尝试备用节点',
+      backupHint: '主节点连接失败或握手超时，最多再试一次指定节点。认证失败或明确拒绝时不会切换。两者都失败时不转为直连。',
+      backupRemove: '以下节点将失去备用节点', configureNode: '配置代理节点', nodeName: '节点名称',
+      nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
+      nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
+      nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
       testRoute: '检查规则', previewLocal: '只在本机推演，不会发起连接', previewBrowse: '选择程序',
       previewProgram: '程序路径或名称', previewAddress: '目标 IP 地址', previewPort: 'TCP 端口',
       previewParents: '启动它的程序（可选，每行一个，最近的在前）',
@@ -2532,6 +2543,12 @@
       lblRelayPort: 'Local relay port',
       relayHint: 'Usually left unchanged. Pause and resume routing to apply.',
       ruleTitle: 'Application rule',
+      backupProxy: 'Backup proxy', noBackup: 'No backup', viaBackup: 'Backup attempted',
+      backupHint: 'Try this proxy once on connection failure or handshake timeout. No retry on authentication failure or an explicit refusal. If both fail, the connection fails.',
+      backupRemove: 'These proxies will lose their backup', configureNode: 'Configure proxy', nodeName: 'Name',
+      nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
+      nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
+      nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
       testRoute: 'Check rules', previewLocal: 'Offline preview. No connection is made.', previewBrowse: 'Browse',
       previewProgram: 'Program path or name', previewAddress: 'Destination IP', previewPort: 'TCP port',
       previewParents: 'Parent programs (optional, one per line, nearest first)',
@@ -3436,6 +3453,7 @@
 
     box.innerHTML = proxies.map((px) => {
       const isDef = defPx && defPx.id === px.id;
+      const backup = proxies.find(b => b.id === px.backupProxyId && b.id !== px.id);
       const isTesting = isTestingAll || testingProxyIds.has(px.id);
       let pingPill = `<span class="pill-tag mono">—</span>`;
       if (isTesting) pingPill = `<span class="pill-tag mono">${t('testing')}</span>`;
@@ -3453,6 +3471,7 @@
               <div class="mono" style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
                 ${px.protocol.toUpperCase()} · ${escapeHtml(px.host)}:${px.port}${px.username ? (px.hasPassword ? ' · DPAPI Auth' : ' · Auth') : ''}
               </div>
+              ${backup ? `<div class="rule-target-line" title="${escapeHtml(backup.name)}">${t('backupProxy')} · ${escapeHtml(backup.name)}</div>` : ''}
             </div>
             ${pingPill}
           </div>
@@ -3551,7 +3570,7 @@
     if (!response?.ok) {
       target.innerHTML = `<div class="route-error">${escapeHtml(t('invalid' + (response?.error || 'Program')))}</div>`;
     } else {
-      const { action, reason, proxyName, steps } = response.result;
+      const { action, reason, proxyName, backupName, steps } = response.result;
       const explanation = reason === 'Local' ? 'LocalAddress' : reason;
       const heading = [t(action), proxyName].filter(Boolean).join(' · ');
       const lines = steps.map(step => {
@@ -3562,7 +3581,8 @@
           <span>${escapeHtml(step.program)}</span><span>${escapeHtml(t('preview' + check))}</span></button>`;
       }).join('');
       target.innerHTML = `<div class="route-answer ${action.toLowerCase()}"><strong>${escapeHtml(heading)}</strong>
-        <small>${escapeHtml(t('preview' + explanation))}</small></div>${lines}`;
+        <small>${escapeHtml(t('preview' + explanation))}</small>
+        ${backupName ? `<small>${t('backupProxy')} · ${escapeHtml(backupName)}</small>` : ''}</div>${lines}`;
       if (reason !== 'Local' && reason !== 'Upstream') {
         document.getElementById('routeAdd').style.display = '';
       }
@@ -3601,7 +3621,7 @@
     button.textContent = t(frozenConnections ? 'resumeActivity' : 'freezeActivity');
     button.setAttribute('aria-pressed', String(frozenConnections !== null));
     let list = !query ? all : all.filter(c =>
-      [c.processName, c.pid, c.matchedRule, c.ancestryPath, c.proxyName, c.host, c.destinationIp,
+      [c.processName, c.pid, c.matchedRule, c.ancestryPath, c.proxyName, c.failedPrimary, c.host, c.destinationIp,
        c.destinationPort, c.status, t(c.status), c.action, t(c.action)]
         .some(value => String(value ?? '').toLowerCase().includes(query)));
     if (liveFilter === 'Proxy') list = list.filter(c => c.action === 'Proxy');
@@ -3640,7 +3660,9 @@
             <td><button type="button" class="destination mono" data-connection="${escapeHtml(String(c.id))}" onclick="inspectConnection(this.dataset.connection)" title="${escapeHtml(c.host + ':' + c.destinationPort + ' · ' + t('testRoute'))}">
               <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort} ↗</span>${v6Tag}
             </button></td>
-            <td class="cell-route">${routeBadge}</td>
+            <td class="cell-route">${routeBadge}
+              ${c.failedPrimary ? `<div class="rule-target-line" title="${escapeHtml(t('viaBackup') + ' · ' + c.failedPrimary + ' → ' + c.proxyName)}">${t('backupProxy')} · ${escapeHtml(c.failedPrimary)} →</div>` : ''}
+            </td>
             <td class="mono cell-latency">${lat}</td>
             <td class="mono cell-traffic"><span>↑ ${formatBytes(c.sent)}</span><span>↓ ${formatBytes(c.received)}</span></td>
             <td class="cell-status ${c.status === 'Error' ? 'error' : ''}">${escapeHtml(t(c.status))}</td>
@@ -4292,6 +4314,17 @@
 
   function openProxyModal(pxId) {
     editingProxyId = pxId;
+    const proxies = appState.settings.proxies;
+    const current = proxies.find(p => p.id === pxId);
+    const backup = document.getElementById('pxBackup');
+    backup.replaceChildren(new Option(t('noBackup'), ''));
+    for (const node of proxies) {
+      if (node.id !== pxId) backup.add(new Option(`${node.name} · ${node.protocol} :${node.port}`, node.id));
+    }
+    backup.value = current?.backupProxyId || '';
+    backup.disabled = backup.options.length < 2;
+    document.getElementById('pxName').placeholder = 'Local HTTP Proxy';
+    document.getElementById('pxUser').placeholder = t('nodeOptional');
     document.getElementById('pxModalTestMsg').textContent = '';
     document.getElementById('pxClearPassCheck').checked = false;
     document.getElementById('pxPass').value = '';
@@ -4303,7 +4336,7 @@
       document.getElementById('pxHost').value = px.host;
       document.getElementById('pxPort').value = px.port;
       document.getElementById('pxUser').value = px.username || '';
-      document.getElementById('pxPass').placeholder = px.hasPassword ? '•••••••• (已加密存储，留空不变)' : '免密留空';
+      document.getElementById('pxPass').placeholder = px.hasPassword ? '••••••••' : t('nodeOptional');
       document.getElementById('pxClearPassRow').style.display = px.hasPassword ? 'flex' : 'none';
     } else {
       document.getElementById('pxName').value = '';
@@ -4311,37 +4344,45 @@
       document.getElementById('pxHost').value = '127.0.0.1';
       document.getElementById('pxPort').value = 7890;
       document.getElementById('pxUser').value = '';
-      document.getElementById('pxPass').placeholder = '免密留空';
+      document.getElementById('pxPass').placeholder = t('nodeOptional');
       document.getElementById('pxClearPassRow').style.display = 'none';
     }
     document.getElementById('proxyModal').classList.add('open');
   }
 
   function buildModalProxyObj() {
-    const host = document.getElementById('pxHost').value.trim() || '127.0.0.1';
-    const port = parseInt(document.getElementById('pxPort').value, 10) || 7890;
+    const host = document.getElementById('pxHost').value.trim();
+    const port = document.getElementById('pxPort').valueAsNumber;
+    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+      showToast(t('nodeInvalid'), 'warning');
+      return null;
+    }
     return {
       id: editingProxyId || ('px-' + Date.now()),
       name: document.getElementById('pxName').value.trim() || `${modalProto.toUpperCase()} (${port})`,
       protocol: modalProto,
       host, port,
+      backupProxyId: document.getElementById('pxBackup').value || null,
       username: document.getElementById('pxUser').value.trim() || null
     };
   }
 
   async function testModalProxy() {
     const msg = document.getElementById('pxModalTestMsg');
-    msg.style.color = 'var(--text-muted)';
-    msg.textContent = 'Testing post-TLS HTTP /generate_204 RTT ...';
     const newPassword = document.getElementById('pxPass').value || null;
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
-    const res = await rpc('testProxy', { proxy: buildModalProxyObj(), newPassword, clearPassword });
+    const proxy = buildModalProxyObj();
+    if (!proxy) return;
+    msg.style.color = 'var(--text-muted)';
+    msg.textContent = t('testing');
+    const res = await rpc('testProxy', { proxy, newPassword, clearPassword });
     msg.style.color = res.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)';
     msg.textContent = res.ok ? `OK · ${res.message}` : `Failed · ${res.message}`;
   }
 
   async function saveProxyModal() {
     const obj = buildModalProxyObj();
+    if (!obj) return;
     const newPassword = document.getElementById('pxPass').value || null;
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
     const res = await rpc('upsertProxy', { proxy: obj, newPassword, clearPassword });
@@ -4377,6 +4418,9 @@
 
     pendingDeleteProxyId = pxId;
     const lines = [];
+    if (impact.backedUpProxyNames?.length) {
+      lines.push(`• ${t('backupRemove')} · ${impact.backedUpProxyNames.join(', ')}`);
+    }
     if (impact.isGlobalDefault) lines.push('• 该节点当前是全局默认代理');
     if (impact.affectedProfileNames && impact.affectedProfileNames.length > 0) {
       lines.push(`• 关联配置方案默认出口: ${impact.affectedProfileNames.join(', ')}`);

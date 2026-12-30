@@ -30,9 +30,10 @@ public sealed record ProxyDeletionImpact(
     string ProxyName,
     bool IsGlobalDefault,
     IReadOnlyList<string> AffectedProfileNames,
-    IReadOnlyList<AffectedRuleRef> AffectedRules)
+    IReadOnlyList<AffectedRuleRef> AffectedRules,
+    IReadOnlyList<string> BackedUpProxyNames)
 {
-    public bool HasImpact => IsGlobalDefault || AffectedProfileNames.Count > 0 || AffectedRules.Count > 0;
+    public bool HasImpact => IsGlobalDefault || AffectedProfileNames.Count > 0 || AffectedRules.Count > 0 || BackedUpProxyNames.Count > 0;
 }
 
 /// <summary>
@@ -88,6 +89,12 @@ public static class RoutingPolicyService
         return new ProxyResolutionResult(ProxyResolutionStatus.Resolved, settings.Proxies[0]);
     }
 
+    public static ProxyServerConfig? ResolveBackup(AppSettings settings, ProxyServerConfig primary)
+    {
+        if (string.IsNullOrWhiteSpace(primary.BackupProxyId) || primary.BackupProxyId == primary.Id) return null;
+        return settings.Proxies.FirstOrDefault(p => p.Id == primary.BackupProxyId);
+    }
+
     public static ProxyDeletionImpact AnalyzeProxyDeletionImpact(AppSettings settings, string proxyId)
     {
         var px = settings.Proxies.FirstOrDefault(p => p.Id == proxyId);
@@ -115,7 +122,8 @@ public static class RoutingPolicyService
             }
         }
 
-        return new ProxyDeletionImpact(proxyId, pxName, isGlobalDefault, affectedProfiles, affectedRules);
+        var backedUp = settings.Proxies.Where(p => p.BackupProxyId == proxyId).Select(p => p.Name).ToArray();
+        return new ProxyDeletionImpact(proxyId, pxName, isGlobalDefault, affectedProfiles, affectedRules, backedUp);
     }
 
     public static (bool Ok, string? Error) RemoveProxy(
@@ -130,6 +138,10 @@ public static class RoutingPolicyService
         int removed = settings.Proxies.RemoveAll(p => p.Id == proxyId);
         if (removed == 0)
             return (false, $"Proxy '{proxyId}' was not found.");
+
+        // Losing a named backup must not silently opt the primary into another egress.
+        foreach (var proxy in settings.Proxies)
+            if (proxy.BackupProxyId == proxyId) proxy.BackupProxyId = null;
 
         string fallbackDefaultId = !string.IsNullOrWhiteSpace(replacementProxyId) &&
                                    settings.Proxies.Any(p => p.Id == replacementProxyId)

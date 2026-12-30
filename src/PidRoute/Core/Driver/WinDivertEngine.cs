@@ -667,6 +667,7 @@ public sealed class WinDivertEngine : IDisposable
             ProcessName = procLabel,
             MatchedRuleName = eval.MatchedRule?.DisplayName,
             Proxy = proxyRes.Proxy,
+            BackupProxy = RoutingPolicyService.ResolveBackup(curSettings, proxyRes.Proxy),
             DnsHint = dnsHint,
             Record = rec,
             LastSeenTick = now
@@ -874,6 +875,7 @@ public sealed class WinDivertEngine : IDisposable
             ProcessName = procLabel,
             MatchedRuleName = eval.MatchedRule?.DisplayName,
             Proxy = proxyRes.Proxy,
+            BackupProxy = RoutingPolicyService.ResolveBackup(curSettings, proxyRes.Proxy),
             DnsHint = dnsHint,
             Record = rec,
             LastSeenTick = now
@@ -1037,6 +1039,7 @@ public sealed class WinDivertEngine : IDisposable
                 c.MatchedRule,
                 c.AncestryPath,
                 c.ProxyName,
+                c.FailedPrimary,
                 c.Host,
                 c.DestinationIp,
                 c.DestinationPort,

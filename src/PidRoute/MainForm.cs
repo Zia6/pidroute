@@ -751,6 +751,17 @@ public sealed partial class MainForm : Form
                 {
                     var existing = candidate.Proxies.FirstOrDefault(p => p.Id == incoming.Id);
                     var nextPx = incoming.DeepClone();
+                    if (!string.IsNullOrWhiteSpace(nextPx.BackupProxyId) &&
+                        RoutingPolicyService.ResolveBackup(candidate, nextPx) is null)
+                    {
+                        return (false, _settings.Language == "en"
+                            ? "Choose another available proxy for backup."
+                            : "请从现有节点中选择另一个备用节点。");
+                    }
+                    if (nextPx.Port is < 1 or > 65535 || string.IsNullOrWhiteSpace(nextPx.Host))
+                    {
+                        return (false, _settings.Language == "en" ? "Check the host and port." : "请检查地址和端口。");
+                    }
 
                     if (clearPass || string.IsNullOrEmpty(nextPx.Username))
                     {
@@ -1125,6 +1136,7 @@ public sealed partial class MainForm : Form
                 p.Port,
                 p.Username,
                 hasPassword = p.HasPassword,
+                p.BackupProxyId,
                 p.LastLatencyMs
             }).ToList(),
             profiles = _settings.Profiles
@@ -1206,6 +1218,7 @@ public sealed partial class MainForm : Form
                 p.Port,
                 p.Username,
                 hasPassword = p.HasPassword,
+                p.BackupProxyId,
                 p.LastLatencyMs
             }).ToList(),
             profiles = _settings.Profiles

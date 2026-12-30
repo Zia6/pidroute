@@ -14,7 +14,8 @@ internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, s
 /// The first parent is the immediate launcher. Never probe files, resolve host names or contact a server.
 /// </summary>
 internal sealed record RoutePreview(
-    RuleAction Action, string Reason, string? RuleId, string? ProxyName, IReadOnlyList<RuleTraceStep> Steps)
+    RuleAction Action, string Reason, string? RuleId, string? ProxyName, IReadOnlyList<RuleTraceStep> Steps,
+    string? BackupName = null)
 {
     public static RoutePreview? TryCreate(RoutePreviewRequest request, AppSettings settings,
         Func<ConnectionTarget, string?> bypass, out string? error)
@@ -63,6 +64,7 @@ internal sealed record RoutePreview(
         var resolution = RoutingPolicyService.ResolveProxy(settings, rule);
         return resolution.Proxy is null
             ? new(RuleAction.Block, "MissingProxy", rule.Id, null, steps)
-            : new(RuleAction.Proxy, source, rule.Id, resolution.Proxy.Name, steps);
+            : new(RuleAction.Proxy, source, rule.Id, resolution.Proxy.Name, steps,
+                RoutingPolicyService.ResolveBackup(settings, resolution.Proxy)?.Name);
     }
 }

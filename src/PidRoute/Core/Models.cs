@@ -54,6 +54,8 @@ public sealed class ProxyServerConfig
     [JsonIgnore]
     public bool HasPassword => !string.IsNullOrEmpty(Password) || !string.IsNullOrEmpty(EncryptedPassword);
 
+    // One explicit alternative for this proxy, used only before a tunnel is established.
+    public string? BackupProxyId { get; set; }
     public int? LastLatencyMs { get; set; }
 
     public ProxyServerConfig DeepClone() => new()
@@ -66,6 +68,7 @@ public sealed class ProxyServerConfig
         Username = Username,
         EncryptedPassword = EncryptedPassword,
         Password = Password,
+        BackupProxyId = BackupProxyId,
         LastLatencyMs = LastLatencyMs
     };
 
@@ -77,6 +80,7 @@ public sealed class ProxyServerConfig
         Host = Host,
         Port = Port,
         Username = Username,
+        BackupProxyId = BackupProxyId,
         LastLatencyMs = LastLatencyMs
     };
 }
@@ -203,6 +207,7 @@ public sealed class ConnectionRecord
     // It is read on demand by the inspector, never included in logs or the polling response.
     internal IReadOnlyList<ProcessMetadata>? ObservedChain { get; init; }
     public string? ProxyName { get; set; }
+    public string? FailedPrimary { get; set; }
     public string Host { get; set; } = "";
     public string DestinationIp { get; init; } = "";
     public ushort DestinationPort { get; init; }

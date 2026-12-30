@@ -17,6 +17,7 @@ public sealed class TrackedFlow
     public string ProcessName { get; init; } = "";
     public string? MatchedRuleName { get; init; }
     public ProxyServerConfig Proxy { get; init; } = new();
+    public ProxyServerConfig? BackupProxy { get; init; }
     public DnsCacheLookup? DnsHint { get; init; }
     public ConnectionRecord? Record { get; init; }
     public long CreatedTick { get; init; } = Environment.TickCount64;
@@ -157,18 +158,9 @@ public sealed class LocalRelayServer : IDisposable
 
                 // 2. Establish upstream proxy tunnel via registered protocol connector
                 var sw = Stopwatch.StartNew();
-                using var upstreamSocket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
-                using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                connectCts.CancelAfter(10_000);
-
-                await upstreamSocket.ConnectAsync(proxyCfg.Host, proxyCfg.Port, connectCts.Token).ConfigureAwait(false);
-                await using var upstreamStream = new NetworkStream(upstreamSocket, ownsSocket: false);
-
-                var connector = _connectors.Resolve(proxyCfg.Protocol);
-                var handshake = await connector.HandshakeAsync(
-                    upstreamStream,
-                    new ProxyConnectRequest(targetHost, flow.OrigDstIp, flow.OrigDstPort, proxyCfg),
-                    connectCts.Token).ConfigureAwait(false);
+                using var tunnel = await ProxyTunnel.OpenAsync(flow, targetHost, _connectors, ct).ConfigureAwait(false);
+                var upstreamStream = tunnel.Stream;
+                var handshake = tunnel.Handshake;
 
                 sw.Stop();
                 if (record is not null)
@@ -198,14 +190,13 @@ public sealed class LocalRelayServer : IDisposable
                     clientStream,
                     upstreamStream,
                     clientSocket,
-                    upstreamSocket,
+                    tunnel.Socket,
                     record,
                     ct).ConfigureAwait(false);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                if (record is not null && record.Status == "Connected")
-                    record.Status = "Closed";
+                if (record is not null) record.Status = "Closed";
             }
             catch (Exception ex)
             {
@@ -214,7 +205,7 @@ public sealed class LocalRelayServer : IDisposable
                     record.Status = "Error";
                     record.ErrorDetail = ex.Message;
                 }
-                _log($"[Relay:{proxyCfg.Name}] {flow.ProcessName} -> {flow.OrigDstIp}:{flow.OrigDstPort} error: {ex.Message}");
+                _log($"[Relay:{record?.ProxyName ?? proxyCfg.Name}] {flow.ProcessName} -> {flow.OrigDstIp}:{flow.OrigDstPort} error: {ex.Message}");
             }
         }
     }

@@ -49,6 +49,12 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'upsertProxy') {
+          window.writes.push(request);
+          state.settings.proxies = state.settings.proxies.map(p => p.id === request.proxy.id ? request.proxy : p);
+          queueMicrotask(() => receive({ data: { reqId, data: { ok: true, state: structuredClone(state) } } }));
+          return;
+        }
         if (cmd === 'pickProfile') {
           const file = { name: 'Work', proxyLabels: ['Local <test>'], rules: [
             { name: 'Git <script>', action: 'Proxy', proxySlot: 0, program: 'git.exe',
@@ -348,4 +354,29 @@ test('import displays untrusted labels as text, requires local proxy mapping and
   await page.locator('#profileTrigger').click();
   await page.locator('.popover-item').filter({ hasText: 'Work (2)' }).click();
   assert.equal(await page.evaluate(() => getActiveProfile().id), 'prof-new');
+});
+
+test('failover is opt-in, excludes self and never silently saves an invalid port', async t => {
+  const state = fixture();
+  state.settings.language = 'en';
+  state.settings.proxies.push({ id: 'b', protocol: 'Socks5', host: '127.0.0.1', port: 1080, name: 'Standby <dev>' });
+  state.connections.push({ id: 3, processName: 'node.exe', host: 'example.test', destinationPort: 443,
+    proxyName: 'Standby <dev>', action: 'Proxy', failedPrimary: 'Work', status: 'Connected' });
+  const page = await openRules(t, state);
+  await page.locator('#nav-proxies').click();
+  await page.evaluate(() => openProxyModal('p'));
+  assert.equal(await page.locator('#pxBackup').inputValue(), '');
+  assert.equal(await page.locator('#pxBackup option[value="p"]').count(), 0);
+  await page.locator('#pxBackup').selectOption('b');
+  await page.locator('#pxPort').fill('0');
+  await page.locator('#proxyModal .btn-primary').click();
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await page.locator('#pxPort').fill('8080');
+  await page.locator('#proxyModal .btn-primary').click();
+  assert.equal(await page.evaluate(() => window.writes[0].proxy.backupProxyId), 'b');
+  assert.match(await page.locator('.proxy-card').first().innerText(), /Backup proxy · Standby <dev>/);
+  assert.equal(await page.locator('dev').count(), 0);
+  await page.locator('#nav-live').click();
+  await page.locator('#activitySearch').fill('Work');
+  assert.match(await page.locator('#connTableBody').innerText(), /Standby <dev>.*\s.*Work/);
 });
