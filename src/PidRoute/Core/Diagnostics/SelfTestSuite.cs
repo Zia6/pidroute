@@ -495,6 +495,16 @@ public static class SelfTestSuite
         bool hasMinAndSysMenu = (style & WS_MINIMIZEBOX) != 0 && (style & WS_SYSMENU) != 0;
         bool pureClientArea = form.ClientSize == form.Size;
 
+        var hostWork = Screen.FromHandle(hwnd).WorkingArea;
+        var initialBounds = form.Bounds;
+        int leftMargin = initialBounds.Left - hostWork.Left;
+        int rightMargin = hostWork.Right - initialBounds.Right;
+        int topMargin = initialBounds.Top - hostWork.Top;
+        int bottomMargin = hostWork.Bottom - initialBounds.Bottom;
+        bool centeredOnHostDisplay = leftMargin >= 0 && rightMargin >= 0 && topMargin >= 0 && bottomMargin >= 0 &&
+                                     Math.Abs(leftMargin - rightMargin) <= 1 &&
+                                     Math.Abs(topMargin - bottomMargin) <= 1;
+
         SendMessage(hwnd, WM_SYSCOMMAND, new IntPtr(SC_MINIMIZE), IntPtr.Zero);
         bool minimizedViaSysCommand = form.WindowState == FormWindowState.Minimized;
 
@@ -512,6 +522,45 @@ public static class SelfTestSuite
 
         check(hasMinAndSysMenu && pureClientArea && minimizedViaSysCommand && backgroundSendReplySafe,
             "Frameless MainForm supports Win32 taskbar SC_MINIMIZE and thread-safe background SendReply");
+
+        // Verify High-DPI laptop & multi-monitor centering + off-screen rescue
+        var scenarios = new (Rectangle Work, int Dpi)[]
+        {
+            (new Rectangle(0, 0, 3840, 2088), 144),        // 4K desktop @ 150%
+            (new Rectangle(0, 0, 1920, 1008), 144),        // 1080p laptop @ 150%
+            (new Rectangle(0, 0, 2560, 1516), 168),        // 2.5K laptop @ 175%
+            (new Rectangle(0, 0, 2560, 1504), 192),        // 2.5K laptop @ 200%
+            (new Rectangle(0, 0, 1366, 720), 120),         // Compact laptop @ 125%
+            (new Rectangle(-1920, -1040, 1920, 1040), 96)  // Negative-origin secondary display @ 100%
+        };
+
+        bool matrixCenteredAndProportional = scenarios.All(s =>
+        {
+            var layout = MainForm.CalculateCenteredLayout(s.Work, s.Dpi);
+            var b = layout.Bounds;
+            int lm = b.Left - s.Work.Left;
+            int rm = s.Work.Right - b.Right;
+            int tm = b.Top - s.Work.Top;
+            int bm = s.Work.Bottom - b.Bottom;
+            return b.Width >= layout.MinimumSize.Width &&
+                   b.Height >= layout.MinimumSize.Height &&
+                   b.Width <= (int)Math.Round(s.Work.Width * 0.84) &&
+                   b.Height <= (int)Math.Round(s.Work.Height * 0.84) &&
+                   lm >= 0 && rm >= 0 && tm >= 0 && bm >= 0 &&
+                   Math.Abs(lm - rm) <= 1 && Math.Abs(tm - bm) <= 1;
+        });
+
+        var laptopWork = new Rectangle(0, 0, 1920, 1008);
+        var laptopLayout = MainForm.CalculateCenteredLayout(laptopWork, 144);
+        var rescued = MainForm.ClampOrRecenterBounds(
+            new Rectangle(3100, 1200, 1710, 1110),
+            laptopWork,
+            laptopLayout.MinimumSize,
+            laptopLayout.Bounds.Size);
+        bool rescueCentered = rescued == laptopLayout.Bounds;
+
+        check(centeredOnHostDisplay && matrixCenteredAndProportional && rescueCentered,
+            $"High-DPI window layout centers accurately across laptop/4K displays (host Bounds={initialBounds} @ {form.DeviceDpi} DPI in {hostWork})");
     }
 
     private static void TestRollingAppLoggerAndSecretRedaction(Action<bool, string> check)

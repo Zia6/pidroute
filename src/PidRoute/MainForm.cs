@@ -32,6 +32,7 @@ public sealed class MainForm : Form
     private readonly bool _demoMode;
     private readonly string _demoLang;
     private Icon? _ownedAppIcon;
+    private bool _initialPlacementApplied;
     private bool _allowExit;
 
     private static readonly JsonSerializerOptions JsonOpts = new()
@@ -42,6 +43,17 @@ public sealed class MainForm : Form
     private const int WS_MINIMIZEBOX = 0x00020000;
     private const int WS_SYSMENU = 0x00080000;
     private const int CS_DBLCLKS = 0x0008;
+    private const uint MONITOR_DEFAULTTONEAREST = 2;
+    private const int MDT_EFFECTIVE_DPI = 0;
+
+    internal readonly record struct WindowLayout(Rectangle Bounds, Size MinimumSize);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
@@ -54,6 +66,15 @@ public sealed class MainForm : Form
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(NativePoint pt, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hmonitor, int dpiType, out uint dpiX, out uint dpiY);
 
     /// <summary>
     /// Restores <c>WS_MINIMIZEBOX | WS_SYSMENU</c> and <c>CS_DBLCLKS</c> on a borderless
@@ -122,14 +143,16 @@ public sealed class MainForm : Form
 
         Text = "PidRoute";
         FormBorderStyle = FormBorderStyle.None;
-        AutoScaleDimensions = new SizeF(96F, 96F);
-        AutoScaleMode = AutoScaleMode.Dpi;
-        StartPosition = FormStartPosition.CenterScreen;
+        // WebView2 natively scales its Chromium viewport per monitor under PerMonitorV2.
+        // Disable WinForms AutoScaleMode.Dpi and CenterScreen so WinForms never centers a 300x300
+        // default window via premature Handle creation or double-scales manual physical pixel bounds.
+        AutoScaleMode = AutoScaleMode.None;
+        StartPosition = FormStartPosition.Manual;
         BackColor = Color.FromArgb(10, 10, 12);
         ForeColor = Color.White;
         _ownedAppIcon = CreateDynamicIcon(active: false);
         Icon = _ownedAppIcon;
-        ApplyDpiAwareWindowBounds();
+        ApplyInitialCursorScreenPlacement();
 
         _webView = new WebView2
         {
@@ -181,21 +204,138 @@ public sealed class MainForm : Form
     {
         base.OnHandleCreated(e);
         ApplyWin11DarkMica(Handle);
-        ApplyDpiAwareWindowBounds();
+
+        var work = Screen.FromHandle(Handle).WorkingArea;
+        int dpi = DeviceDpi > 0 ? DeviceDpi : QueryPointDpi(new Point(work.Left + work.Width / 2, work.Top + work.Height / 2));
+        var layout = CalculateCenteredLayout(work, dpi);
+
+        if (!_initialPlacementApplied)
+        {
+            MinimumSize = Size.Empty;
+            Bounds = layout.Bounds;
+            MinimumSize = layout.MinimumSize;
+            _initialPlacementApplied = true;
+        }
+        else if (WindowState == FormWindowState.Normal)
+        {
+            var safeBounds = ClampOrRecenterBounds(Bounds, work, layout.MinimumSize, layout.Bounds.Size);
+            MinimumSize = Size.Empty;
+            Bounds = safeBounds;
+            MinimumSize = layout.MinimumSize;
+        }
     }
 
-    private void ApplyDpiAwareWindowBounds()
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
-        double scale = (DeviceDpi > 0 ? DeviceDpi : 96.0) / 96.0;
-        var work = Screen.FromControl(this).WorkingArea;
+        base.OnDpiChanged(e);
+        var work = Screen.FromRectangle(e.SuggestedRectangle).WorkingArea;
+        var layout = CalculateCenteredLayout(work, e.DeviceDpiNew);
+        var nextBounds = ClampOrRecenterBounds(e.SuggestedRectangle, work, layout.MinimumSize, layout.Bounds.Size);
 
-        int minW = Math.Min((int)Math.Round(960 * scale), (int)(work.Width * 0.85));
-        int minH = Math.Min((int)Math.Round(620 * scale), (int)(work.Height * 0.85));
-        MinimumSize = new Size(minW, minH);
+        MinimumSize = Size.Empty;
+        Bounds = nextBounds;
+        MinimumSize = layout.MinimumSize;
+        e.Cancel = true;
+    }
 
-        int targetW = Math.Min((int)Math.Round(1140 * scale), (int)(work.Width * 0.90));
-        int targetH = Math.Min((int)Math.Round(740 * scale), (int)(work.Height * 0.88));
-        Size = new Size(Math.Max(targetW, minW), Math.Max(targetH, minH));
+    /// <summary>
+    /// Computes initial window bounds on the active monitor containing the mouse cursor
+    /// WITHOUT touching <see cref="Control.Handle"/> (unlike <c>Screen.FromControl(this)</c>,
+    /// which prematurely creates the HWND while <c>Size</c> is still WinForms' 300x300 default).
+    /// </summary>
+    private void ApplyInitialCursorScreenPlacement()
+    {
+        Point cursorPt;
+        try { cursorPt = Cursor.Position; }
+        catch { cursorPt = Point.Empty; }
+
+        var screen = Screen.FromPoint(cursorPt) ?? Screen.PrimaryScreen;
+        var work = screen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1040);
+        int dpi = QueryPointDpi(cursorPt);
+        var layout = CalculateCenteredLayout(work, dpi);
+
+        MinimumSize = Size.Empty;
+        Bounds = layout.Bounds;
+        MinimumSize = layout.MinimumSize;
+    }
+
+    private static int QueryPointDpi(Point pt)
+    {
+        try
+        {
+            IntPtr hMon = MonitorFromPoint(new NativePoint { X = pt.X, Y = pt.Y }, MONITOR_DEFAULTTONEAREST);
+            if (hMon != IntPtr.Zero && GetDpiForMonitor(hMon, MDT_EFFECTIVE_DPI, out uint dpiX, out _) == 0 && dpiX > 0)
+                return (int)dpiX;
+        }
+        catch { }
+
+        try
+        {
+            uint sysDpi = GetDpiForSystem();
+            if (sysDpi > 0) return (int)sysDpi;
+        }
+        catch { }
+
+        return 96;
+    }
+
+    /// <summary>
+    /// Pure deterministic physical-pixel layout calculator for both High-DPI laptops (125%–225%)
+    /// and large desktop displays. Caps window footprint at 84% of <paramref name="work"/> so
+    /// 1080p/2.5K high-scaling laptops always keep comfortable desktop breathing room on all four sides,
+    /// and centers <see cref="WindowLayout.Bounds"/> symmetrically inside <paramref name="work"/>.
+    /// </summary>
+    internal static WindowLayout CalculateCenteredLayout(Rectangle work, int dpi)
+    {
+        double scale = (dpi > 0 ? dpi : 96) / 96.0;
+        int safeWorkW = Math.Max(320, work.Width);
+        int safeWorkH = Math.Max(240, work.Height);
+
+        int maxMinW = Math.Max(320, (int)Math.Round(safeWorkW * 0.76));
+        int maxMinH = Math.Max(240, (int)Math.Round(safeWorkH * 0.76));
+        int minW = Math.Clamp((int)Math.Round(880 * scale), Math.Min(640, maxMinW), maxMinW);
+        int minH = Math.Clamp((int)Math.Round(560 * scale), Math.Min(440, maxMinH), maxMinH);
+
+        int maxTargetW = Math.Max(minW, (int)Math.Round(safeWorkW * 0.84));
+        int maxTargetH = Math.Max(minH, (int)Math.Round(safeWorkH * 0.84));
+        int width = Math.Clamp((int)Math.Round(1140 * scale), minW, maxTargetW);
+        int height = Math.Clamp((int)Math.Round(740 * scale), minH, maxTargetH);
+
+        int x = work.Left + (safeWorkW - width) / 2;
+        int y = work.Top + (safeWorkH - height) / 2;
+
+        return new WindowLayout(new Rectangle(x, y, width, height), new Size(minW, minH));
+    }
+
+    /// <summary>
+    /// Ensures an existing window rectangle fits and remains reachable within <paramref name="work"/>
+    /// (e.g., after unplugging an external 4K monitor and restoring PidRoute on a laptop display).
+    /// </summary>
+    internal static Rectangle ClampOrRecenterBounds(Rectangle current, Rectangle work, Size minSize, Size defaultTargetSize)
+    {
+        int safeWorkW = Math.Max(320, work.Width);
+        int safeWorkH = Math.Max(240, work.Height);
+
+        bool oversizedForScreen = current.Width > safeWorkW || current.Height > safeWorkH;
+        var intersection = Rectangle.Intersect(current, work);
+        long currentArea = Math.Max(1L, (long)current.Width * current.Height);
+        long visibleArea = intersection.IsEmpty ? 0L : (long)intersection.Width * intersection.Height;
+        bool mostlyOffScreen = visibleArea * 100L < currentArea * 45L;
+
+        if (oversizedForScreen || mostlyOffScreen)
+        {
+            int w = Math.Clamp(defaultTargetSize.Width, minSize.Width, safeWorkW);
+            int h = Math.Clamp(defaultTargetSize.Height, minSize.Height, safeWorkH);
+            int cx = work.Left + (safeWorkW - w) / 2;
+            int cy = work.Top + (safeWorkH - h) / 2;
+            return new Rectangle(cx, cy, w, h);
+        }
+
+        int clampedW = Math.Clamp(current.Width, minSize.Width, safeWorkW);
+        int clampedH = Math.Clamp(current.Height, minSize.Height, safeWorkH);
+        int clampedX = Math.Clamp(current.Left, work.Left, work.Left + safeWorkW - clampedW);
+        int clampedY = Math.Clamp(current.Top, work.Top, work.Top + safeWorkH - clampedH);
+        return new Rectangle(clampedX, clampedY, clampedW, clampedH);
     }
 
     private static void ApplyWin11DarkMica(IntPtr hwnd)
@@ -1333,6 +1473,34 @@ public sealed class MainForm : Form
         Show();
         if (WindowState == FormWindowState.Minimized)
             WindowState = FormWindowState.Normal;
+
+        if (WindowState == FormWindowState.Normal && IsHandleCreated)
+        {
+            bool visibleOnAny = Screen.AllScreens.Any(s =>
+            {
+                var inter = Rectangle.Intersect(Bounds, s.WorkingArea);
+                return !inter.IsEmpty && inter.Width >= 160 && inter.Height >= 100;
+            });
+            var targetScreen = visibleOnAny
+                ? Screen.FromHandle(Handle)
+                : (Screen.FromPoint(Cursor.Position) ?? Screen.PrimaryScreen);
+            if (targetScreen is not null)
+            {
+                var work = targetScreen.WorkingArea;
+                int dpi = visibleOnAny && DeviceDpi > 0
+                    ? DeviceDpi
+                    : QueryPointDpi(new Point(work.Left + work.Width / 2, work.Top + work.Height / 2));
+                var layout = CalculateCenteredLayout(work, dpi);
+                var safeBounds = ClampOrRecenterBounds(Bounds, work, layout.MinimumSize, layout.Bounds.Size);
+                if (safeBounds != Bounds || MinimumSize != layout.MinimumSize)
+                {
+                    MinimumSize = Size.Empty;
+                    Bounds = safeBounds;
+                    MinimumSize = layout.MinimumSize;
+                }
+            }
+        }
+
         Activate();
     }
 

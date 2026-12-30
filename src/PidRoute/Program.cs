@@ -13,6 +13,8 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+
         if (args.Contains("--selftest", StringComparer.OrdinalIgnoreCase))
         {
             bool isCi = args.Contains("--ci", StringComparer.OrdinalIgnoreCase);
