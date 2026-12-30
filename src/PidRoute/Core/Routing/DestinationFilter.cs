@@ -12,7 +12,7 @@ public readonly record struct ConnectionTarget(IPAddress Address, ushort Port, b
 /// Compile once per rule revision. Within a field, alternatives are ORed, exclusions win,
 /// and an exclusion alone means "all except". Address and port restrictions must both match.
 /// </summary>
-internal sealed class DestinationFilter
+internal sealed partial class DestinationFilter
 {
     private const int MaxItems = 64;
     private const int MaxLength = 1024;

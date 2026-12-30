@@ -265,6 +265,8 @@ public sealed class ConnectionRecord
 
 public sealed class AppSettings
 {
+    // A fresh in-memory generation for each committed copy. Never persisted or exported.
+    internal Guid Revision { get; } = Guid.NewGuid();
     public int SchemaVersion { get; set; } = 3;
     public string Language { get; set; } = "zh";
     public int LocalRelayPort { get; set; } = 34010;

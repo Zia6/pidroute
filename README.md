@@ -110,7 +110,7 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 ### Use a different route for Git started by VS Code
 
 1. Duplicate a Git rule. Open **Limit by launching program**, pick the full path to `Code.exe` and choose **Direct**. Put the copy above the general Git proxy rule.
-2. Choose **Check rules** and enter the Git path, address and port. Enter `cmd.exe` and the path to VS Code on separate parent lines, closest first. Run the same check with the parents cleared to compare.
+2. Choose **Preview route** and enter the Git path, address and port. Enter `cmd.exe` and the path to VS Code on separate parent lines, closest first. Run the same check with the parents cleared to compare.
 3. Alternatively, choose **Go direct** on an inherited child in the process tree. The new launcher-specific rule does not include further descendants by default.
 
 The condition accepts one exact executable path or process name and includes indirect launches up to six ancestors from the connecting process. If the path or launcher cannot be observed within that bound, the next eligible rule is considered. This applies to future launches, not just one PID. Launcher-scoped profiles require v0.13 or later. Back up local settings before downgrading, as older versions can ignore this condition.
@@ -132,15 +132,28 @@ The tree labels conditional routes **By destination**. Traffic totals are attrib
 
 ### Proxy Git only for selected domains
 
-Put a Git proxy rule before its general fallback, select **TCP**, open **Limit by destination** and enter `example.com, *.example.com, !office.example.com`. The apex and nested subdomains use the proxy. The office host continues to the next rule. A wildcard alone excludes the apex. Domain, original IP, port and launcher conditions must all match when specified. Try an IP, port and domain together in **Check rules**.
+Put a Git proxy rule before its general fallback, select **TCP**, open **Limit by destination** and enter `example.com, *.example.com, !office.example.com`. The apex and nested subdomains use the proxy. The office host continues to the next rule. A wildcard alone excludes the apex. Domain, original IP, port and launcher conditions must all match when specified. Try an IP, port and domain together in **Preview route**.
 
 - Routing uses the visible TLS SNI or HTTP/1.x Host on the new TCP connection without decrypting TLS or guessing from cached DNS. It reads up to 24 KiB and waits about 150 ms for the first bytes, then up to 180 ms for fragments.
 - Missing, disabled or incomplete hostname detection skips domain rules. With no other match, traffic goes direct. ECH can expose only an outer name. Applications can supply arbitrary names. UDP and QUIC are outside this feature. Do not use it for security isolation.
 - If the relay must read a hostname before choosing Direct, PidRoute opens the connection to the original IP and port itself. Ordinary direct rules keep their original socket. Import profiles with host conditions in v0.14 or later and back up settings before downgrading.
 
+### Why is my direct rule never used?
+
+A general Git proxy rule above an office-only direct exception will win first. Choose **Find conflicts** in the rules toolbar to locate the earlier rule. You can move the exception above it after reviewing the change. The check runs again and offers one undo while the dialog stays open. Changing the order resets active UDP sessions.
+
+The offline review checks enabled program, protocol, child, launcher, domain, address and port conditions. It also reports fully excluded destinations, disabled hostname detection, missing proxies and incompatible UDP nodes. It only reports full coverage it can establish from one earlier rule. For partial overlaps or combined effects, use **Preview route** for a specific destination.
+
+<details>
+<summary>Example · find the Git rule that overrides an office exception</summary>
+
+![Review an earlier rule and move a specific exception](./docs/images/review.png)
+
+</details>
+
 ### Check why a connection takes a route
 
-Choose **Check rules** or click a program in the process tree. Select TCP or UDP and enter a destination IP and port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.
+Choose **Preview route** or click a program in the process tree. Select TCP or UDP and enter a destination IP and port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.
 
 This offline preview uses the current profile and does not test connectivity. Search or pause the activity view and select a destination to compare its recorded action with current rules. The recorded chain can be partial. Add any missing parent paths manually. **Add a rule for this target** creates an unsaved draft for one program, IP and port.
 

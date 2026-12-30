@@ -1364,7 +1364,27 @@
   #freezeActivity[aria-pressed="true"] { color: #ffce90; }
   #tab-rules .search-box { min-width: 100px; flex: 1; max-width: 360px; }
   #rulesSummaryMeta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #testRouteBtn { flex-shrink: 0; }
+  #testRouteBtn, #reviewBtn { flex-shrink: 0; }
+  #reviewDialog .modal-dialog { width: min(565px, 94vw); max-height: 90vh; }
+  #reviewDialog .modal-head small { max-width: 55%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+  #reviewDialog .modal-content { gap: 11px; }
+  #reviewList { display:grid; gap:10px; }
+  .review-item { min-width:0; background:rgba(255,255,255,.03); border:1px solid var(--border-hairline); border-radius:10px; padding:12px 14px; display:grid; gap:7px; }
+  .review-item strong { font-size:13px; line-height:1.4; }
+  .review-item p, #reviewStatus, #reviewNote { margin:0; font-size:12px; line-height:1.6; color:var(--text-secondary); }
+  .review-item p { color:#e9cb96; }
+  .review-target { font-size:11.5px; color:var(--text-secondary); }
+  .review-actions { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-top:3px; }
+  .review-actions .btn { white-space:normal; min-width:0; }
+  .review-earlier { background:none; border:0; font:inherit; font-size:12px; color:#a6caff; cursor:pointer; padding:0; text-align:left; justify-self:start; }
+  .review-earlier:hover { text-decoration:underline; }
+  #reviewUndo[hidden], #reviewMessage[hidden] { display:none; }
+  #reviewUndo { margin-right:auto; }
+  #reviewMessage { font-size:12px; color:#78dfb4; }
+  #reviewMessage.error { color:#ffab9d; }
+  #reviewDialog.busy .review-item { pointer-events:none; opacity:.7; }
+  @media(max-width: 950px) { #tab-rules .sub-toolbar { gap:8px; } #tab-rules #rulesSummaryMeta { max-width:120px; } }
+  @media(max-width: 810px) { #tab-rules #rulesSummaryMeta { display:none; } }
   .route-input-group { display: flex; gap: 8px; }
   .route-input-group .btn { flex-shrink: 0; }
 
@@ -1845,7 +1865,11 @@
         </div>
         <button type="button" class="btn btn-sm" id="testRouteBtn" onclick="openRoutePreview()">
           <svg viewBox="0 0 24 24"><path d="M4 4v13a3 3 0 0 0 3 3h12M4 9h10a3 3 0 0 0 3-3V3M14 17l3 3-3 3"/></svg>
-          <span data-i18n="testRoute">检查规则</span>
+          <span data-i18n="testRoute">模拟连接</span>
+        </button>
+        <button type="button" class="btn btn-sm" id="reviewBtn" onclick="ruleReview.open()">
+          <svg viewBox="0 0 24 24"><path d="M9 4h11M9 12h11M9 20h11M3 4l1 1 2-2M3 12l1 1 2-2M4 17v3M4 22h.01"/></svg>
+          <span data-i18n="reviewTitle">排查冲突</span>
         </button>
         <div id="rulesSummaryMeta" class="summary-meta"></div>
       </div>
@@ -2322,10 +2346,29 @@
     </form>
   </dialog>
 
+  <dialog id="reviewDialog" class="direct-dialog" aria-labelledby="reviewTitle" aria-describedby="reviewStatus">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <span id="reviewTitle" data-i18n="reviewTitle"></span>
+        <small id="reviewProfile"></small>
+      </div>
+      <div class="modal-content">
+        <p id="reviewStatus" role="status"></p>
+        <div id="reviewMessage" role="status" hidden></div>
+        <div id="reviewList"></div>
+        <p id="reviewNote" data-i18n="reviewNote"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn" id="reviewUndo" hidden data-i18n="reviewUndo"></button>
+        <button type="button" class="btn" data-i18n="previewDone" onclick="document.getElementById('reviewDialog').close()"></button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="routeDialog" class="direct-dialog" aria-labelledby="routeTitle">
     <form class="modal-dialog" onsubmit="event.preventDefault(); runRoutePreview()" oninput="invalidateRoutePreview()">
       <div class="modal-head">
-        <span id="routeTitle" data-i18n="testRoute">检查规则</span>
+        <span id="routeTitle" data-i18n="testRoute">模拟连接</span>
         <small data-i18n="previewLocal"></small>
       </div>
       <div class="modal-content">
@@ -2477,7 +2520,20 @@
       nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
       nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
       nodeKeep: '已保存密码，留空保留原密码。', nodeOptional: '无密码可留空', nodeInvalid: '请输入主机地址和有效端口（1–65535）。',
-      testRoute: '检查规则', previewLocal: '只在本机推演，不会发起连接', previewBrowse: '选择程序',
+      reviewTitle: '排查冲突', reviewLoading: '正在检查当前方案…', reviewClean: '没有发现规则被完全覆盖或明显的配置问题。',
+      reviewCount: '有 {count} 条规则需要查看', reviewEmptyProgram: '没有指定程序，规则不会生效。请填写进程名、程序路径或文件夹。',
+      reviewEmptyPorts: '排除项覆盖了所有指定端口。请减少排除项或调整端口范围。',
+      reviewEmptyNetworks: '所有指定地址都已被排除。请检查带 ! 的地址或网段。',
+      reviewEmptyDomains: '所有指定域名都已被排除。请检查带 ! 的域名。',
+      reviewNoObservation: '域名识别已关闭，这条规则会被跳过。可在设置中打开识别，或编辑规则移除域名限制。',
+      reviewMissingProxy: '找不到指定的代理节点。匹配这条规则的连接会被阻止，请重新选择节点。',
+      reviewUdpBlocked: '该节点无法转发 UDP。匹配的 UDP 会被阻止，请改用 SOCKS5 或只选 TCP。',
+      reviewShadowed: '前面的 #{n} 覆盖了这条规则的全部条件。这条规则不会被用到。',
+      reviewNote: '只检查已启用的规则。部分重叠和多条规则共同覆盖的情况可能不会列出。可用「模拟连接」复查具体目标。',
+      reviewMove: '移到 #{n} 前面', reviewAhead: '将 #{from} 移到 #{to} 之前。匹配它的新连接会优先使用这条规则，已有 UDP 会话将重置。',
+      reviewApply: '确认移动', reviewCancel: '取消', reviewUndo: '撤销上次移动', reviewMoved: '已调整顺序，检查结果已更新。', reviewUndone: '已恢复原顺序。',
+      reviewSettings: '去设置', reviewStale: '方案已变化，请重新排查。', reviewRetry: '重新排查',
+      testRoute: '模拟连接', previewLocal: '只在本机推演，不会发起连接', previewBrowse: '选择程序',
       transportLabel: '协议', previewTransport: '协议不符',
       previewUdpProxy: 'UDP 不能通过这个节点转发，将被阻止。请选支持 UDP 的 SOCKS5 节点。',
       udpHelp: 'UDP 为试验功能。节点须支持 UDP ASSOCIATE，失败时不切换备用节点，也不改走直连。',
@@ -2636,7 +2692,20 @@
       nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
       nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
       nodeKeep: 'Leave blank to keep the saved password.', nodeOptional: 'Leave blank if unused', nodeInvalid: 'Enter a host and a valid port (1–65535).',
-      testRoute: 'Check rules', previewLocal: 'Offline preview. No connection is made.', previewBrowse: 'Browse',
+      reviewTitle: 'Find conflicts', reviewLoading: 'Checking the active profile…', reviewClean: 'No fully covered rules or obvious configuration issues found.',
+      reviewCount: 'Rules to review · {count}', reviewEmptyProgram: 'No program selected. Enter a process name, executable path or folder.',
+      reviewEmptyPorts: 'All selected ports are excluded. Adjust the ranges or remove an exception.',
+      reviewEmptyNetworks: 'All selected addresses are excluded. Check addresses and networks prefixed with !.',
+      reviewEmptyDomains: 'All selected domains are excluded. Check the patterns prefixed with !.',
+      reviewNoObservation: 'Hostname detection is off. Enable it in Settings or remove the domain condition to use this rule.',
+      reviewMissingProxy: 'The proxy is unavailable. Matching connections will be blocked until you select a proxy.',
+      reviewUdpBlocked: 'This proxy cannot forward UDP. Matching UDP traffic will be blocked. Choose SOCKS5 or TCP only.',
+      reviewShadowed: 'Rule #{n} covers every condition of this rule and takes priority. This rule cannot be reached.',
+      reviewNote: 'Checks enabled rules. Partial overlaps and coverage by several rules may be omitted. Use Preview route to check a specific destination.',
+      reviewMove: 'Move before #{n}', reviewAhead: 'Move #{from} ahead of #{to}. New matching connections will prefer this rule. Active UDP sessions will reset.',
+      reviewApply: 'Confirm move', reviewCancel: 'Cancel', reviewUndo: 'Undo last move', reviewMoved: 'Order changed. Results refreshed.', reviewUndone: 'Original order restored.',
+      reviewSettings: 'Settings', reviewStale: 'The profile changed. Run the review again.', reviewRetry: 'Check again',
+      testRoute: 'Preview route', previewLocal: 'Offline preview. No connection is made.', previewBrowse: 'Browse',
       transportLabel: 'Protocol', previewTransport: 'Different protocol',
       previewUdpProxy: 'This proxy cannot forward UDP. The datagram is blocked. Choose a UDP-capable SOCKS5 proxy.',
       udpHelp: 'Experimental UDP requires SOCKS5 UDP ASSOCIATE. No backup or direct retry on failure.',
@@ -2944,6 +3013,7 @@
   }
 
   function applyFullState(st) {
+    ruleReview.applyState(st);
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
     if (changedProfile) {
@@ -3670,6 +3740,136 @@
     document.getElementById('routeResult').replaceChildren();
     document.getElementById('routeAdd').style.display = 'none';
   }
+
+  const ruleReview = (() => {
+    const byId = id => document.getElementById(id);
+    const dialog = byId('reviewDialog');
+    const list = byId('reviewList');
+    const status = byId('reviewStatus');
+    const message = byId('reviewMessage');
+    const undo = byId('reviewUndo');
+    let current;
+    const label = (rule, i) => [`#${i + 1}`, rule.displayName || rule.processName,
+      t(rule.action), rule.action === 'Proxy' && resolveProxyChipLabel(rule)].filter(Boolean).join(' · ');
+    function button(key, onClick, style = 'btn btn-sm') {
+      const element = document.createElement('button');
+      element.type = 'button';
+      element.className = style;
+      element.textContent = key;
+      element.onclick = onClick;
+      return element;
+    }
+    function note(text, error = false) {
+      message.hidden = !text;
+      message.classList.toggle('error', error);
+      message.textContent = text || '';
+    }
+    function stale() {
+      current = null;
+      undo.hidden = true;
+      note('');
+      status.textContent = t('reviewStale');
+      list.replaceChildren(button(t('reviewRetry'), () => open()));
+    }
+    function applyState(state) {
+      if (!dialog.open || !current || current.revision === state.revision) return;
+      if (current.profileId !== state.settings.activeProfileId) dialog.close();
+      else stale();
+    }
+    async function move(session, from, to, restoring = false) {
+      if (session !== current || session.saving || !dialog.open) return;
+      if (!session.revision || appState.revision !== session.revision) { stale(); return; }
+      const draft = structuredClone(appState.settings);
+      const rules = draft.profiles.find(p => p.id === session.profileId).rules;
+      const [moving] = rules.splice(from, 1);
+      rules.splice(to, 0, moving);
+      session.saving = true;
+      dialog.classList.add('busy');
+      undo.disabled = true;
+      const result = await rpc('saveSettings', { settings: draft, expectedRevision: session.revision });
+      dialog.classList.remove('busy');
+      session.saving = false;
+      undo.disabled = false;
+      const showing = dialog.open && current === session;
+      if (showing) current = null;
+      if (result?.state) applyFullState(result.state);
+      if (!showing) return;
+      if (!result?.ok || !result.state) {
+        stale();
+        if (!result?.changed) note(result?.error || t('changedRule'), true);
+        return;
+      }
+      await open(restoring ? null : { from: to, to: from }, t(restoring ? 'reviewUndone' : 'reviewMoved'));
+    }
+
+    function item(session, issue, rules) {
+      const { index, earlierIndex, reason } = issue;
+      const rule = rules[index];
+      const card = document.createElement('div');
+      card.className = 'review-item';
+      const title = document.createElement('strong');
+      title.textContent = label(rule, index);
+      const target = document.createElement('div');
+      target.className = 'review-target mono';
+      const scope = inferRuleScope(rule);
+      target.textContent = [scope === 'ExactPath' ? rule.executablePath : scope === 'Directory' ? rule.directoryPrefix : rule.processName,
+        transportLabel(rule), rule.launcher && t('launcherFrom').replace('{name}', () => rule.launcher),
+        rule.targetDomains, rule.targetNetworks, rule.targetPorts].filter(Boolean).join(' · ');
+      const hint = document.createElement('p');
+      const description = t('review' + reason).replace('{n}', earlierIndex + 1);
+      hint.textContent = description;
+      card.append(title, target, hint);
+      const actions = document.createElement('div');
+      actions.className = 'review-actions';
+      const edit = button(t('editRule'), () => { dialog.close(); openRuleModal(index); });
+      if (reason === 'Shadowed') {
+        const earlier = rules[earlierIndex];
+        card.append(button(label(earlier, earlierIndex) + ' ↗', () => {
+          dialog.close();
+          jumpToRuleTree(earlier.id);
+        }, 'review-earlier'));
+        const reorder = button(t('reviewMove').replace('{n}', earlierIndex + 1), () => {
+          hint.textContent = t('reviewAhead').replace('{from}', index + 1).replace('{to}', earlierIndex + 1);
+          const cancel = button(t('reviewCancel'), () => {
+            hint.textContent = description;
+            actions.replaceChildren(edit, reorder);
+            reorder.focus();
+          });
+          actions.replaceChildren(cancel, button(t('reviewApply'), () => move(session, index, earlierIndex), 'btn btn-sm btn-primary'));
+          cancel.focus();
+        });
+        actions.append(edit, reorder);
+      } else {
+        actions.append(edit);
+        if (reason === 'NoObservation')
+          actions.append(button(t('reviewSettings'), () => { dialog.close(); switchTab('settings'); }));
+      }
+      card.append(actions);
+      return card;
+    }
+
+    async function open(previous = null, info = '') {
+      const profile = getActiveProfile();
+      const session = current = { profileId: profile.id, revision: appState.revision };
+      byId('reviewProfile').textContent = profile.name;
+      status.textContent = t('reviewLoading');
+      note(info);
+      list.replaceChildren();
+      undo.hidden = true;
+      if (!dialog.open) dialog.showModal();
+      dialog.querySelector('.modal-content').scrollTop = 0;
+      const result = await rpc('reviewRules');
+      if (!dialog.open || current !== session) return;
+      if (!result?.ok || result.revision !== session.revision || result.activeProfileId !== profile.id ||
+          result.findings.some(f => profile.rules[f.index]?.id !== f.ruleId)) { stale(); return; }
+      const findings = result.findings;
+      status.textContent = findings.length ? t('reviewCount').replace('{count}', findings.length) : t('reviewClean');
+      list.replaceChildren(...findings.map(issue => item(session, issue, profile.rules)));
+      undo.hidden = !previous;
+      undo.onclick = previous ? () => move(session, previous.from, previous.to, true) : null;
+    }
+    return { open, applyState };
+  })();
 
   function syncPreviewHost() {
     const udp = document.getElementById('routeTransport').value === 'Udp';

@@ -83,14 +83,27 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data } }));
           return;
         }
+        if (cmd === 'reviewRules') {
+          const findings = state.findings || (state.settings.profiles[0].rules[0].id === 'ide'
+            ? [{ index: 2, ruleId: 'git', earlierIndex: 0, reason: 'Shadowed' }] : []);
+          const data = { ok: true, activeProfileId: state.settings.activeProfileId, revision: state.revision, findings };
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
+          return;
+        }
         if (cmd === 'saveSettings') {
           window.writes.push(request);
+          if (request.expectedRevision && (state.forceStale || request.expectedRevision !== state.revision)) {
+            state.revision += 'x';
+            queueMicrotask(() => receive({ data: { reqId, data: { ok: false, changed: true, state: structuredClone(state) } } }));
+            return;
+          }
+          if (request.expectedRevision) state.revision += 'n';
           const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
           const invalidLauncher = request.settings.profiles.flatMap(p => p.rules).find(r => r.launcher === '*.exe');
           const badHost = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetDomains &&
-            (r.targetDomains.includes('://') || r.transport !== 'Tcp'));
+            (r.targetDomains.includes('://') || (r.transport || 'Tcp') !== 'Tcp'));
           if (!rule && !invalidLauncher && !badHost) state.settings = request.settings;
-          const result = badHost ? { ok: false, invalidField: badHost.transport === 'Tcp' ? 'targetDomains' : 'domainTransport',
+          const result = badHost ? { ok: false, invalidField: (badHost.transport || 'Tcp') === 'Tcp' ? 'targetDomains' : 'domainTransport',
             invalidValue: badHost.targetDomains, state } : invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
             ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
             : { ok: true, state };
@@ -597,4 +610,69 @@ test('disabling observation explains why hostname rules are unavailable in the e
   await page.evaluate(() => { closeModal('ruleModal'); openRoutePreview(['app.exe']); });
   assert.equal(await page.locator('#routeHost').isDisabled(), true);
   assert.match(await page.locator('#routeHint').innerText(), /已关闭/);
+});
+
+test('review explains a conflict, confirms a move by actual position and undoes it without changing rules', async t => {
+  const state = fixture();
+  state.revision = 'r1';
+  const before = state.settings.profiles[0].rules;
+  before[2].targetDomains = 'corp.example.com';
+  const page = await openRules(t, state);
+  await page.locator('#ruleSearchInput').fill('corp.example');
+  await page.locator('#reviewBtn').click();
+  const dialog = page.locator('#reviewDialog');
+  assert.match(await dialog.innerText(), /#3.*Git & Tools.*直连/);
+  assert.match(await dialog.innerText(), /#1.*Cursor.*代理/);
+  await dialog.getByRole('button', { name: '移到 #1 前面' }).click();
+  assert.match(await dialog.innerText(), /UDP.*重置/);
+  await dialog.getByRole('button', { name: '取消' }).click();
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
+  await dialog.getByRole('button', { name: '移到 #1 前面' }).click();
+  await dialog.getByRole('button', { name: '确认移动' }).click();
+  await page.locator('#reviewUndo').waitFor();
+  assert.match(await page.locator('#reviewStatus').innerText(), /没有发现/);
+  let writes = await page.evaluate(() => window.writes);
+  assert.equal(writes[0].expectedRevision, 'r1');
+  assert.deepEqual(writes[0].settings.profiles[0].rules, [before[2], before[0], before[1]]);
+  await page.locator('#reviewUndo').click();
+  await page.locator('.review-item').waitFor();
+  writes = await page.evaluate(() => window.writes);
+  assert.equal(writes[1].expectedRevision, 'r1n');
+  assert.deepEqual(writes[1].settings.profiles[0].rules, before);
+  assert.equal(await page.locator('#reviewUndo').isVisible(), false);
+});
+
+test('a stale profile cannot accept a proposed move or claim it succeeded', async t => {
+  const state = fixture();
+  state.revision = 'r1';
+  state.forceStale = true;
+  const page = await openRules(t, state);
+  await page.locator('#reviewBtn').click();
+  await page.getByRole('button', { name: '移到 #1 前面' }).click();
+  await page.getByRole('button', { name: '确认移动' }).click();
+  await page.getByRole('button', { name: '重新排查' }).waitFor();
+  assert.equal(await page.locator('#reviewUndo').isVisible(), false);
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].id), 'ide');
+  assert.match(await page.locator('#reviewStatus').innerText(), /方案已变化/);
+});
+
+test('review renders untrusted names and links to the exact rule or hostname setting', async t => {
+  const state = fixture();
+  state.revision = 'r1';
+  state.settings.language = 'en';
+  state.settings.profiles[0].rules[2].displayName = 'Tool <script>bad()</script>';
+  state.findings = [{ index: 2, ruleId: 'git', reason: 'NoObservation' }];
+  const page = await openRules(t, state);
+  await page.locator('#reviewBtn').click();
+  const dialog = page.locator('#reviewDialog');
+  assert.match(await dialog.innerText(), /<script>bad/);
+  assert.equal(await dialog.locator('script').count(), 0);
+  await dialog.getByRole('button', { name: 'Edit rule' }).click();
+  assert.equal(await page.locator('#rmName').inputValue(), 'Tool <script>bad()</script>');
+  await page.evaluate(() => closeModal('ruleModal'));
+  await page.locator('#reviewBtn').click();
+  await dialog.getByRole('button', { name: 'Settings' }).click();
+  await page.locator('#tab-settings').waitFor();
+  assert.equal(await dialog.isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => window.writes), []);
 });

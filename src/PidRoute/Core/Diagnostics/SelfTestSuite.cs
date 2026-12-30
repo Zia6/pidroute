@@ -53,6 +53,7 @@ public static class SelfTestSuite
         // 1. Issue #1: ExactPath single-EXE rule boundaries & anti-PID-reuse ancestor walk
         TestRuleMatchBoundaries(Check);
         DestinationChecks.Run(Check);
+        RuleReviewChecks.Run(Check);
         LauncherChecks.Run(Check);
         await DomainChecks.RunAsync(Check).ConfigureAwait(false);
         ProfileChecks.Run(Check);

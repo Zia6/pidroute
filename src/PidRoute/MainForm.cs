@@ -588,6 +588,16 @@ public sealed partial class MainForm : Form
                     break;
                 }
 
+            case "reviewRules":
+            {
+                // Inspect an immutable settings generation off the WebView thread.
+                // Avoid stale recommendations if the tray switches profiles mid-check.
+                var snapshot = _settings;
+                var findings = await Task.Run(() => RuleReview.Inspect(snapshot));
+                SendReply(reqId, new { ok = ReferenceEquals(snapshot, _settings), snapshot.ActiveProfileId, snapshot.Revision, findings });
+                break;
+            }
+
             case "previewChildDirect":
             case "exemptSubprocess":
             {
@@ -716,6 +726,13 @@ public sealed partial class MainForm : Form
 
             case "saveSettings":
             {
+                if (msg.TryGetProperty("expectedRevision", out var revision) &&
+                    (revision.ValueKind != JsonValueKind.String || !revision.TryGetGuid(out var expected) ||
+                     expected != _settings.Revision))
+                {
+                    SendReply(reqId, new { ok = false, changed = true, state = BuildFullState() });
+                    break;
+                }
                 var settingsJson = msg.GetProperty("settings").GetRawText();
                 var parsed = JsonSerializer.Deserialize<AppSettings>(settingsJson, JsonOpts);
                 if (parsed is null)
@@ -1141,6 +1158,7 @@ public sealed partial class MainForm : Form
     private object BuildFullState() => new
     {
         appVersion = UpdateService.GetCurrentVersionString(),
+        _settings.Revision,
         logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
         isRunning = _engine.IsRunning,
@@ -1225,6 +1243,7 @@ public sealed partial class MainForm : Form
     private object BuildDemoFullState() => new
     {
         appVersion = UpdateService.GetCurrentVersionString(),
+        _settings.Revision,
         latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,
         isAdmin = true,
