@@ -14,6 +14,30 @@ public static class ProxyLatencyProber
 {
     private const int MaxStatusHeaderBytes = 4096;
 
+    // This is deliberately a capability check, not a reachability claim. It
+    // performs the relay's real negotiation but sends no UDP payload or DNS query
+    // to a third-party test endpoint, and never updates the TCP latency display.
+    internal static async Task<(bool Ok, string? Error)> CheckUdpSupportAsync(ProxyServerConfig proxy,
+        CancellationToken cancellationToken = default)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        try
+        {
+            using var client = new TcpClient();
+            _ = await Socks5Connector.OpenUdpControlAsync(client, proxy, deadline.Token).ConfigureAwait(false);
+            return (true, null);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return (false, "Timeout");
+        }
+        catch (Exception ex) when (ex is IOException or SocketException or ArgumentException)
+        {
+            return (false, ex.Message);
+        }
+    }
+
     public static async Task<(bool Ok, int LatencyMs, string Message)> ProbeAsync(
         ProxyServerConfig cfg,
         string testHost = "cp.cloudflare.com",

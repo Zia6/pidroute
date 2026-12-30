@@ -60,6 +60,7 @@ public static class SelfTestSuite
         TestExitedIntermediateInheritance(Check);
         TestAncestorPidReusedByLeaf(Check);
         TestSingleInstanceHandoff(Check);
+        TestProxyDraft(Check);
         TestRelayIngressGuard(Check);
 
         // 2. Issue #2: Proxy deletion impact & fail-closed missing bound proxy
@@ -123,6 +124,38 @@ public static class SelfTestSuite
         return failures == 0 ? 0 : 1;
     }
 
+    private static void TestProxyDraft(Action<bool, string> check)
+    {
+        var saved = new ProxyServerConfig { Host = "proxy.example", Port = 1080, Username = "demo",
+            Password = "sample", EncryptedPassword = "stored", LastLatencyMs = 53 };
+        var draft = saved.CloneWithoutSecrets();
+        draft.Host = "PROXY.EXAMPLE";
+        draft.Name = "Renamed";
+        check(ProxyDraft.TryPrepare(draft, saved, null, false, "en", out _) &&
+              draft.Password == saved.Password && draft.LastLatencyMs == 53,
+            "A display rename and host case change preserve the stored credential and latency");
+        bool Refuses(Action<ProxyServerConfig> change)
+        {
+            var edit = saved.DeepClone();
+            change(edit);
+            return !ProxyDraft.TryPrepare(edit, saved, null, false, "en", out var error) &&
+                !string.IsNullOrEmpty(error) && !edit.HasPassword && edit.LastLatencyMs is null;
+        }
+        check(Refuses(p => p.Host = "changed.example") && Refuses(p => p.Port++) &&
+              Refuses(p => p.Username = "other") && Refuses(p => p.Protocol = ProxyProtocol.Socks5),
+            "Moving a proxy or changing the account cannot carry a saved credential into a probe or save");
+        draft.Port = 8888;
+        check(ProxyDraft.TryPrepare(draft, saved, "replacement", false, "en", out _) &&
+              draft.Password == "replacement" && draft.EncryptedPassword is null && draft.LastLatencyMs is null &&
+              !ProxyDraft.SameConnection(saved, draft),
+            "A newly supplied credential resets stale latency and encrypted state");
+        check(ProxyDraft.TryPrepare(draft, saved, null, true, "zh", out _) && !draft.HasPassword && saved.HasPassword,
+            "An explicit clear only affects the draft until save");
+        draft.EncryptedPassword = "untrusted-field";
+        check(ProxyDraft.TryPrepare(draft, null, null, false, "zh", out _) && !draft.HasPassword,
+            "Only native settings can supply stored proxy credentials");
+    }
+
     private static void TestSingleInstanceHandoff(Action<bool, string> check)
     {
         string name = "PidRoute_SelfTest_" + Guid.NewGuid().ToString("N");
@@ -147,6 +180,27 @@ public static class SelfTestSuite
         contender.Join();
         check(duplicateRejected && timeoutRejected, "Duplicate and timed-out relaunch cannot bypass a live owner");
         check(acquired, "Elevation handoff can acquire the mutex after shutdown");
+
+        string showName = name + "_show";
+        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
+        using var initial = SingleInstance.TryEnter(name, showName, []);
+        bool Enter(params string[] args)
+        {
+            bool rejected = false;
+            var thread = new Thread(() =>
+            {
+                using var duplicate = SingleInstance.TryEnter(name, showName, args);
+                rejected = duplicate is null;
+            });
+            thread.Start();
+            thread.Join();
+            return rejected;
+        }
+        check(initial is not null && Enter() && show.WaitOne(0),
+            "Foreground duplicates activate the existing window before reaching elevation");
+        check(Enter("--minimized") && Enter("--autostart") && Enter("--no-elevate") &&
+              Enter("--relaunch") && !show.WaitOne(0),
+            "Background and duplicate relaunches return quietly without activation");
     }
 
     private static void TestDefaultSettingsMigration(Action<bool, string> check)

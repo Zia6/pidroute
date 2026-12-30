@@ -65,13 +65,7 @@ internal sealed class Socks5UdpRelay : IDisposable
             lifetime.CancelAfter(TimeSpan.FromSeconds(5));
             var ct = lifetime.Token;
             var timer = Stopwatch.StartNew();
-            if (server.Protocol != ProxyProtocol.Socks5)
-                throw new IOException("UDP requires a SOCKS5 proxy.");
-            await control.ConnectAsync(server.Host, server.Port, ct).ConfigureAwait(false);
-            var address = ((IPEndPoint)control.Client.RemoteEndPoint!).Address;
-            if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-            var stream = control.GetStream();
-            var relay = await Socks5Connector.AssociateUdpAsync(stream, server, address, ct).ConfigureAwait(false);
+            var (stream, relay) = await Socks5Connector.OpenUdpControlAsync(control, server, ct).ConfigureAwait(false);
             using var socket = new UdpClient(relay.AddressFamily);
             socket.Connect(relay);
             ct.ThrowIfCancellationRequested();

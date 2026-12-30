@@ -30,6 +30,12 @@ internal static class UdpChecks
                 catch (Exception ex) { check(false, $"SOCKS5 UDP loopback ({remote.AddressFamily}): {ex}"); }
             }
         }
+        try
+        {
+            await CheckCapabilityAsync(check, accept: true).ConfigureAwait(false);
+            await CheckCapabilityAsync(check, accept: false).ConfigureAwait(false);
+        }
+        catch (Exception ex) { check(false, $"UDP support probe: {ex}"); }
         try { await CheckDeniedAsync(check).ConfigureAwait(false); }
         catch (Exception ex) { check(false, $"SOCKS5 UDP rejection: {ex}"); }
     }
@@ -195,6 +201,38 @@ internal static class UdpChecks
         var command = new byte[v6 ? 22 : 10];
         await stream.ReadExactlyAsync(command, ct);
         return command;
+    }
+
+    private static async Task CheckCapabilityAsync(Action<bool, string> check, bool accept)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var ct = timeout.Token;
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        using var sink = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var proxy = new ProxyServerConfig { Protocol = ProxyProtocol.Socks5, Host = "127.0.0.1",
+            Port = ((IPEndPoint)server.LocalEndpoint).Port, LastLatencyMs = 456 };
+        var probe = ProxyLatencyProber.CheckUdpSupportAsync(proxy, ct);
+        using var connection = await server.AcceptTcpClientAsync(ct);
+        var stream = connection.GetStream();
+        var request = await ReadCommandAsync(stream, false, ct);
+        bool correct = request[1] == 3;
+        request[1] = accept ? (byte)0 : (byte)7;
+        BinaryPrimitives.WriteUInt16BigEndian(request.AsSpan(8), (ushort)((IPEndPoint)sink.Client.LocalEndPoint!).Port);
+        await stream.WriteAsync(request, ct);
+        var result = await probe;
+        bool closed;
+        try { closed = await stream.ReadAsync(new byte[1], ct) == 0; }
+        catch (IOException ex) when (!accept && ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionReset })
+        {
+            // On an explicit denial the client stops at REP, leaving BND.ADDR unread.
+            // Windows can reset this socket instead of sending an orderly FIN.
+            closed = true;
+        }
+        check(correct && result.Ok == accept && (result.Error is null) == accept &&
+              closed && !sink.Client.Poll(0, SelectMode.SelectRead)
+              && proxy.LastLatencyMs == 456,
+            $"UDP capability check {(accept ? "acceptance" : "denial")} closes control without payload or TCP latency changes");
     }
 
     private static async Task CheckDeniedAsync(Action<bool, string> check)

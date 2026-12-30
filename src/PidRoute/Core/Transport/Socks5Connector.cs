@@ -22,6 +22,19 @@ public sealed class Socks5Connector : IProxyConnector
         return ProxyHandshakeResult.Empty;
     }
 
+    internal static async Task<(NetworkStream Control, IPEndPoint Relay)> OpenUdpControlAsync(
+        TcpClient client, ProxyServerConfig proxy, CancellationToken ct)
+    {
+        if (proxy.Protocol != ProxyProtocol.Socks5)
+            throw new IOException("UDP requires a SOCKS5 proxy.");
+        await client.ConnectAsync(proxy.Host, proxy.Port, ct).ConfigureAwait(false);
+        var peer = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
+        if (peer.IsIPv4MappedToIPv6) peer = peer.MapToIPv4();
+        var stream = client.GetStream();
+        var relay = await AssociateUdpAsync(stream, proxy, peer, ct).ConfigureAwait(false);
+        return (stream, relay);
+    }
+
     internal static async Task<IPEndPoint> AssociateUdpAsync(Stream stream, ProxyServerConfig proxy,
         IPAddress server, CancellationToken ct)
     {
@@ -73,7 +86,6 @@ public sealed class Socks5Connector : IProxyConnector
         {
             throw new IOException($"SOCKS5 proxy requires unsupported authentication method (0x{choice[1]:X2}).");
         }
-
     }
 
     private static async Task<(IPAddress? Address, string? Host, ushort Port)> ExecuteCommandAsync(

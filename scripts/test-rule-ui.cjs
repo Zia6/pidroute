@@ -49,6 +49,11 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'testUdpProxy') {
+          window.udpProbe = request.proxy;
+          queueMicrotask(() => receive({ data: { reqId, data: { ok: true } } }));
+          return;
+        }
         if (cmd === 'upsertProxy') {
           window.writes.push(request);
           state.settings.proxies = state.settings.proxies.map(p => p.id === request.proxy.id ? request.proxy : p);
@@ -425,4 +430,32 @@ test('UDP activity reopens the same protocol in preview and in a narrow rule dra
   assert.equal(await page.locator('#rmTransport').inputValue(), 'Udp');
   assert.equal(await page.locator('#rmPorts').inputValue(), '443');
   assert.equal(await page.locator('#rmNetworks').inputValue(), '203.0.113.4');
+});
+
+test('UDP support is a separate negotiation-only test and edits invalidate its result', async t => {
+  const page = await openRules(t, fixture());
+  await page.evaluate(() => openProxyModal('p'));
+  assert.equal(await page.locator('#pxTestUdp').isVisible(), false);
+  await page.locator('[data-proto="Socks5"]').click();
+  await page.locator('#pxTestUdp').click();
+  assert.match(await page.locator('#pxModalTestMsg').innerText(), /未发送 UDP 数据/);
+  assert.equal(await page.evaluate(() => window.udpProbe.protocol), 'Socks5');
+  await page.locator('#pxPort').fill('8123');
+  assert.equal(await page.locator('#pxModalTestMsg').innerText(), '');
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+});
+
+test('editing a saved endpoint asks before using any stored credential', async t => {
+  const state = fixture();
+  Object.assign(state.settings.proxies[0], { protocol: 'Socks5', username: 'demo', hasPassword: true });
+  const page = await openRules(t, state);
+  await page.evaluate(() => openProxyModal('p'));
+  await page.locator('#pxHost').fill('changed.example');
+  await page.locator('#pxTestUdp').click();
+  assert.match(await page.locator('#pxKeepMessage').innerText(), /重填密码/);
+  assert.equal(await page.evaluate(() => window.udpProbe), undefined);
+  await page.locator('#pxClearPassCheck').check();
+  assert.ok(await page.locator('#pxPass').isDisabled());
+  await page.locator('#pxTestUdp').click();
+  assert.equal(await page.evaluate(() => window.udpProbe.host), 'changed.example');
 });

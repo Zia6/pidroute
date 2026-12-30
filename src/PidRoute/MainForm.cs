@@ -22,6 +22,8 @@ public sealed partial class MainForm : Form
     private readonly ISettingsStore _settingsStore;
     private readonly WinDivertEngine _engine;
     private readonly EventWaitHandle? _shutdownEvent;
+    private EventWaitHandle? _showEvent;
+    private RegisteredWaitHandle? _showRegistration;
     private AppSettings _settings;
     private string? _storageWarning;
     private UpdateCheckResult? _latestUpdate;
@@ -207,6 +209,24 @@ public sealed partial class MainForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
+        if (_screenshotDir is null && _showEvent is null)
+        {
+            try
+            {
+                _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+                _showRegistration = ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) =>
+                {
+                    if (IsDisposed || !IsHandleCreated) return;
+                    try { BeginInvoke(() => { if (!_allowExit && !IsDisposed) ShowMainWindow(); }); }
+                    catch (InvalidOperationException) { /* Window disposed during handoff. */ }
+                }, null, Timeout.Infinite, executeOnlyOnce: false);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or WaitHandleCannotBeOpenedException)
+            {
+                _showEvent?.Dispose();
+                _showEvent = null;
+            }
+        }
         ApplyWin11DarkMica(Handle);
 
         var work = Screen.FromHandle(Handle).WorkingArea;
@@ -695,15 +715,20 @@ public sealed partial class MainForm : Form
                     break;
                 }
 
-                // Reattach in-memory decrypted DPAPI secrets by proxy ID so UI round-trips never erase stored credentials
-                var existingSecrets = _settings.Proxies.ToDictionary(p => p.Id, p => (p.Password, p.EncryptedPassword));
+                // The browser cannot bring back secrets or stale latency values.
+                // Only an unchanged local endpoint/account can reuse its credential.
+                var known = _settings.Proxies.ToDictionary(p => p.Id);
+                string? invalidProxy = null;
                 foreach (var px in parsed.Proxies)
                 {
-                    if (existingSecrets.TryGetValue(px.Id, out var sec))
-                    {
-                        px.Password = sec.Password;
-                        px.EncryptedPassword = sec.EncryptedPassword;
-                    }
+                    known.TryGetValue(px.Id, out var stored);
+                    if (!ProxyDraft.TryPrepare(px, stored, null, false, _settings.Language, out invalidProxy))
+                        break;
+                }
+                if (invalidProxy is not null)
+                {
+                    SendReply(reqId, new { ok = false, error = invalidProxy, state = BuildFullState() });
+                    break;
                 }
 
                 try { parsed.EnsureValidStructure(); }
@@ -759,29 +784,11 @@ public sealed partial class MainForm : Form
                             ? "Choose another available proxy for backup."
                             : "请从现有节点中选择另一个备用节点。");
                     }
-                    if (nextPx.Port is < 1 or > 65535 || string.IsNullOrWhiteSpace(nextPx.Host))
-                    {
-                        return (false, _settings.Language == "en" ? "Check the host and port." : "请检查地址和端口。");
-                    }
-
-                    if (clearPass || string.IsNullOrEmpty(nextPx.Username))
-                    {
-                        nextPx.Password = null;
-                        nextPx.EncryptedPassword = null;
-                    }
-                    else if (!string.IsNullOrEmpty(newPass))
-                    {
-                        nextPx.Password = newPass;
-                    }
-                    else if (existing is not null)
-                    {
-                        nextPx.Password = existing.Password;
-                        nextPx.EncryptedPassword = existing.EncryptedPassword;
-                    }
+                    if (!ProxyDraft.TryPrepare(nextPx, existing, newPass, clearPass, _settings.Language, out var error))
+                        return (false, error);
 
                     if (existing is not null)
                     {
-                        nextPx.LastLatencyMs = existing.LastLatencyMs;
                         int idx = candidate.Proxies.IndexOf(existing);
                         candidate.Proxies[idx] = nextPx;
                     }
@@ -849,6 +856,7 @@ public sealed partial class MainForm : Form
                 break;
             }
 
+            case "testUdpProxy":
             case "testProxy":
             {
                 var proxyJson = msg.GetProperty("proxy").GetRawText();
@@ -863,15 +871,23 @@ public sealed partial class MainForm : Form
                 bool clearPass = msg.TryGetProperty("clearPassword", out var cp) && cp.GetBoolean();
                 var existing = _settings.Proxies.FirstOrDefault(p => p.Id == proxyCfg.Id);
 
-                if (clearPass || string.IsNullOrEmpty(proxyCfg.Username))
-                    proxyCfg.Password = null;
-                else if (!string.IsNullOrEmpty(modalNewPass))
-                    proxyCfg.Password = modalNewPass;
-                else if (existing is not null)
-                    proxyCfg.Password = existing.Password;
+                if (!ProxyDraft.TryPrepare(proxyCfg, existing, modalNewPass, clearPass, _settings.Language, out var invalid))
+                {
+                    SendReply(reqId, new { ok = false, latencyMs = -1, message = invalid });
+                    break;
+                }
+
+                if (cmd == "testUdpProxy")
+                {
+                    var support = await ProxyLatencyProber.CheckUdpSupportAsync(proxyCfg);
+                    SendReply(reqId, new { ok = support.Ok, message = support.Error });
+                    break;
+                }
 
                 var (ok, ms, message) = await ProxyLatencyProber.ProbeAsync(proxyCfg);
-                if (existing is not null)
+                // A result from an unsaved draft or a stale probe does not describe the stored node.
+                if (existing is not null && ProxyDraft.SameConnection(proxyCfg, existing) &&
+                    _settings.Proxies.Any(px => ProxyDraft.SameConnection(px, proxyCfg)))
                 {
                     int newLatency = ok ? Math.Max(1, ms) : -1;
                     var (savedOk, _, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
@@ -893,9 +909,9 @@ public sealed partial class MainForm : Form
 
             case "testAllProxies":
             {
-                var probeSnapshots = _settings.Proxies.Select(p => p.DeepClone()).ToList();
+                var probeSnapshots = _settings.Proxies.ToDictionary(p => p.Id, p => p.DeepClone());
                 var results = new Dictionary<string, int>();
-                var tasks = probeSnapshots.Select(async px =>
+                var tasks = probeSnapshots.Values.Select(async px =>
                 {
                     var (ok, ms, _) = await ProxyLatencyProber.ProbeAsync(px);
                     lock (results) { results[px.Id] = ok ? Math.Max(1, ms) : -1; }
@@ -906,7 +922,7 @@ public sealed partial class MainForm : Form
                 {
                     foreach (var px in candidate.Proxies)
                     {
-                        if (results.TryGetValue(px.Id, out int lat))
+                        if (results.TryGetValue(px.Id, out int lat) && ProxyDraft.SameConnection(px, probeSnapshots[px.Id]))
                             px.LastLatencyMs = lat;
                     }
                     return (true, null);
@@ -1546,6 +1562,10 @@ public sealed partial class MainForm : Form
         }
 
         _trayIcon.Visible = false;
+        _showRegistration?.Unregister(null);
+        _showRegistration = null;
+        _showEvent?.Dispose();
+        _showEvent = null;
         _shutdownEvent?.Dispose();
         _engine.Dispose();
         _ownedAppIcon?.Dispose();

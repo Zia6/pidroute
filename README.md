@@ -48,6 +48,7 @@ Windows applications and CLI toolchains can ignore System Proxy settings and `HT
 
 > [!NOTE]
 > **Windows 10 / 11 (x64) · TCP by default, opt-in experimental UDP · Administrator privileges required.**
+> Launching again checks for an existing instance before requesting elevation. A normal shortcut asks the running window to open when permitted. Background launches return quietly. Installing the driver or starting routing for the first time may still require Windows confirmation.
 > PidRoute is a **local per-app proxy routing client** (RFC 7231 `HTTP CONNECT` / RFC 1928 `SOCKS5`), not a VPN or proxy provider. Bring your own enterprise proxy gateway, SSH dynamic tunnel (`ssh -D`), local debug proxy (`mitmproxy` / `Fiddler` / `Charles`), or local SOCKS5/HTTP listener.
 
 ---
@@ -134,6 +135,10 @@ Use **Application rules → Edit → Protocol**. TCP remains the default for bot
 - Proxy requires SOCKS5 with [UDP ASSOCIATE](https://www.rfc-editor.org/rfc/rfc1928.html#section-7) on the same server address. An HTTP CONNECT proxy or a successful TCP test does not establish UDP support. If a matched proxy cannot handle UDP, the datagram is dropped without retrying direct or using a backup. The rule checker evaluates configuration only.
 - Activity groups proxied UDP by process, local socket and destination. The client handles unfragmented numeric IPv4/IPv6 endpoints, up to 128 active associations, eight queued datagrams per flow, a five-second negotiation timeout and 45 seconds of inactivity. Oversize or excess datagrams can be dropped. Changing settings closes open associations.
 - UDP profile exports require v0.10 or later. **Back up local settings before downgrading.** Earlier versions may apply UDP-only rules to TCP.
+
+### Check a SOCKS5 node
+
+In **Proxies → Edit**, select **Check UDP** to try the same UDP ASSOCIATE negotiation used by the relay. This does not send a UDP payload, prove the remote destination is reachable or change the TCP latency result. If the proxy host, port, protocol or account changes, re-enter the password or explicitly clear it before testing or saving.
 
 ### Optional backup proxy for TCP
 

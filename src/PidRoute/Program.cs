@@ -7,6 +7,7 @@ internal static class Program
 {
     // Share the mutex with Subflow during upgrades.
     private const string InstanceMutexName = @"Local\Subflow_SingleInstance_Mutex";
+    internal const string ShowEventName = @"Local\PidRoute_Show_Window";
     // Keep the legacy event so --quit-existing works across old and new versions.
     public const string ShutdownEventName = @"Local\Subflow_Shutdown_Event";
 
@@ -44,7 +45,12 @@ internal static class Program
         int ssIdx = Array.FindIndex(args, a => string.Equals(a, "--screenshot", StringComparison.OrdinalIgnoreCase));
         string? screenshotDir = ssIdx >= 0 && ssIdx + 1 < args.Length ? args[ssIdx + 1] : null;
 
-        // Prompt UAC automatically on normal desktop launch so kernel packet diversion works out-of-the-box
+        // Check the instance before any elevation request. The first launcher
+        // keeps the mutex until the child starts, so a double-click cannot race
+        // the UAC dialog and cause a second elevation request.
+        using var instance = SingleInstance.TryEnter(InstanceMutexName, ShowEventName, args);
+        if (instance is null) return 0;
+
         if (screenshotDir is null && !WinDivertEngine.IsAdministrator() &&
             !args.Contains("--no-elevate", StringComparer.OrdinalIgnoreCase) &&
             !args.Contains("--relaunch", StringComparer.OrdinalIgnoreCase))
@@ -54,15 +60,16 @@ internal static class Program
             {
                 try
                 {
-                    string forwarded = string.Join(" ", args.Select(a => $"\"{a}\""));
                     var psi = new System.Diagnostics.ProcessStartInfo
                     {
                         FileName = exe,
-                        Arguments = $"--relaunch {forwarded}".Trim(),
                         UseShellExecute = true,
                         Verb = "runas"
                     };
-                    System.Diagnostics.Process.Start(psi);
+                    psi.ArgumentList.Add("--relaunch");
+                    psi.ArgumentList.Add("--wait-for-instance");
+                    foreach (var arg in args) psi.ArgumentList.Add(arg);
+                    using var launched = System.Diagnostics.Process.Start(psi);
                     return 0;
                 }
                 catch
@@ -70,21 +77,6 @@ internal static class Program
                     // User declined UAC prompt: fall through to non-elevated UI preview mode with elevation banner
                 }
             }
-        }
-
-        // --relaunch suppresses a second UAC prompt. Only an in-app elevation
-        // handoff needs to wait for the outgoing UI thread to finish shutdown.
-        using var instance = SingleInstance.TryAcquire(InstanceMutexName,
-            args.Contains("--wait-for-instance", StringComparer.OrdinalIgnoreCase) ? 10_000 : 0);
-        if (instance is null)
-        {
-            if (args.Contains("--minimized", StringComparer.OrdinalIgnoreCase)) return 0;
-            MessageBox.Show(
-                "PidRoute is already running in the system tray.\nPidRoute 已经在系统托盘中运行。",
-                "PidRoute",
-                MessageBoxButtons.OK,
-                MessageBoxIcon.Information);
-            return 0;
         }
 
         ApplicationConfiguration.Initialize();

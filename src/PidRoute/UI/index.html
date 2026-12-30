@@ -2000,7 +2000,7 @@
   <div id="popoverMenu" class="popover-menu"></div>
 
   <!-- MODAL: PROXY -->
-  <div id="proxyModal" class="modal-overlay" onclick="if(event.target===this)closeModal('proxyModal')">
+  <div id="proxyModal" class="modal-overlay" oninput="invalidateProxyProbe()" onclick="if(event.target===this)closeModal('proxyModal')">
     <div class="modal-dialog">
       <div class="modal-head">
         <span id="proxyModalTitle" data-i18n="configureNode">配置代理节点</span>
@@ -2041,7 +2041,7 @@
           </div>
         </div>
         <div id="pxClearPassRow" style="display:none;align-items:center;justify-content:space-between;padding:2px 2px 0;">
-          <span style="font-size:11.5px;color:var(--text-muted);" data-i18n="nodeKeep">当前节点已加密保存密码（输入框留空将保留原密码）</span>
+          <span id="pxKeepMessage" style="font-size:11.5px;color:var(--text-muted);" data-i18n="nodeKeep">当前节点已加密保存密码（输入框留空将保留原密码）</span>
           <label style="display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--accent-rose);cursor:pointer;">
             <input id="pxClearPassCheck" type="checkbox" />
             <span data-i18n="nodeClear">清除已存密码</span>
@@ -2052,10 +2052,11 @@
           <select id="pxBackup" aria-describedby="pxBackupHint"></select>
           <div id="pxBackupHint" class="rule-hint" data-i18n="backupHint" style="margin-top:6px"></div>
         </div>
-        <div id="pxModalTestMsg" class="mono" style="font-size:11.5px;min-height:16px;"></div>
+        <div id="pxModalTestMsg" role="status" class="rule-hint" style="min-height:16px;overflow-wrap:anywhere;"></div>
       </div>
       <div class="modal-foot">
-        <button class="btn" onclick="testModalProxy()" data-i18n="test">测试延迟</button>
+        <button class="btn" id="pxTestUdp" onclick="testModalProxy(true)" data-i18n="testUdp" style="display:none">检查 UDP 支持</button>
+        <button class="btn" id="pxTestTcp" onclick="testModalProxy()" data-i18n="testTcp">测试 TCP</button>
         <button class="btn btn-primary" onclick="saveProxyModal()" data-i18n="nodeSave">保存</button>
       </div>
     </div>
@@ -2431,7 +2432,11 @@
       relayHint: '一般无需修改。暂停并重新开启分流后生效。',
       ruleTitle: '应用规则',
       backupProxy: '备用节点', noBackup: '不使用备用节点', viaBackup: '已尝试备用节点',
-      backupHint: '主节点连接失败或握手超时，最多再试一次指定节点。认证失败或明确拒绝时不会切换。两者都失败时不转为直连。',
+      testUdp: '检查 UDP 支持', testTcp: '测试 TCP', udpProbing: '正在向节点请求 UDP 中继…',
+      udpAccepted: '节点已接受 UDP 中继请求。只检查了协商，未发送 UDP 数据，实际连通性仍需用应用验证。',
+      udpRejected: '未能建立 UDP 中继。', proxyTestFailed: '测试失败',
+      passwordChanged: '地址、端口、协议或账号有变动。请重填密码或选清除。',
+      backupHint: '仅用于 TCP。主节点连接失败或握手超时，最多再试一次指定节点。认证失败或明确拒绝时不会切换。两者都失败时不转为直连。',
       backupRemove: '以下节点将失去备用节点', configureNode: '配置代理节点', nodeName: '节点名称',
       nodeProtocol: '代理协议', nodeHost: '主机地址', nodePort: '端口', nodeUser: '用户名（可选）',
       nodePassword: '密码（DPAPI 加密存储）', nodeSave: '保存', nodeClear: '清除已存密码',
@@ -2572,7 +2577,11 @@
       relayHint: 'Usually left unchanged. Pause and resume routing to apply.',
       ruleTitle: 'Application rule',
       backupProxy: 'Backup proxy', noBackup: 'No backup', viaBackup: 'Backup attempted',
-      backupHint: 'Try this proxy once on connection failure or handshake timeout. No retry on authentication failure or an explicit refusal. If both fail, the connection fails.',
+      testUdp: 'Check UDP', testTcp: 'Test TCP', udpProbing: 'Requesting a UDP relay…',
+      udpAccepted: 'The proxy accepted UDP ASSOCIATE. No UDP payload was sent. Test your app to verify delivery.',
+      udpRejected: 'Could not establish a UDP relay.', proxyTestFailed: 'Test failed',
+      passwordChanged: 'The endpoint or account changed. Re-enter the password or clear it.',
+      backupHint: 'TCP only. Try this proxy once on connection failure or handshake timeout. No retry on authentication failure or an explicit refusal. If both fail, the connection fails.',
       backupRemove: 'These proxies will lose their backup', configureNode: 'Configure proxy', nodeName: 'Name',
       nodeProtocol: 'Protocol', nodeHost: 'Host', nodePort: 'Port', nodeUser: 'Username (optional)',
       nodePassword: 'Password (stored with DPAPI)', nodeSave: 'Save', nodeClear: 'Clear saved password',
@@ -2692,6 +2701,7 @@
   let editingProxyId = null;
   let pendingDeleteProxyId = null;
   let modalProto = 'Http';
+  let proxyProbeRevision = 0;
   let editingRuleIdx = null;
   let ruleEditorContext = null;
   let editingRuleIcon = null;
@@ -2804,7 +2814,13 @@
     document.getElementById('breadcrumbCurrent').textContent = map[currentTab] || '';
   }
 
-  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+    if (id === 'proxyModal') {
+      proxyProbeRevision++;
+      document.getElementById('pxPass').value = '';
+    }
+  }
 
   let shownStorageWarning = null;
   let customDialogResolver = null;
@@ -4373,8 +4389,31 @@
     } finally { save.disabled = false; }
   }
 
+  function invalidateProxyProbe() {
+    proxyProbeRevision++;
+    document.getElementById('pxModalTestMsg').textContent = '';
+    document.getElementById('pxTestTcp').disabled = false;
+    document.getElementById('pxTestUdp').disabled = false;
+    const saved = appState.settings.proxies.find(p => p.id === editingProxyId);
+    const changed = saved?.hasPassword && (saved.protocol !== modalProto ||
+      saved.port !== document.getElementById('pxPort').valueAsNumber ||
+      saved.host.toLowerCase() !== document.getElementById('pxHost').value.trim().toLowerCase() ||
+      (saved.username || '') !== document.getElementById('pxUser').value.trim());
+    const clear = document.getElementById('pxClearPassCheck').checked;
+    const password = document.getElementById('pxPass');
+    password.disabled = clear;
+    const warn = changed && !clear && !password.value;
+    const hint = document.getElementById('pxKeepMessage');
+    hint.textContent = t(warn ? 'passwordChanged' : 'nodeKeep');
+    hint.style.color = warn ? 'var(--accent-rose)' : 'var(--text-muted)';
+    password.placeholder = saved?.hasPassword && !changed && !clear ? '••••••••' : t('nodeOptional');
+    return !warn;
+  }
+
   function selectModalProto(p) {
     modalProto = p;
+    document.getElementById('pxTestUdp').style.display = p === 'Socks5' ? '' : 'none';
+    invalidateProxyProbe();
     document.querySelectorAll('#pxProtoSeg .seg-opt').forEach(b => b.classList.toggle('selected', b.dataset.proto === p));
   }
 
@@ -4413,10 +4452,15 @@
       document.getElementById('pxPass').placeholder = t('nodeOptional');
       document.getElementById('pxClearPassRow').style.display = 'none';
     }
+    invalidateProxyProbe();
     document.getElementById('proxyModal').classList.add('open');
   }
 
   function buildModalProxyObj() {
+    if (!invalidateProxyProbe()) {
+      document.getElementById('pxPass').focus();
+      return null;
+    }
     const host = document.getElementById('pxHost').value.trim();
     const port = document.getElementById('pxPort').valueAsNumber;
     if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
@@ -4433,24 +4477,43 @@
     };
   }
 
-  async function testModalProxy() {
+  async function testModalProxy(udp = false) {
     const msg = document.getElementById('pxModalTestMsg');
-    const newPassword = document.getElementById('pxPass').value || null;
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
+    const newPassword = clearPassword ? null : document.getElementById('pxPass').value || null;
     const proxy = buildModalProxyObj();
-    if (!proxy) return;
+    if (!proxy || (udp && proxy.protocol !== 'Socks5')) return;
+    const revision = ++proxyProbeRevision;
+    const tcpButton = document.getElementById('pxTestTcp');
+    const udpButton = document.getElementById('pxTestUdp');
+    tcpButton.disabled = udpButton.disabled = true;
     msg.style.color = 'var(--text-muted)';
-    msg.textContent = t('testing');
-    const res = await rpc('testProxy', { proxy, newPassword, clearPassword });
-    msg.style.color = res.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)';
-    msg.textContent = res.ok ? `OK · ${res.message}` : `Failed · ${res.message}`;
+    msg.textContent = t(udp ? 'udpProbing' : 'testing');
+    try {
+      const res = await rpc(udp ? 'testUdpProxy' : 'testProxy', { proxy, newPassword, clearPassword });
+      if (revision !== proxyProbeRevision) return;
+      msg.style.color = res?.ok ? 'var(--accent-emerald)' : 'var(--accent-rose)';
+      msg.textContent = res?.ok
+        ? (udp ? t('udpAccepted') : `OK · ${res.message}`)
+        : [t(udp ? 'udpRejected' : 'proxyTestFailed'), res?.message].filter(Boolean).join(' ');
+    } catch {
+      if (revision === proxyProbeRevision) {
+        msg.style.color = 'var(--accent-rose)';
+        msg.textContent = t('proxyTestFailed');
+      }
+    } finally {
+      if (revision === proxyProbeRevision) {
+        tcpButton.disabled = udpButton.disabled = false;
+        msg.scrollIntoView({ block: 'nearest' });
+      }
+    }
   }
 
   async function saveProxyModal() {
     const obj = buildModalProxyObj();
     if (!obj) return;
-    const newPassword = document.getElementById('pxPass').value || null;
     const clearPassword = document.getElementById('pxClearPassCheck').checked;
+    const newPassword = clearPassword ? null : document.getElementById('pxPass').value || null;
     const res = await rpc('upsertProxy', { proxy: obj, newPassword, clearPassword });
     if (res && res.ok === false && res.error) {
       showToast('保存节点失败: ' + res.error, 'error', 4800);
