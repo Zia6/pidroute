@@ -36,7 +36,8 @@ public interface IRuleMatcher
         IReadOnlyList<AppRule> rules,
         Func<uint, ProcessMetadata?> processLookup,
         uint selfPid = 0,
-        Func<uint, long, ProcessMetadata?>? parentLookup = null);
+        Func<uint, long, ProcessMetadata?>? parentLookup = null,
+        ConnectionTarget? target = null);
 }
 
 /// <summary>
@@ -53,7 +54,8 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         IReadOnlyList<AppRule> rules,
         Func<uint, ProcessMetadata?> processLookup,
         uint selfPid = 0,
-        Func<uint, long, ProcessMetadata?>? parentLookup = null)
+        Func<uint, long, ProcessMetadata?>? parentLookup = null,
+        ConnectionTarget? target = null)
     {
         if (pid == 0 || (selfPid != 0 && pid == selfPid))
             return new RuleEvaluationResult(RuleAction.Direct, null, null);
@@ -66,7 +68,7 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         foreach (var rule in rules)
         {
             if (!rule.Enabled) continue;
-            if (MatchesSingleProcess(leaf, rule))
+            if (MatchesSingleProcess(leaf, rule) && MatchesDestination(rule, target))
                 return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: [leaf]);
         }
 
@@ -98,7 +100,7 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
             foreach (var rule in rules)
             {
                 if (!rule.Enabled || !rule.IncludeSpawned) continue;
-                if (MatchesSingleProcess(parentMeta, rule))
+                if (MatchesSingleProcess(parentMeta, rule) && MatchesDestination(rule, target))
                 {
                     chainFromLeaf.Reverse();
                     return new RuleEvaluationResult(rule.Action, rule, leaf, AncestryChain: chainFromLeaf);
@@ -111,6 +113,11 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
 
         return new RuleEvaluationResult(RuleAction.Direct, null, leaf);
     }
+
+    // Without a destination the process tree can only identify the first candidate.
+    // It marks conditional candidates explicitly instead of promising one route for every site.
+    private static bool MatchesDestination(AppRule rule, ConnectionTarget? target)
+        => target is null || rule.Destinations.Matches(target.Value);
 
     public static bool MatchesSingleProcess(ProcessMetadata proc, AppRule rule)
     {

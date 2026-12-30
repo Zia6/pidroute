@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using PidRoute.Core.Routing;
 
 namespace PidRoute.Core;
 
@@ -95,6 +96,26 @@ public sealed class AppRule
     /// </summary>
     public string? ProxyId { get; set; } = "default";
 
+    private string? _targetNetworks;
+    private string? _targetPorts;
+    private DestinationFilter? _destinations;
+
+    public string? TargetNetworks
+    {
+        get => _targetNetworks;
+        set { _targetNetworks = value; _destinations = null; }
+    }
+
+    public string? TargetPorts
+    {
+        get => _targetPorts;
+        set { _targetPorts = value; _destinations = null; }
+    }
+
+    // Prepared during settings validation, before publishing a snapshot to packet workers.
+    internal DestinationFilter Destinations =>
+        _destinations ??= DestinationFilter.Compile(TargetNetworks, TargetPorts);
+
     public bool IncludeSpawned { get; set; } = true;
     public bool Enabled { get; set; } = true;
     public string? IconDataUrl { get; set; }
@@ -109,6 +130,8 @@ public sealed class AppRule
         DirectoryPrefix = DirectoryPrefix,
         Action = Action,
         ProxyId = ProxyId,
+        TargetNetworks = TargetNetworks,
+        TargetPorts = TargetPorts,
         IncludeSpawned = IncludeSpawned,
         Enabled = Enabled,
         IconDataUrl = IconDataUrl
@@ -285,6 +308,7 @@ public sealed class AppSettings
             prof.Rules ??= [];
             foreach (var rule in prof.Rules)
             {
+                _ = rule.Destinations;
                 rule.MatchScope ??= rule.GetEffectiveScope();
                 if (string.IsNullOrWhiteSpace(rule.ProxyId))
                     rule.ProxyId = "default";

@@ -106,6 +106,14 @@ Open **Rules** → click **Running Apps** (or **Add App**) to select an applicat
 - **Exited-parent inheritance**: Observed `IDE → cmd → git` chains can still inherit after `cmd` exits. Metadata is keyed by PID and creation time; lookups reject newer reused PIDs and known lifetime gaps. Referenced ancestors remain available to routing and the tree beyond the display's 60-second ghost window, with a 60-second unreferenced grace period and a hard **4,096-tombstone cap** (capacity pressure can discard ancestry).
 - **Polling limit**: A synchronous startup snapshot and non-overlapping polls about every **250 ms** collect parents even without network activity. An intermediate that starts and exits entirely between polls can still be missed; this is not complete process-lifecycle tracking. Add a direct rule for important child executables when needed.
 
+### Route one application by destination
+
+To connect directly to a company Git server and proxy other Git traffic, add your normal Git proxy rule. Choose **··· → Duplicate and edit**, select Direct, expand **Limit by destination** and enter your company network, e.g. `10.0.0.0/8`. Add port `443` to restrict it to HTTPS. Saving puts the copy above the original. Use **···** to reorder.
+
+The first matching rule for the program wins. If none matches, PidRoute checks eligible ancestors, nearest first, then defaults to Direct. Changes apply to new TCP connections. A blank field matches anything. When set, both fields must match. Each accepts up to 64 entries. Use IPv4, IPv6, CIDR and ports or ranges such as `443, 8000-8099`. Prefix exclusions with `!`, e.g. `10.0.0.0/8, !10.1.0.0/16`. Exclusions win. Matching uses the original destination IP. DNS hints do not affect rule selection. Loopback stays direct.
+
+The tree labels conditional routes **By destination**. Traffic totals are attributed to the rule that handled each connection. **Back up before downgrading.** Versions before v0.6 ignore destination limits and may apply a narrow rule to every destination.
+
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT` and `SOCKS5` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.

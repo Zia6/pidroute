@@ -49,6 +49,16 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
       postMessage(request) {
         const { cmd, reqId } = request;
         if (cmd === 'exemptSubprocess') window.writes.push(request);
+        if (cmd === 'saveSettings') {
+          window.writes.push(request);
+          const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
+          if (!rule) state.settings = request.settings;
+          const result = rule
+            ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
+            : { ok: true, state };
+          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(result) } }));
+          return;
+        }
         const data = cmd === 'previewChildDirect' ? { ok: true, preview }
           : cmd === 'exemptSubprocess' ? save : state;
         queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
@@ -180,4 +190,48 @@ test('long names and a blocked connection remain readable at laptop width', asyn
     assert.match(await page.locator('#connTableBody').innerText(), /已阻止/);
     assert.ok(await page.locator('.table-scroll').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
   }
+});
+
+test('edit a copy above the original, retain invalid drafts and reorder by absolute position', async t => {
+  const state = fixture();
+  state.settings.profiles[0].rules[0].processName = 'cursor.exe';
+  const page = await openRules(t, state);
+  await page.locator('#rule-block-ide .rule-more').click();
+  await page.getByText('复制并编辑').click();
+  await page.locator('#rmName').fill('Internal Git');
+  await page.locator('#rmAction').selectOption('Direct');
+  await page.locator('#rmTargets summary').click();
+  await page.locator('#rmNetworks').fill('10.0.0.0/8, !10.2.0.0/16');
+  await page.locator('#rmPorts').fill('0');
+  await page.locator('#rmSave').click();
+  await page.getByText(/端口范围是/).waitFor();
+  assert.equal(await page.locator('#rmName').inputValue(), 'Internal Git');
+  assert.equal(await page.locator('.rule-block').count(), 3);
+  await page.locator('#rmPorts').fill('443, 8000-8080');
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  const updated = await page.evaluate(() => getActiveProfile().rules);
+  assert.equal(updated.length, 4);
+  assert.notEqual(updated[0].id, updated[1].id);
+  assert.equal(updated[0].targetPorts, '443, 8000-8080');
+  assert.equal(updated[1].action, 'Proxy');
+  await page.locator('#ruleSearchInput').fill('8000');
+  const copy = page.locator('.rule-block');
+  assert.equal(await copy.count(), 1);
+  await copy.locator('.rule-more').click();
+  await page.getByText('移到最后').click();
+  assert.equal(await copy.locator('.rule-position').innerText(), '#4');
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].id), 'ide');
+});
+
+test('a conditional process cannot promise a single route or a blanket direct override', async t => {
+  const state = fixture();
+  const child = state.ruleTrees.ide.roots[0].children[1];
+  child.status = child.effectiveAction = 'Conditional';
+  const page = await openRules(t, state);
+  const row = page.locator('.pt-row').filter({ hasText: 'node.exe' });
+  assert.match(await row.innerText(), /按目标决定/);
+  assert.doesNotMatch(await row.innerText(), /改为直连|跟随 Cursor/);
+  await row.getByRole('button', { name: /查看连接记录/ }).click();
+  assert.ok(await page.locator('#tab-live').isVisible());
 });

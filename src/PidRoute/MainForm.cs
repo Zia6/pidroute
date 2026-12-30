@@ -685,7 +685,16 @@ public sealed class MainForm : Form
                     }
                 }
 
-                parsed.EnsureValidStructure();
+                try { parsed.EnsureValidStructure(); }
+                catch (DestinationFormatException error)
+                {
+                    SendReply(reqId, new
+                    {
+                        ok = false, invalidField = error.Field, invalidValue = error.InvalidValue,
+                        error = error.Message, state = BuildFullState()
+                    });
+                    break;
+                }
                 var saveRes = _settingsStore.Save(parsed);
                 if (!saveRes.Ok)
                 {

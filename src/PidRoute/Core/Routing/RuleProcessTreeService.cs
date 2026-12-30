@@ -9,7 +9,8 @@ public enum ProcessTreeNodeStatus
     RootMatch,
     Inherited,
     Overridden,
-    Unmanaged
+    Unmanaged,
+    Conditional
 }
 
 public sealed class ProcessTreeNodeView
@@ -309,11 +310,12 @@ public sealed class RuleProcessTreeService
             }
         }
 
-        // 4. Roll up connection telemetry per (Pid, CreationFileTime) with PID fallback
-        var trafficByKey = new Dictionary<ProcInstanceKey, TrafficRollup>();
+        // 4. One process may reach different destinations through different rules.
+        // Only attribute a connection to the rule that actually handled that connection.
+        var trafficByKey = new Dictionary<(ProcInstanceKey Process, string RuleId), TrafficRollup>();
         foreach (var conn in recentConnections)
         {
-            if (conn.Pid == 0) continue;
+            if (conn.Pid == 0 || conn.MatchedRuleId is null) continue;
 
             ProcInstanceKey? targetKey = null;
             var exactKey = new ProcInstanceKey(conn.Pid, conn.ProcessCreationFileTime);
@@ -321,6 +323,7 @@ public sealed class RuleProcessTreeService
             {
                 targetKey = exactKey;
             }
+            else if (conn.ProcessCreationFileTime != 0) continue; // Never transfer records to a recycled PID.
             else if (liveByPid.TryGetValue(conn.Pid, out var lp))
             {
                 targetKey = lp.Key;
@@ -332,10 +335,11 @@ public sealed class RuleProcessTreeService
 
             if (!targetKey.HasValue) continue;
 
-            if (!trafficByKey.TryGetValue(targetKey.Value, out var roll))
+            var trafficKey = (targetKey.Value, conn.MatchedRuleId);
+            if (!trafficByKey.TryGetValue(trafficKey, out var roll))
             {
                 roll = new TrafficRollup();
-                trafficByKey[targetKey.Value] = roll;
+                trafficByKey[trafficKey] = roll;
             }
 
             roll.ConnectionCount++;
@@ -449,7 +453,7 @@ public sealed class RuleProcessTreeService
         int depth,
         AppRule targetRule,
         Dictionary<ProcInstanceKey, List<UnifiedNode>> childrenMap,
-        Dictionary<ProcInstanceKey, TrafficRollup> trafficByKey,
+        Dictionary<(ProcInstanceKey Process, string RuleId), TrafficRollup> trafficByKey,
         Dictionary<ProcInstanceKey, RuleEvaluationResult> evalByKey,
         RuleProcessTreeSummary summary,
         HashSet<ProcInstanceKey> visited)
@@ -465,7 +469,12 @@ public sealed class RuleProcessTreeService
         string effectiveAction;
         string? overriddenBy = null;
 
-        if (!targetRule.Enabled)
+        if (eval.MatchedRule is { } candidate && candidate.Destinations != DestinationFilter.Any)
+        {
+            status = ProcessTreeNodeStatus.Conditional;
+            effectiveAction = "Conditional";
+        }
+        else if (!targetRule.Enabled)
         {
             // When rule is disabled, still allow user to preview its process tree in passive state
             status = depth == 0 || directMatch ? ProcessTreeNodeStatus.RootMatch :
@@ -497,7 +506,7 @@ public sealed class RuleProcessTreeService
             effectiveAction = RuleAction.Direct.ToString();
         }
 
-        trafficByKey.TryGetValue(current.Key, out var traffic);
+        trafficByKey.TryGetValue((current.Key, targetRule.Id), out var traffic);
         int connCount = traffic?.ConnectionCount ?? 0;
         long sent = traffic?.BytesSent ?? 0;
         long recv = traffic?.BytesReceived ?? 0;
@@ -505,12 +514,12 @@ public sealed class RuleProcessTreeService
         // Update summary counters
         if (current.IsExited)
         {
-            if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited)
+            if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited or ProcessTreeNodeStatus.Conditional)
                 summary.GhostProcessCount++;
         }
         else
         {
-            if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited)
+            if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited or ProcessTreeNodeStatus.Conditional)
                 summary.ActiveProcessCount++;
             else if (status == ProcessTreeNodeStatus.Unmanaged)
                 summary.UnmanagedChildCount++;
@@ -518,7 +527,7 @@ public sealed class RuleProcessTreeService
                 summary.OverriddenChildCount++;
         }
 
-        if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited)
+        if (status is ProcessTreeNodeStatus.RootMatch or ProcessTreeNodeStatus.Inherited or ProcessTreeNodeStatus.Conditional)
         {
             summary.TotalConnections += connCount;
             summary.TotalBytes += sent + recv;
@@ -529,7 +538,7 @@ public sealed class RuleProcessTreeService
         {
             var orderedChildren = rawChildren
                 .OrderBy(c => c.IsExited ? 1 : 0)
-                .ThenByDescending(c => trafficByKey.TryGetValue(c.Key, out var t) ? t.ConnectionCount : 0)
+                .ThenByDescending(c => trafficByKey.TryGetValue((c.Key, targetRule.Id), out var t) ? t.ConnectionCount : 0)
                 .ThenBy(c => c.IsExited ? c.ExitedAgoSeconds : 0)
                 .ThenBy(c => c.Meta.ProcessName, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(c => c.Meta.Pid);

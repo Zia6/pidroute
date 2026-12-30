@@ -604,7 +604,8 @@ public sealed class WinDivertEngine : IDisposable
         }
 
         var curSettings = _settings;
-        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
+        var dstIpObj = new IPAddress(ip4->DstAddr);
+        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules, new(dstIpObj, dp));
         if (eval.IsUnknownProcess && pid > 4)
             Interlocked.Increment(ref _unknownPidFlowCount);
 
@@ -615,7 +616,6 @@ public sealed class WinDivertEngine : IDisposable
             return;
         }
 
-        var dstIpObj = new IPAddress(ip4->DstAddr);
         var dnsHint = _dnsSnooper.Lookup(dstIpObj);
         string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
 
@@ -812,7 +812,8 @@ public sealed class WinDivertEngine : IDisposable
         }
 
         var curSettings = _settings;
-        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules);
+        var dstIpObj = new IPAddress(new ReadOnlySpan<byte>(ip6->DstAddr, 16));
+        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules, new(dstIpObj, dp));
         if (eval.IsUnknownProcess && pid > 4)
             Interlocked.Increment(ref _unknownPidFlowCount);
 
@@ -823,9 +824,6 @@ public sealed class WinDivertEngine : IDisposable
             return;
         }
 
-        byte[] dst6Bytes = new byte[16];
-        Marshal.Copy((IntPtr)ip6->DstAddr, dst6Bytes, 0, 16);
-        var dstIpObj = new IPAddress(dst6Bytes);
         var dnsHint = _dnsSnooper.Lookup(dstIpObj);
         string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
 
@@ -869,7 +867,7 @@ public sealed class WinDivertEngine : IDisposable
         {
             IsIpv6 = true,
             ClientPort = sp,
-            OrigDstV6Bytes = dst6Bytes,
+            OrigDstV6Bytes = dstIpObj.GetAddressBytes(),
             OrigDstIp = dstIpObj,
             OrigDstPort = dp,
             Pid = pid,

@@ -182,8 +182,8 @@ public sealed class ProcessTreeTracker
         }
     }
 
-    public RuleEvaluationResult EvaluatePid(uint pid, IReadOnlyList<AppRule> rules)
-        => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid, GetParentInfo);
+    public RuleEvaluationResult EvaluatePid(uint pid, IReadOnlyList<AppRule> rules, ConnectionTarget target)
+        => _matcher.Evaluate(pid, rules, GetProcessInfo, CurrentPid, GetParentInfo, target);
 
     public ProcessMetadata? GetParentInfo(uint pid, long childCreationFileTime)
     {
