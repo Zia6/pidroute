@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 3,
+  "autoStartEngine": false,
+  "sniffTlsSni": true,
+  "activeProfileId": "workspace",
+  "defaultProxyId": "work",
+  "proxies": [
+    { "id": "work", "name": "Work", "host": "127.0.0.1", "port": 7890, "protocol": "Http" }
+  ],
+  "profiles": [
+    {
+      "id": "workspace",
+      "name": "Workspace",
+      "defaultProxyId": "work",
+      "rules": [
+        {
+          "id": "git-from-ide",
+          "displayName": "Git from the editor",
+          "processName": "git-remote-https.exe",
+          "launcher": "Code.exe",
+          "targetDomains": "github.com",
+          "targetPorts": "443",
+          "action": "Proxy",
+          "proxyId": "work"
+        },
+        {
+          "id": "app-udp",
+          "displayName": "Updater UDP",
+          "processName": "updater.exe",
+          "transport": "Udp",
+          "action": "Block"
+        }
+      ]
+    }
+  ],
+  "localRouteChecks": [
+    {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "profileId": "workspace",
+      "input": {
+        "program": "git-remote-https.exe", "parents": ["git.exe", "Code.exe"],
+        "address": "192.0.2.7", "port": 443, "host": "github.com"
+      },
+      "expected": "Proxy",
+      "proxyId": "work"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "profileId": "workspace",
+      "input": {
+        "program": "git-remote-https.exe", "parents": ["git.exe", "pwsh.exe"],
+        "address": "192.0.2.7", "port": 443, "host": "github.com"
+      },
+      "expected": "Direct"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "profileId": "workspace",
+      "input": {
+        "program": "updater.exe", "parents": [],
+        "address": "198.51.100.51", "port": 443, "isUdp": true
+      },
+      "expected": "Block"
+    }
+  ]
+}

@@ -53,6 +53,15 @@ if ($Ci) { $testArgs += "--ci" }
 & $Exe @testArgs | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "Self-test suite failed with code $LASTEXITCODE" }
 
+$Example = Join-Path $RepoRoot "examples\route-checks.settings.json"
+$Report = & $Exe --check-routes --settings $Example | Out-String
+if ($LASTEXITCODE -ne 0) { throw "Offline route checks exited with code $LASTEXITCODE" }
+$Summary = $Report | ConvertFrom-Json
+if ($Summary.total -ne 3 -or $Summary.passed -ne 3 -or $Report -match 'github\.com|git-remote-https|192\.0\.2\.7') {
+    throw "Packaged CLI returned an incorrect or unredacted summary."
+}
+Write-Host "[PASS] Packaged offline route checks (3/3)"
+
 $PortableStage = Join-Path $RepoRoot "artifacts\portable_stage\PidRoute"
 if (Test-Path (Split-Path $PortableStage)) { Remove-Item (Split-Path $PortableStage) -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $PortableStage | Out-Null

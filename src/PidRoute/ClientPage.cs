@@ -28,9 +28,14 @@ internal static class ClientPage
             return reader.ReadToEnd();
         }
 
-        var html = Read("index.html")
-            .Replace("<link rel=\"stylesheet\" href=\"traffic.css\">", $"<style>{Read("traffic.css")}</style>")
-            .Replace("<script src=\"traffic.js\"></script>", $"<script>{Read("traffic.js")}</script>");
+        var html = Read("index.html");
+        foreach (var name in new[] { "traffic", "route-checks" })
+        {
+            var css = Read(name + ".css");
+            var js = Read(name + ".js");
+            html = html.Replace($"<link rel=\"stylesheet\" href=\"{name}.css\">", $"<style>{css}</style>")
+                .Replace($"<script src=\"{name}.js\"></script>", $"<script>{js}</script>");
+        }
         return new MemoryStream(Encoding.UTF8.GetBytes(html), writable: false);
     }
 

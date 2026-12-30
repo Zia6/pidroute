@@ -13,8 +13,9 @@ internal readonly record struct StartupPlan(
         bool minimized = Has("--minimized");
         bool stopped = Has("--manage") || Has("--keep-stopped");
         bool requested = Has("--autostart");
-        bool interactive = !stopped && !minimized && !requested &&
-            !Has("--relaunch") && !Has("--no-elevate") && !Has("--screenshot");
+        // Only an ordinary foreground launch with no arguments can ask about
+        // the saved preference. A typo in a script must not create a UAC prompt.
+        bool interactive = args.Length == 0;
         // Legacy sign-in tasks also include --autostart. They open the tray, but
         // the saved setting determines whether the engine starts at sign-in.
         return new(minimized, stopped, requested && !minimized && !stopped, interactive);

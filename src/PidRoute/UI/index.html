@@ -1723,6 +1723,7 @@
   .toast-dot.warning { background: var(--accent-amber); }
 </style>
 <link rel="stylesheet" href="traffic.css">
+<link rel="stylesheet" href="route-checks.css">
 </head>
 <body>
   <!-- Frameless resize edges -->
@@ -2496,11 +2497,31 @@
     </div>
   </dialog>
 
+  <dialog id="routeChecksDialog" class="direct-dialog" aria-labelledby="checksTitle" aria-describedby="routeCheckStatus">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <span id="checksTitle" data-i18n="checksTitle"></span>
+        <small id="checksProfile"></small>
+      </div>
+      <div class="modal-content">
+        <div id="routeCheckStatus" role="status"></div>
+        <div id="routeCheckRows"></div>
+        <div class="rule-hint" data-i18n="checksScope"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-sm" id="newRouteCheck" data-i18n="testRoute"></button>
+        <button type="button" class="btn" id="closeRouteChecks" data-i18n="previewDone"></button>
+        <button type="button" class="btn btn-primary" id="runRouteChecks" data-i18n="checksRun"></button>
+      </div>
+    </div>
+  </dialog>
+
   <dialog id="routeDialog" class="direct-dialog" aria-labelledby="routeTitle">
     <form class="modal-dialog" onsubmit="event.preventDefault(); runRoutePreview()" oninput="invalidateRoutePreview()">
       <div class="modal-head">
-        <span id="routeTitle" data-i18n="testRoute">模拟连接</span>
-        <small data-i18n="previewLocal"></small>
+        <div><span id="routeTitle" data-i18n="testRoute">模拟连接</span>
+          <small data-i18n="previewLocal"></small></div>
+        <button type="button" class="btn btn-sm" id="openRouteChecks"></button>
       </div>
       <div class="modal-content">
         <div id="routeContext"></div>
@@ -2537,6 +2558,11 @@
           <input type="text" id="routeHost" spellcheck="false" maxlength="253" placeholder="api.example.com" />
         </div>
         <div id="routeHint"></div>
+        <div id="routeRemember" hidden>
+          <button type="button" class="btn btn-sm" id="saveRouteCheck" data-i18n="checksSave" aria-describedby="checksPrivacy"></button>
+          <span class="rule-hint" id="checksPrivacy" data-i18n="checksPrivacy"></span>
+          <span id="saveCheckStatus" role="status"></span>
+        </div>
         <div role="status" id="routeResult" aria-live="polite"></div>
       </div>
       <div class="modal-foot">
@@ -2596,6 +2622,7 @@
   <div id="toastStack" class="toast-stack" role="status" aria-live="polite"></div>
 
 <script src="traffic.js"></script>
+<script src="route-checks.js"></script>
 <script>
   const I18N = {
     zh: {
@@ -2745,6 +2772,18 @@
       running: '应用分流已开启', paused: '应用分流已暂停', uac: '开启分流（需管理员权限）',
       uacWhy: '开启分流需要管理员权限。现在可以编辑规则、模拟连接和下载更新。',
       uacStopped: '分流未开启，仍可编辑规则和检查更新。', engineOff: '暂停分流', engineOn: '开启分流',
+      checksTitle: '规则自测', checksRun: '重新检查', checksSave: '保存为预期', checksSaved: '已保存',
+      checksPrivacy: '点击后，程序路径、启动来源和目标会保存在本机配置及备份中。导出方案不会带上这些内容。',
+      checksScope: '只比较分流方式和主代理，不测试连通性或备用代理。每个方案最多保存 64 条。',
+      checksLoading: '正在检查…', checksEmpty: '还没有自测。先模拟一条连接，确认走向正确后，点「保存为预期」。',
+      checksSummary: '{passed} / {total} 条符合预期', checksExpected: '预期', checksNow: '当前', checksMissing: '原代理已移除',
+      checksMatch: '符合预期', checksChangedAction: '走向变了', checksChangedProxy: '主代理变了',
+      checksUnavailable: '代理不可用', checksInvalid: '输入无效', checksInspect: '查看原因',
+      checksRemove: '删除', checksConfirm: '确认删除', checksDeleting: '同时会删除 {n} 条规则自测。',
+      checksErrorDuplicate: '这条连接已有预期。要改预期，请先删除原来的自测。', checksErrorLimit: '已保存 64 条。请先删除一条再添加。',
+      checksErrorUnavailable: '当前无法确定可用代理，请先检查规则。', checksErrorStale: '规则或方案已变化，请重新检查。',
+      checksErrorInvalid: '请检查模拟连接的输入。', checksErrorSaveError: '无法保存。请检查本机配置文件是否可写。',
+      checksReadFailed: '无法读取自测，点「重新检查」再试。', checksRepreview: '规则已变化，请重新模拟后再保存。',
       navTraffic: '用量统计', trafficTitle: '代理用量', trafficScope: '只统计经 PidRoute 代理转发的 TCP 和 UDP 数据。',
       trafficReset: '清零', trafficConfirm: '清零所有程序的用量？', trafficExplain: '将清除本次累计用量和速率曲线。已有连接继续传输，实时活动记录会保留。',
       trafficElapsed: '已统计 {time}', trafficAll: '全部程序', trafficOther: '其他程序', trafficBack: '返回全部程序',
@@ -2943,6 +2982,18 @@
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Start routing as admin',
       uacWhy: 'Routing needs administrator access. You can edit rules, preview routes and download updates now.',
       uacStopped: 'Routing stayed off. You can still manage rules and check for updates.', engineOff: 'Pause routing', engineOn: 'Start routing',
+      checksTitle: 'Route checks', checksRun: 'Run again', checksSave: 'Save expectation', checksSaved: 'Saved',
+      checksPrivacy: 'Saving adds program paths, launchers and targets to local settings and backups. Profile exports exclude them.',
+      checksScope: 'Compares routing actions and primary proxies only. Does not test connectivity or backups. Up to 64 checks per profile.',
+      checksLoading: 'Checking…', checksEmpty: 'No checks yet. Preview a route, verify the result, then choose “Save expectation”.',
+      checksSummary: '{passed} of {total} checks passed', checksExpected: 'Expected', checksNow: 'Now', checksMissing: 'Removed proxy',
+      checksMatch: 'Passed', checksChangedAction: 'Action changed', checksChangedProxy: 'Primary changed',
+      checksUnavailable: 'Proxy unavailable', checksInvalid: 'Invalid input', checksInspect: 'See why',
+      checksRemove: 'Delete', checksConfirm: 'Confirm delete', checksDeleting: 'This also deletes {n} saved route checks.',
+      checksErrorDuplicate: 'This route already has an expectation. Delete its check first to replace it.', checksErrorLimit: '64 checks saved. Delete one before adding another.',
+      checksErrorUnavailable: 'Check your rule and primary proxy first.', checksErrorStale: 'Rules or profile changed. Run the checks again.',
+      checksErrorInvalid: 'Check your preview inputs.', checksErrorSaveError: 'Could not save. Check that your local settings file is writable.',
+      checksReadFailed: 'Unable to read checks. Select Run again to retry.', checksRepreview: 'Rules changed. Run the preview again before saving.',
       navTraffic: 'Traffic', trafficTitle: 'Proxy traffic', trafficScope: 'TCP and UDP data forwarded through PidRoute proxies.',
       trafficReset: 'Reset', trafficConfirm: 'Reset usage for all apps?', trafficExplain: 'This clears the chart and totals. Transfers continue and recent activity stays available.',
       trafficElapsed: 'Counting for {time}', trafficAll: 'All apps', trafficOther: 'Other apps', trafficBack: 'Show all apps',
@@ -3204,6 +3255,7 @@
     networkEditor.applyState(st);
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
+    routeCheckView.applyState(st, changedProfile);
     if (changedProfile) {
       document.getElementById('ruleSearchInput').value = '';
       document.getElementById('popoverMenu').classList.remove('open');
@@ -3239,6 +3291,7 @@
   function applyTranslations() {
     const isEn = appState.settings.language === 'en';
     document.documentElement.lang = isEn ? 'en' : 'zh-CN';
+    routeCheckView.updateLabel();
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.getElementById('langToggleBtn').textContent = isEn ? '中文' : 'EN';
     document.getElementById('uacPillText').textContent = t('uac');
@@ -3933,6 +3986,7 @@
 
   function invalidateRoutePreview() {
     routeRevision++;
+    routeCheckView.clearOffer();
     document.getElementById('routeResult').replaceChildren();
     document.getElementById('routeAdd').style.display = 'none';
   }
@@ -4278,7 +4332,9 @@
 
   async function runRoutePreview() {
     const revision = ++routeRevision;
-    const response = await rpc('previewRoute', { request: previewInput() });
+    const request = previewInput();
+    routeCheckView.clearOffer();
+    const response = await rpc('previewRoute', { request });
     const dialog = document.getElementById('routeDialog');
     if (revision !== routeRevision || !dialog.open) return;
     const target = document.getElementById('routeResult');
@@ -4287,6 +4343,7 @@
       target.innerHTML = `<div class="route-error">${escapeHtml(t('invalid' + (response?.error || 'Program')))}</div>`;
     } else {
       const { action, reason, proxyName, backupName, steps } = response.result;
+      if (response.canSave) routeCheckView.offer(request, response.revision);
       const explanation = reason === 'Local' ? 'LocalAddress' : reason;
       const heading = [t(action), proxyName].filter(Boolean).join(' · ');
       const lines = steps.map(step => {
@@ -4731,7 +4788,8 @@
       { label: t('copyProfile'), onSelect: () => changeProfileName(true) },
       { label: t('networkTitle'), onSelect: () => networkEditor.open() },
       { label: t('exportProfile'), onSelect: exportProfile },
-      { label: t('importProfile'), onSelect: pickProfile }
+      { label: t('importProfile'), onSelect: pickProfile },
+      { label: routeCheckView.label(), onSelect: routeCheckView.open }
     ];
     if (appState.settings.profiles.length > 1) items.push({ label: t('btnDelProfile'), onSelect: deleteCurrentProfile });
     showPopover(ev.currentTarget, items);
@@ -4793,7 +4851,10 @@
     const en = appState.settings.language === 'en';
     const count = appState.networkSummary?.activeCount || 0;
     const question = en ? `Delete "${cur.name}" and all its rules?` : `确定删除「${cur.name}」及其全部规则吗？`;
-    const ok = await showConfirmDialog(t('btnDelProfile'), question + (count ? ' ' + t('networkDelete').replace('{n}', count) : ''));
+    const checks = appState.routeCheckCount || 0;
+    const ok = await showConfirmDialog(t('btnDelProfile'), question +
+      (count ? ' ' + t('networkDelete').replace('{n}', count) : '') +
+      (checks ? ' ' + t('checksDeleting').replace('{n}', checks) : ''));
     if (!ok || cur.id !== getActiveProfile().id) return;
     const draft = structuredClone(appState.settings);
     draft.profiles = draft.profiles.filter(p => p.id !== cur.id);

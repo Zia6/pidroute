@@ -175,6 +175,30 @@ This offline preview uses the current profile and does not test connectivity. Se
 
 ![Check the route inherited by a child process](./docs/images/check_route.png)
 
+### Check your usual routes after editing rules
+
+Git started by an editor may need a proxy while Git from a terminal should connect directly. Use **Preview route** for each launcher. When the result is correct, click **Save expectation**. After reordering rules, changing domains or switching default proxies, choose **Manage → Route checks** to run the whole profile. Select **See why** to trace a result through the current rules.
+
+![A check catches a terminal Git connection taking an unexpected proxy](./docs/images/route_checks.png)
+
+- Each check compares the routing action and primary proxy ID. A rename passes. Switching to another proxy with the same name is a change. Checks do not test server availability, edits to the same endpoint or backup selection.
+- Saving an expectation records your inputs, including paths, launchers, domains, IPs and ports, in local `settings.json` and potentially its `.bak` backup. Profile copies and exports exclude these checks. Each profile holds up to 64. Deleting the profile removes them from active settings. Older backups may still contain them.
+- Each input has one expectation. To accept a deliberate change, delete that check and save the new preview.
+
+**Scripted checks** are available from v0.21.0. Run this PowerShell in the directory containing `PidRoute.exe`. The command reads the saved active profile, without opening the desktop, asking for elevation, starting the engine, decrypting passwords, repairing settings or connecting to a target.
+
+```powershell
+if ([version](Get-Item .\PidRoute.exe).VersionInfo.FileVersion -lt [version]'0.21.0.0') {
+    throw 'PidRoute 0.21.0+ required'
+}
+& .\PidRoute.exe --check-routes | Out-String
+$LASTEXITCODE
+```
+
+To try the three editor, terminal and UDP scenarios, save the [fictional example](./examples/route-checks.settings.json) alongside the executable and use `--check-routes --settings .\route-checks.settings.json` above. Keep personal settings out of source control. The command accepts the full local settings format. Portable profile exports omit checks.
+
+The JSON report uses the same order as the desktop and omits programs, paths, destinations, proxies and accounts. Exit `0` means every check passed. Exit `1` indicates at least one changed, unavailable or invalid route. Exit `2` indicates no checks, an unreadable or malformed file, or incorrect arguments.
+
 ### 2. Multi-Proxy Pool &amp; Per-App Upstream Binding
 - Manage multiple `HTTP CONNECT`, `HTTPS`, `SOCKS5` and `SOCKS5 + TLS` (with optional username/password authentication) proxy servers across hot-swappable **Routing Profiles**.
 - Bind individual rules to **Default Proxy**, a **specific proxy server**, **Direct**, or **Block** (per-app firewall), with fail-closed protection if a bound proxy is removed.

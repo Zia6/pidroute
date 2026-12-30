@@ -303,6 +303,10 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = false;
     public NetworkProfileOptions NetworkProfiles { get; set; } = new();
 
+    // Deliberately separate from portable profiles, discovery and connection history.
+    [JsonInclude]
+    internal List<SavedRouteCheck> LocalRouteChecks { get; set; } = [];
+
     public List<ProxyServerConfig> Proxies { get; set; } = [];
     public string? DefaultProxyId { get; set; }
     public string ActiveProfileId { get; set; } = "prof-default";
@@ -321,6 +325,7 @@ public sealed class AppSettings
         AutoStartEngine = AutoStartEngine,
         AutoCheckUpdates = AutoCheckUpdates,
         NetworkProfiles = NetworkProfiles.Copy(),
+        LocalRouteChecks = LocalRouteChecks.Select(c => c.Copy()).ToList(),
         DefaultProxyId = DefaultProxyId,
         ActiveProfileId = ActiveProfileId,
         Proxies = Proxies.Select(p => p.DeepClone()).ToList(),
@@ -359,6 +364,9 @@ public sealed class AppSettings
 
         NetworkProfiles ??= new();
         NetworkProfiles.Reconcile(Profiles);
+        LocalRouteChecks ??= [];
+        LocalRouteChecks.RemoveAll(c => c is null || c.Input is null || c.Id == Guid.Empty ||
+            !Profiles.Any(p => p.Id == c.ProfileId));
 
         if (Proxies.Count > 0)
         {

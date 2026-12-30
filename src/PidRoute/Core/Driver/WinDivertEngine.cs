@@ -48,8 +48,7 @@ public sealed partial class WinDivertEngine : IDisposable
     private const long TreeSnapshotCacheTtlMs = 1_500;
 
     private volatile AppSettings _settings;
-    private volatile (uint IpNetOrder, ushort Port)[] _proxyEndpointsV4 = [];
-    private volatile (byte[] IpBytes, ushort Port)[] _proxyEndpointsV6 = [];
+    private volatile DirectEndpoints _directEndpoints;
     private volatile bool _running;
     private volatile bool _everStarted;
     private long _nextConnId;
@@ -91,14 +90,14 @@ public sealed partial class WinDivertEngine : IDisposable
         _logger = logger ?? AppLogger.Shared;
         _processTracker = new ProcessTreeTracker();
         _relay = new LocalRelayServer(LookupTrackedFlow, () => _settings, AddLog);
-        RefreshProxyEndpointsCache(initialSettings);
+        _directEndpoints = new DirectEndpoints(initialSettings);
     }
 
     public void UpdateSettings(AppSettings updated)
     {
         _settings = updated;
         Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-        RefreshProxyEndpointsCache(updated);
+        _directEndpoints = new DirectEndpoints(updated);
         UpdateUdpInterception();
         Array.Clear(_decisionV4);
         Array.Clear(_decisionV6);
@@ -108,66 +107,6 @@ public sealed partial class WinDivertEngine : IDisposable
             if (_flowsV6[p] is not null) _decisionV6[p] = DECISION_DIVERT;
         }
         AddLog($"Updated routing profile '{updated.GetActiveProfile().Name}' ({updated.Proxies.Count} proxies, {updated.ActiveRules.Count} rules)");
-    }
-
-    private void RefreshProxyEndpointsCache(AppSettings s)
-    {
-        var listV4 = new List<(uint, ushort)>();
-        var listV6 = new List<(byte[], ushort)>();
-
-        foreach (var px in s.Proxies)
-        {
-            ushort port = (ushort)px.Port;
-            if (IPAddress.TryParse(px.Host, out var ip))
-            {
-                if (ip.AddressFamily == AddressFamily.InterNetwork)
-                {
-                    listV4.Add((BitConverter.ToUInt32(ip.GetAddressBytes(), 0), port));
-                }
-                else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-                {
-                    listV6.Add((ip.GetAddressBytes(), port));
-                }
-            }
-            else if (string.Equals(px.Host, "localhost", StringComparison.OrdinalIgnoreCase))
-            {
-                listV4.Add((BitConverter.ToUInt32([127, 0, 0, 1], 0), port));
-                byte[] v6Loop = new byte[16];
-                v6Loop[15] = 1;
-                listV6.Add((v6Loop, port));
-            }
-        }
-
-        _proxyEndpointsV4 = [.. listV4];
-        _proxyEndpointsV6 = [.. listV6];
-    }
-
-    private bool IsConfiguredProxyEndpointV4(uint dstIpNetOrder, ushort dstPortHostOrder)
-    {
-        var endpoints = _proxyEndpointsV4;
-        for (int i = 0; i < endpoints.Length; i++)
-        {
-            if (endpoints[i].Port == dstPortHostOrder && endpoints[i].IpNetOrder == dstIpNetOrder)
-                return true;
-        }
-        return false;
-    }
-
-    private unsafe bool IsConfiguredProxyEndpointV6(byte* dstAddr6, ushort dstPortHostOrder)
-    {
-        var endpoints = _proxyEndpointsV6;
-        for (int i = 0; i < endpoints.Length; i++)
-        {
-            if (endpoints[i].Port != dstPortHostOrder) continue;
-            byte[] candidate = endpoints[i].IpBytes;
-            bool match = true;
-            for (int b = 0; b < 16; b++)
-            {
-                if (dstAddr6[b] != candidate[b]) { match = false; break; }
-            }
-            if (match) return true;
-        }
-        return false;
     }
 
     private TrackedFlow? LookupTrackedFlow(bool isIpv6, ushort clientPort)
@@ -193,7 +132,7 @@ public sealed partial class WinDivertEngine : IDisposable
             Array.Clear(_sockAttrV4);
             Array.Clear(_sockAttrV6);
 
-            RefreshProxyEndpointsCache(_settings);
+            _directEndpoints = new DirectEndpoints(_settings);
             _relayPortHostOrder = (ushort)_settings.LocalRelayPort;
 
             // Observe parents before interception starts, even if they never open a socket.
@@ -542,7 +481,7 @@ public sealed partial class WinDivertEngine : IDisposable
             return;
         }
 
-        if (IsConfiguredProxyEndpointV4(ip4->DstAddr, dp))
+        if (_directEndpoints.IsConfiguredProxyEndpointV4(ip4->DstAddr, dp))
         {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
@@ -589,7 +528,7 @@ public sealed partial class WinDivertEngine : IDisposable
         }
 
         byte dstFirstOctet = (byte)(ip4->DstAddr & 0xFF);
-        if (IsLocalOrMulticastV4(dstFirstOctet))
+        if (DirectEndpoints.IsLocalOrMulticastV4(dstFirstOctet))
         {
             Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -693,7 +632,7 @@ public sealed partial class WinDivertEngine : IDisposable
             return;
         }
 
-        if (IsConfiguredProxyEndpointV6(ip6->DstAddr, dp))
+        if (_directEndpoints.IsConfiguredProxyEndpointV6(ip6->DstAddr, dp))
         {
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
@@ -739,7 +678,7 @@ public sealed partial class WinDivertEngine : IDisposable
             return;
         }
 
-        if (IsIpv6LocalOrMulticast(ip6->DstAddr))
+        if (DirectEndpoints.IsIpv6LocalOrMulticast(ip6->DstAddr))
         {
             Volatile.Write(ref _decisionV6[sp], DECISION_DIRECT);
             WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
@@ -802,45 +741,10 @@ public sealed partial class WinDivertEngine : IDisposable
         }
     }
 
-    private static unsafe bool IsIpv6Loopback(byte* a)
-    {
-        for (int i = 0; i < 15; i++)
-            if (a[i] != 0) return false;
-        return a[15] == 1;
-    }
-
     private static unsafe bool IsBothIpv6Loopback(WinDivertNative.WINDIVERT_IPV6HDR* ip6)
-        => IsIpv6Loopback(ip6->SrcAddr) && IsIpv6Loopback(ip6->DstAddr);
+        => DirectEndpoints.IsIpv6Loopback(ip6->SrcAddr) && DirectEndpoints.IsIpv6Loopback(ip6->DstAddr);
 
-    private static bool IsLocalOrMulticastV4(byte firstOctet) => firstOctet == 127 || firstOctet >= 224;
-
-    // Use the same address and endpoint exemptions as the two packet paths, without opening a socket.
-    internal unsafe string? PreviewBypassReason(ConnectionTarget target)
-    {
-        var bytes = target.Address.GetAddressBytes();
-        if (bytes.Length == 4)
-        {
-            if (IsConfiguredProxyEndpointV4(BitConverter.ToUInt32(bytes), target.Port)) return "Upstream";
-            return IsLocalOrMulticastV4(bytes[0]) ? "Local" : null;
-        }
-        fixed (byte* address = bytes)
-        {
-            if (IsConfiguredProxyEndpointV6(address, target.Port)) return "Upstream";
-            return IsIpv6LocalOrMulticast(address) ? "Local" : null;
-        }
-    }
-
-    private static unsafe bool IsIpv6LocalOrMulticast(byte* a)
-    {
-        if (IsIpv6Loopback(a)) return true;
-        if (a[0] == 0xFF) return true;
-        if (a[0] == 0xFE && (a[1] & 0xC0) == 0x80) return true;
-        bool v4Mapped = true;
-        for (int i = 0; i < 10; i++) if (a[i] != 0) { v4Mapped = false; break; }
-        if (v4Mapped && a[10] == 0xFF && a[11] == 0xFF && a[12] == 127)
-            return true;
-        return false;
-    }
+    internal string? PreviewBypassReason(ConnectionTarget target) => _directEndpoints.PreviewBypassReason(target);
 
     private ConnectionRecord RecordConnection(
         uint pid,

@@ -437,6 +437,15 @@ public sealed partial class MainForm : Form
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
 
+                    if (_demoMode)
+                    {
+                        await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); routeCheckView.open();");
+                        await Task.Delay(300);
+                        await using var checks = File.Create(Path.Combine(_screenshotDir, $"route_checks{suffix}.png"));
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, checks);
+                        await _webView.CoreWebView2.ExecuteScriptAsync("routeCheckView.close();");
+                    }
+
                     await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openDiscoverModal();");
                     await Task.Delay(260);
                     await using (var discFs = File.Create(Path.Combine(_screenshotDir, $"discover{suffix}.png")))
@@ -696,13 +705,23 @@ public sealed partial class MainForm : Form
                 HandleProfileRequest(reqId, cmd, msg);
                 break;
 
+            case "getRouteChecks":
+            case "addRouteCheck":
+            case "removeRouteCheck":
+                HandleRouteChecks(reqId, cmd, msg);
+                break;
+
             case "previewRoute":
             {
                 var request = msg.GetProperty("request").Deserialize<RoutePreviewRequest>(JsonOpts);
                 string? error = "Program";
                 var result = request is null ? null
                     : RoutePreview.TryCreate(request, _settings, _engine.PreviewBypassReason, out error);
-                SendReply(reqId, new { ok = result is not null, result, error });
+                SendReply(reqId, new
+                {
+                    ok = result is not null, result, error, _settings.Revision,
+                    canSave = result is not null && !RouteChecks.IsUnavailable(result)
+                });
                 break;
             }
 
@@ -748,6 +767,7 @@ public sealed partial class MainForm : Form
                 // Bindings live only in the native store. A generic edit, copy or
                 // import cannot create or replace a network association.
                 parsed.NetworkProfiles = _settings.NetworkProfiles.Copy();
+                parsed.LocalRouteChecks = _settings.LocalRouteChecks.Select(c => c.Copy()).ToList();
                 try { parsed.EnsureValidStructure(); }
                 catch (RuleFieldFormatException error)
                 {
@@ -1131,6 +1151,7 @@ public sealed partial class MainForm : Form
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
+        routeCheckCount = RouteChecks.Count(_settings),
         networkSummary = NetworkSummary(),
         logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
@@ -1194,6 +1215,15 @@ public sealed partial class MainForm : Form
         ],
         DefaultProxyId = "px-local",
         ActiveProfileId = "prof-dev",
+        LocalRouteChecks =
+        [
+            new(Guid.NewGuid(), "prof-dev", new("git.exe", ["Code.exe"], "192.0.2.7", 443, Host: "github.com"),
+                RuleAction.Proxy, "px-ssh"),
+            new(Guid.NewGuid(), "prof-dev", new("git.exe", ["pwsh.exe"], "192.0.2.7", 443, Host: "github.com"),
+                RuleAction.Direct, null),
+            new(Guid.NewGuid(), "prof-dev", new("updater.exe", [], "198.51.100.51", 443, Host: "updates.example.com"),
+                RuleAction.Block, null)
+        ],
         Profiles =
         [
             new RoutingProfile
@@ -1217,6 +1247,7 @@ public sealed partial class MainForm : Form
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
+        routeCheckCount = RouteChecks.Count(_settings),
         networkSummary = NetworkSummary(),
         latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,

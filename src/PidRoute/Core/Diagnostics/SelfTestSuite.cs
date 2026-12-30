@@ -54,6 +54,7 @@ public static class SelfTestSuite
         TestRuleMatchBoundaries(Check);
         DestinationChecks.Run(Check);
         AddressRangeChecks.Run(Check);
+        RouteCheckTests.Run(Check);
         TrafficChecks.Run(Check);
         RuleReviewChecks.Run(Check);
         LauncherChecks.Run(Check);

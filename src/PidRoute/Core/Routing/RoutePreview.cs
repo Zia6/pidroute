@@ -18,6 +18,9 @@ internal sealed record RoutePreview(
     RuleAction Action, string Reason, string? RuleId, string? ProxyName, IReadOnlyList<RuleTraceStep> Steps,
     string? BackupName = null)
 {
+    // Compare primary identity locally. A display name is neither unique nor permanent.
+    internal string? PrimaryProxyId { get; init; }
+
     public static RoutePreview? TryCreate(RoutePreviewRequest request, AppSettings settings,
         Func<ConnectionTarget, string?> bypass, out string? error)
     {
@@ -75,6 +78,7 @@ internal sealed record RoutePreview(
         return resolution.Proxy is null
             ? new(RuleAction.Block, "MissingProxy", rule.Id, null, steps)
             : new(RuleAction.Proxy, source, rule.Id, resolution.Proxy.Name, steps,
-                request.IsUdp ? null : RoutingPolicyService.ResolveBackup(settings, resolution.Proxy)?.Name);
+                request.IsUdp ? null : RoutingPolicyService.ResolveBackup(settings, resolution.Proxy)?.Name)
+                { PrimaryProxyId = resolution.Proxy.Id };
     }
 }

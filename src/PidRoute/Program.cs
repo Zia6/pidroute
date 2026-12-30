@@ -15,6 +15,21 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        // Headless policy checks must return before any desktop or elevation path.
+        if (RouteCheckCommand.IsRequested(args))
+            return RouteCheckCommand.Run(args, Console.Out);
+        if (args.Contains("--version", StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine(Core.Updates.UpdateService.GetCurrentVersionString());
+            return 0;
+        }
+        if (args.Contains("--help", StringComparer.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("PidRoute [--manage | --version | --check-routes [--settings FILE]]");
+            Console.WriteLine("--check-routes reads the saved profile offline. Exit 0 = pass, 1 = mismatch, 2 = no checks or invalid input.");
+            return 0;
+        }
+
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 
         if (args.Contains("--selftest", StringComparer.OrdinalIgnoreCase))

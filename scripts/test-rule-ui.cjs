@@ -43,6 +43,10 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
   page.setDefaultTimeout(2400);
   await page.addInitScript(({ state, preview, save }) => {
     let receive;
+    state.revision ||= 'r1';
+    const checks = state.checkFixtures || [];
+    delete state.checkFixtures;
+    state.routeCheckCount = checks.length;
     window.writes = [];
     window.chrome.webview = {
       addEventListener(_, handler) { receive = handler; },
@@ -102,9 +106,31 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data: { ok: true, state: structuredClone(state) } } }));
           return;
         }
+        if (cmd === 'getRouteChecks') {
+          const data = structuredClone({ ok: true, revision: state.revision, profileId: state.settings.activeProfileId, rows: checks });
+          const reply = () => receive({ data: { reqId, data } });
+          if (state.holdChecks) window.releaseChecks = reply;
+          else queueMicrotask(reply);
+          return;
+        }
+        if (cmd === 'addRouteCheck' || cmd === 'removeRouteCheck') {
+          window.writes.push(request);
+          const error = request.revision !== state.revision ? 'Stale' : state.checkError;
+          if (!error) {
+            if (cmd === 'removeRouteCheck') checks.splice(checks.findIndex(c => c.id === request.id), 1);
+            else checks.push({ id: 'added', input: request.input, expected: 'Proxy', actual: 'Proxy',
+              expectedProxy: 'Local <work>', actualProxy: 'Local <work>', status: 'Match' });
+            state.revision += 'n';
+            state.routeCheckCount = checks.length;
+          }
+          const data = error ? { ok: false, error } : structuredClone({ ok: true, state, rows: checks });
+          queueMicrotask(() => receive({ data: { reqId, data } }));
+          return;
+        }
         if (cmd === 'previewRoute') {
           window.lastPreview = request.request;
-          const data = { ok: true, result: { action: 'Proxy', reason: 'Parent', proxyName: 'Local <work>',
+          const data = { ok: true, revision: state.revision, canSave: !state.unavailable,
+            result: { action: 'Proxy', reason: 'Parent', proxyName: 'Local <work>',
             steps: [{ position: 1, ruleName: 'Cursor', ruleId: 'ide', program: 'Cursor.exe', check: 'Match' }] } };
           queueMicrotask(() => receive({ data: { reqId, data } }));
           return;
@@ -1077,3 +1103,151 @@ test('an invalid range keeps the rule draft and corrected IPv4 and IPv6 interval
   await page.getByText('复制并编辑').click();
   assert.equal(await addresses.inputValue(), value);
 });
+
+function checksFixture() {
+  const state = fixture();
+  const input = { program: 'git.exe', parents: ['pwsh.exe', 'Code.exe'], address: '2001:db8::4', port: 9443,
+    host: 'work.example', isUdp: false };
+  state.checkFixtures = [
+    { id: 'a', input, expected: 'Direct', actual: 'Proxy', actualProxy: 'Work', status: 'ChangedAction' },
+    { id: 'b', input: { ...input, program: 'updater.exe', parents: [], isUdp: true, host: null },
+      expected: 'Block', actual: 'Block', status: 'Match' }
+  ];
+  return state;
+}
+
+async function inspectFixtureRoute(page) {
+  await page.getByRole('button', { name: 'node.exe', exact: true }).click();
+  await page.locator('#routeAddress').fill('192.0.2.7');
+  await page.locator('#routeHost').fill('work.example');
+  await page.locator('#routeDialog [type=submit]').click();
+  await page.locator('#routeResult strong').waitFor();
+}
+
+test('route checks save only the explicitly chosen preview and invalidate edited inputs', async t => {
+  const page = await openRules(t, fixture());
+  await inspectFixtureRoute(page);
+  assert.match(await page.locator('#checksPrivacy').innerText(), /本机配置及备份/);
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await page.locator('#routePort').fill('8443');
+  assert.equal(await page.locator('#routeRemember').isVisible(), false);
+  await page.locator('#routeDialog [type=submit]').click();
+  await page.locator('#saveRouteCheck').dblclick();
+  assert.equal(await page.locator('#saveRouteCheck').isDisabled(), true);
+  assert.equal(await page.locator('#saveRouteCheck').innerText(), '已保存');
+  assert.equal(await page.locator('#openRouteChecks').innerText(), '规则自测 (1)');
+  const writes = await page.evaluate(() => window.writes);
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].cmd, 'addRouteCheck');
+  assert.equal(writes[0].revision, 'r1');
+  assert.equal('expected' in writes[0], false);
+  assert.deepEqual(writes[0].input, { program: 'C:\\Tools\\node.exe', parents: ['Cursor.exe'],
+    host: 'work.example', port: 8443, isUdp: false, address: '192.0.2.7' });
+  await page.locator('#openRouteChecks').click();
+  assert.match(await page.locator('#routeCheckStatus').innerText(), /1 \/ 1/);
+  await page.locator('#closeRouteChecks').click();
+  assert.equal(await page.locator('#routeCheckRows').innerHTML(), '');
+  assert.equal(await page.locator('#routeDialog').isVisible(), true);
+});
+
+test('route checks trace a changed action back to its exact launcher, target and domain', async t => {
+  const page = await openRules(t, checksFixture());
+  await page.locator('#manageProfiles').click();
+  await page.locator('.popover-item').filter({ hasText: '规则自测 (2)' }).click();
+  assert.match(await page.locator('#routeCheckStatus').innerText(), /1 \/ 2/);
+  const row = page.locator('.check-card').first();
+  assert.match(await row.innerText(), /Code.exe → pwsh.exe → git.exe/);
+  assert.match(await row.innerText(), /预期 · 直连/);
+  assert.match(await row.innerText(), /当前 · 代理 · Work/);
+  assert.match(await row.innerText(), /\[2001:db8::4\]:9443/);
+  await row.locator('.inspect-check').click();
+  assert.equal(await page.locator('#routeChecksDialog').isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => window.lastPreview), checksFixture().checkFixtures[0].input);
+  assert.equal(await page.locator('#routeContext').innerText(), '预期 · 直连');
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+});
+
+test('route checks require confirmation, remove the right entry and clear private rows on Escape', async t => {
+  const page = await openRules(t, checksFixture());
+  await page.locator('#testRouteBtn').click();
+  await page.locator('#openRouteChecks').click();
+  const last = page.locator('.check-card').last();
+  await last.locator('.remove-check').click();
+  await last.locator('.cancel-check').click();
+  assert.equal(await page.evaluate(() => window.writes.length), 0);
+  await last.locator('.remove-check').click();
+  await last.locator('.confirm-check').click();
+  await page.locator('#runRouteChecks').click();
+  assert.equal(await page.locator('.check-card').count(), 1);
+  assert.match(await page.locator('#routeCheckRows').innerText(), /git\.exe/);
+  assert.deepEqual(await page.evaluate(() => window.writes.map(w => [w.cmd, w.id, w.revision])),
+    [['removeRouteCheck', 'b', 'r1']]);
+  await page.keyboard.press('Escape');
+  await page.locator('#routeCheckRows .check-card').waitFor({ state: 'detached' });
+  assert.equal(await page.locator('#openRouteChecks').innerText(), '规则自测 (1)');
+});
+
+test('route checks do not offer an unavailable baseline or accept a changed revision', async t => {
+  const page = await openRules(t, { ...fixture(), unavailable: true });
+  await inspectFixtureRoute(page);
+  assert.equal(await page.locator('#routeRemember').isVisible(), false);
+  const changed = await openRules(t, fixture());
+  await inspectFixtureRoute(changed);
+  await changed.evaluate(() => applyFullState({ ...appState, revision: 'r2' }));
+  assert.ok(await changed.locator('#saveRouteCheck').isDisabled());
+  assert.match(await changed.locator('#saveCheckStatus').innerText(), /重新模拟/);
+  assert.equal(await changed.evaluate(() => window.writes.length), 0);
+});
+
+test('route checks discard held replies when switching profiles', async t => {
+  const page = await openRules(t, { ...checksFixture(), appVersion: 'test', holdChecks: true });
+  await page.locator('#testRouteBtn').click();
+  await page.locator('#openRouteChecks').click();
+  await page.evaluate(() => {
+    const next = structuredClone(appState);
+    next.settings.profiles = [{ id: 'other', name: 'Other', rules: [] }];
+    next.settings.activeProfileId = 'other';
+    next.revision = 'r2';
+    next.routeCheckCount = 0;
+    applyFullState(next);
+    window.releaseChecks();
+  });
+  assert.equal(await page.locator('#routeChecksDialog').isVisible(), false);
+  assert.equal(await page.locator('#routeDialog').isVisible(), false);
+  assert.equal(await page.locator('#routeCheckRows').innerHTML(), '');
+  assert.equal(await page.locator('#openRouteChecks').innerText(), '规则自测');
+});
+
+test('route checks use plain text for long paths and proxy labels at minimum window size', async t => {
+  const state = checksFixture();
+  state.settings.language = 'en';
+  const first = state.checkFixtures[0];
+  first.expected = 'Proxy';
+  first.expectedProxy = '<img src=x onerror="window.bad=1">';
+  first.actualProxy = '<b>Other</b>';
+  first.status = 'ChangedProxy';
+  first.input.program = 'C:\\' + 'very-long-'.repeat(95) + 'git.exe';
+  const page = await openRules(t, state);
+  await page.locator('#testRouteBtn').click();
+  await page.locator('#openRouteChecks').click();
+  assert.equal(await page.locator('#routeCheckStatus').innerText(), '1 of 2 checks passed');
+  assert.match(await page.locator('#routeCheckRows').innerText(), /Primary changed/);
+  assert.equal(await page.locator('#routeCheckRows img, #routeCheckRows b').count(), 0);
+  assert.ok(await page.locator('#routeChecksDialog .modal-content').evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.locator('#routeChecksDialog .modal-foot').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+  await page.locator('.check-card').last().locator('.inspect-check').click();
+  assert.equal(await page.locator('#routeTransport').inputValue(), 'Udp');
+  assert.equal(await page.locator('#routeHost').isVisible(), false);
+  assert.equal(await page.evaluate(() => window.lastPreview.isUdp), true);
+});
+
+for (const [code, text] of [['Limit', /64 条/], ['Duplicate', /已有预期/], ['Stale', /重新模拟/], ['SaveError', /可写/]]) {
+  test('route checks surface ' + code + ' without reporting success or changing counts', async t => {
+    const page = await openRules(t, { ...fixture(), checkError: code });
+    await inspectFixtureRoute(page);
+    await page.locator('#saveRouteCheck').click();
+    assert.match(await page.locator('#saveCheckStatus').innerText(), text);
+    assert.equal(await page.locator('#openRouteChecks').innerText(), '规则自测');
+    assert.equal(await page.locator('#saveRouteCheck').isDisabled(), code !== 'SaveError');
+  });
+}
