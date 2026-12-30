@@ -56,6 +56,7 @@ public static class SelfTestSuite
         AddressRangeChecks.Run(Check);
         RouteCheckTests.Run(Check);
         RuleImpactChecks.Run(Check);
+        RuleEditChecks.Run(Check);
         TrafficChecks.Run(Check);
         RuleReviewChecks.Run(Check);
         LauncherChecks.Run(Check);
@@ -1071,6 +1072,7 @@ public static class SelfTestSuite
         Directory.CreateDirectory(tempDir);
         try
         {
+            RuleEditChecks.TestOlderSettings(tempDir, check);
             string cfgPath = Path.Combine(tempDir, "settings.json");
             var store = new JsonSettingsStore(cfgPath, new DpapiCredentialProtector());
 

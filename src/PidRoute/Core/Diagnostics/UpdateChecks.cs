@@ -15,6 +15,8 @@ internal static class UpdateChecks
             check(html.Contains("updBtnDownload") && html.Contains("id=\"rulesContainer\"") &&
                   html.Contains("const probeInfo =") && !html.Contains("src=\"proxy-probes.js\"") &&
                   html.Contains("const routeCheckView =") && html.Contains(".check-verdict") &&
+                  html.Contains("const ruleEdits =") && html.Contains("#ruleChangeNotice") &&
+                  !html.Contains("src=\"rule-edits.js\"") && !html.Contains("href=\"rule-edits.css\"") &&
                   html.Contains("const ruleImpact =") && html.Contains(".impact-row") &&
                   !html.Contains("src=\"route-checks.js\"") && !html.Contains("href=\"route-checks.css\"") &&
                   html.Contains("const trafficView =") && html.Contains(".traffic-chart") &&

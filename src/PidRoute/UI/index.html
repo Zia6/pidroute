@@ -1756,6 +1756,7 @@
 </style>
 <link rel="stylesheet" href="traffic.css">
 <link rel="stylesheet" href="route-checks.css">
+<link rel="stylesheet" href="rule-edits.css">
 </head>
 <body>
   <!-- Frameless resize edges -->
@@ -1932,6 +1933,11 @@
         <div id="rulesSummaryMeta" class="summary-meta"></div>
       </div>
 
+      <div id="ruleChangeNotice" role="status" aria-live="polite" hidden>
+        <span id="ruleChangeMessage"></span>
+        <button type="button" id="ruleChangeChecks" class="btn btn-sm" hidden></button>
+        <button type="button" id="undoRuleChange" class="btn btn-sm" data-i18n="rulesUndo"></button>
+      </div>
       <div class="scroll-area">
         <div id="rulesContainer" class="inset-surface"></div>
       </div>
@@ -2670,6 +2676,7 @@
 
 <script src="traffic.js"></script>
 <script src="route-checks.js"></script>
+<script src="rule-edits.js"></script>
 <script src="proxy-probes.js"></script>
 <script>
   const I18N = {
@@ -2801,6 +2808,10 @@
       testCondition: '查看连接记录', ruleActions: '调整顺序或复制规则',
       higher: '上移一位', lower: '下移一位', first: '移到最前', last: '移到最后',
       duplicateRule: '复制并编辑', duplicateName: '副本', removeQuestion: '确定要删除这条规则吗？',
+      rulesApplied: '规则已更新', rulesUndo: '撤销上次修改', rulesRestored: '已恢复上一次修改前的规则。',
+      rulesRegressed: '新增 {count} 条自测未通过', rulesFixed: '{count} 条自测恢复通过', rulesDifferent: '{count} 条分流结果有变化',
+      rulesBusy: '上一项更改正在保存，请稍后再试。', rulesRefresh: '配置已变更，请检查当前规则后再试。',
+      undoHint: '只撤销当前方案的上次规则修改。配置再变更或退出程序后失效。',
       changedRule: '当前规则已发生变化，请重新打开编辑器。',
       rmNameLabel: '规则名称',
       rmScopeLabel: '哪些程序使用这条规则？',
@@ -3024,6 +3035,10 @@
       testCondition: 'View activity', ruleActions: 'Reorder or duplicate rule',
       higher: 'Move up', lower: 'Move down', first: 'Move to top', last: 'Move to bottom',
       duplicateRule: 'Duplicate and edit', duplicateName: 'copy', removeQuestion: 'Delete this rule?',
+      rulesApplied: 'Rules updated', rulesUndo: 'Undo last edit', rulesRestored: 'Previous rules restored.',
+      rulesRegressed: 'Newly failing checks · {count}', rulesFixed: 'Checks fixed · {count}', rulesDifferent: 'Routes changed · {count}',
+      rulesBusy: 'Saving the last edit. Try again in a moment.', rulesRefresh: 'Settings have changed. Review current rules and try again.',
+      undoHint: 'Restores the last rule edit in this profile. Expires on the next settings change or app exit.',
       changedRule: 'The rules have changed. Reopen the editor and try again.',
       rmNameLabel: 'Rule name',
       rmScopeLabel: 'Which programs should this rule apply to?',
@@ -3138,6 +3153,7 @@
   const expandedRuleIds = new Set();
   const drawerRenderSig = new Map();
   let discoveredApps = [];
+  let discoverySession = null;
   let editingProxyId = null;
   let pendingDeleteProxyId = null;
   let modalProto = 'Http';
@@ -3160,7 +3176,9 @@
   }
 
   function rpc(cmd, extra = {}) {
-    if (cmd === 'saveSettings') extra = { ...extra, expectedProfileId: appState.settings.activeProfileId };
+    if (cmd === 'saveSettings') extra = {
+      ...extra, expectedProfileId: appState.settings.activeProfileId, expectedRevision: appState.revision
+    };
     return new Promise((resolve) => {
       const reqId = 'r_' + Math.random().toString(36).slice(2);
       pendingRpc.set(reqId, resolve);
@@ -3262,6 +3280,7 @@
 
   function closeModal(id) {
     document.getElementById(id).classList.remove('open');
+    if (id === 'discoverModal') { discoverySession = null; discoveredApps = []; }
     if (id === 'ruleModal') {
       ruleImpact.clear();
       ruleEditorContext = null;
@@ -3338,6 +3357,8 @@
     appState = st;
     routeCheckView.applyState(st, changedProfile);
     ruleImpact.update(st);
+    ruleEdits.applyState(st);
+    if (discoverySession && discoverySession.revision !== st.revision) closeModal('discoverModal');
     if (changedProfile) localProxyPicker.close();
     if (changedProfile) {
       document.getElementById('ruleSearchInput').value = '';
@@ -3365,9 +3386,7 @@
 
   async function persistSettings() {
     const res = await rpc('saveSettings', { settings: appState.settings });
-    if (res && res.ok === false && res.error) {
-      showToast('保存配置失败: ' + res.error, 'error', 5000);
-    }
+    if (res?.ok === false) showToast(res.error || t('rulesRefresh'), 'error', 5000);
     if (res && res.state) applyFullState(res.state);
   }
 
@@ -3375,6 +3394,7 @@
     const isEn = appState.settings.language === 'en';
     document.documentElement.lang = isEn ? 'en' : 'zh-CN';
     routeCheckView.updateLabel();
+    document.getElementById('undoRuleChange').title = t('undoHint');
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.getElementById('langToggleBtn').textContent = isEn ? '中文' : 'EN';
     document.getElementById('uacPillText').textContent = t('uac');
@@ -3479,18 +3499,19 @@
 
   function openRuleProxyPopover(ev, ruleIdx) {
     ev.stopPropagation();
-    const r = getActiveProfile().rules[ruleIdx];
+    const profile = getActiveProfile();
+    const r = profile.rules[ruleIdx];
     const defPx = getDefaultProxy();
     const items = [{
       label: defPx ? `${t('followDefault')} · ${defPx.name}` : t('followDefault'),
       active: !r.proxyId || r.proxyId === 'default',
-      onSelect: () => { r.proxyId = 'default'; persistSettings(); }
+      onSelect: () => ruleEdits.change(rules => { rules[ruleIdx].proxyId = 'default'; }, profile)
     }];
     for (const px of (appState.settings.proxies || [])) {
       items.push({
         label: `${px.name} (${proxyProtocolLabel(px.protocol)} :${px.port})`,
         active: r.proxyId === px.id,
-        onSelect: () => { r.proxyId = px.id; persistSettings(); }
+        onSelect: () => ruleEdits.change(rules => { rules[ruleIdx].proxyId = px.id; }, profile)
       });
     }
     showPopover(ev.currentTarget, items);
@@ -4271,14 +4292,17 @@
     async function move(session, from, to, restoring = false) {
       if (session !== current || session.saving || !dialog.open) return;
       if (!session.revision || appState.revision !== session.revision) { stale(); return; }
-      const draft = structuredClone(appState.settings);
-      const rules = draft.profiles.find(p => p.id === session.profileId).rules;
-      const [moving] = rules.splice(from, 1);
-      rules.splice(to, 0, moving);
+      const rules = structuredClone(getActiveProfile().rules);
+      if (!restoring) {
+        const [moving] = rules.splice(from, 1);
+        rules.splice(to, 0, moving);
+      }
       session.saving = true;
       dialog.classList.add('busy');
       undo.disabled = true;
-      const result = await rpc('saveSettings', { settings: draft, expectedRevision: session.revision });
+      const result = restoring
+        ? await ruleEdits.undo(session.profileId, session.revision)
+        : await ruleEdits.save(rules, session.profileId, session.revision);
       dialog.classList.remove('busy');
       session.saving = false;
       undo.disabled = false;
@@ -4291,7 +4315,7 @@
         if (!result?.changed) note(result?.error || t('changedRule'), true);
         return;
       }
-      await open(restoring ? null : { from: to, to: from }, t(restoring ? 'reviewUndone' : 'reviewMoved'));
+      await open(!restoring && !!result.state.ruleChange, t(restoring ? 'reviewUndone' : 'reviewMoved'));
     }
 
     function item(session, issue, rules) {
@@ -4358,7 +4382,7 @@
       status.textContent = findings.length ? t('reviewCount').replace('{count}', findings.length) : t('reviewClean');
       list.replaceChildren(...findings.map(issue => item(session, issue, profile.rules)));
       undo.hidden = !previous;
-      undo.onclick = previous ? () => move(session, previous.from, previous.to, true) : null;
+      undo.onclick = previous ? () => move(session, null, null, true) : null;
     }
     return { open, applyState };
   })();
@@ -5053,9 +5077,15 @@
     }
   }
 
-  function setRuleAction(idx, act) { getActiveProfile().rules[idx].action = act; persistSettings(); }
-  function toggleSpawned(idx) { const r = getActiveProfile().rules[idx]; r.includeSpawned = !r.includeSpawned; persistSettings(); }
-  function toggleRuleEnabled(idx) { const r = getActiveProfile().rules[idx]; r.enabled = !r.enabled; persistSettings(); }
+  function setRuleAction(idx, act) {
+    return ruleEdits.change(rules => { rules[idx].action = act; });
+  }
+  function toggleSpawned(idx) {
+    return ruleEdits.change(rules => { rules[idx].includeSpawned = !rules[idx].includeSpawned; });
+  }
+  function toggleRuleEnabled(idx) {
+    return ruleEdits.change(rules => { rules[idx].enabled = !rules[idx].enabled; });
+  }
   function openRuleActions(ev, idx) {
     ev.stopPropagation();
     const profile = getActiveProfile();
@@ -5068,9 +5098,10 @@
       if (to < 0 || to >= profile.rules.length || to === idx) return;
       items.push({ label: t(label), onSelect() {
         if (getActiveProfile() !== profile || profile.rules[idx] !== rule) return;
-        profile.rules.splice(idx, 1);
-        profile.rules.splice(to, 0, rule);
-        persistSettings();
+        return ruleEdits.change(rules => {
+          const [moving] = rules.splice(idx, 1);
+          rules.splice(to, 0, moving);
+        }, profile);
       }});
     };
     move('higher', idx - 1);
@@ -5080,10 +5111,10 @@
     items.push({ label: t('removeRule'), onSelect: async () => {
       if (!await showConfirmDialog(t('removeQuestion'), rule.displayName || rule.processName)) return;
       if (getActiveProfile() !== profile || profile.rules[idx] !== rule) return;
-      profile.rules.splice(idx, 1);
-      expandedRuleIds.delete(rule.id);
-      drawerRenderSig.delete(rule.id);
-      persistSettings();
+      if (await ruleEdits.change(rules => { rules.splice(idx, 1); }, profile)) {
+        expandedRuleIds.delete(rule.id);
+        drawerRenderSig.delete(rule.id);
+      }
     }});
     showPopover(ev.currentTarget, items);
   }
@@ -5098,23 +5129,26 @@
     return opts.join('');
   }
 
-  async function pickExeAndCreateRule() {
-    const res = await rpc('pickExe');
-    if (!res || !res.picked) return;
-    getActiveProfile().rules.unshift({
-      id: 'rule-' + Date.now(),
-      displayName: res.displayName,
+  function addAppRule(profile, app, proxyId) {
+    return ruleEdits.change(rules => rules.unshift({
+      id: 'rule-' + crypto.randomUUID(),
+      displayName: app.displayName,
       matchScope: 'ExactPath',
-      processName: res.processName,
-      executablePath: res.executablePath,
+      processName: app.processName,
+      executablePath: app.executablePath,
       directoryPrefix: null,
       action: 'Proxy',
-      proxyId: 'default',
+      proxyId,
       includeSpawned: true,
       enabled: true,
-      iconDataUrl: res.iconDataUrl
-    });
-    persistSettings();
+      iconDataUrl: app.iconDataUrl
+    }), profile);
+  }
+
+  async function pickExeAndCreateRule() {
+    const profile = getActiveProfile();
+    const res = await rpc('pickExe');
+    if (res?.picked) await addAppRule(profile, res, 'default');
   }
 
   function selectRuleScope(scope) {
@@ -5269,8 +5303,7 @@
     };
 
     // Save a draft. On validation or disk failure the user can fix it without losing form input.
-    const draft = structuredClone(appState.settings);
-    const proposed = draft.profiles.find(p => p.id === context.profileId).rules;
+    const proposed = structuredClone(rules);
     proposed.splice(context.index, context.insert ? 0 : 1, item);
     const save = document.getElementById('rmSave');
     const preview = document.getElementById('rmImpact');
@@ -5282,7 +5315,7 @@
     try {
       const res = previewOnly
         ? await rpc('previewRuleImpact', { profileId: context.profileId, revision, rules: proposed })
-        : await rpc('saveSettings', { settings: draft, expectedRevision: revision });
+        : await ruleEdits.save(proposed, context.profileId, revision);
       if (previewOnly && (!ruleImpact.current(token) || revision !== appState.revision)) return;
       if (res?.state && appState.revision === revision) applyFullState(res.state);
       if (context !== ruleEditorContext) return;
@@ -5562,10 +5595,13 @@
   }
 
   async function openDiscoverModal() {
+    const session = discoverySession = { profileId: getActiveProfile().id, revision: appState.revision };
+    discoveredApps = [];
     document.getElementById('discoverProxySelect').innerHTML = buildSelectProxyOptionsHtml('default');
     document.getElementById('discoverModal').classList.add('open');
     document.getElementById('discoverList').innerHTML = `<div class="empty-state" style="padding:28px;">${escapeHtml(t('discoverScanning'))}</div>`;
     const res = await rpc('discoverApps');
+    if (session !== discoverySession) return;
     discoveredApps = res.apps || [];
     renderDiscoveredList();
   }
@@ -5597,27 +5633,16 @@
     }).join('') + `</div>`;
   }
 
-  function addDiscoveredApp(filteredIdx) {
+  async function addDiscoveredApp(filteredIdx) {
+    const session = discoverySession;
+    if (!session || session.revision !== appState.revision || session.profileId !== getActiveProfile().id) return;
     const q = (document.getElementById('discoverSearch').value || '').toLowerCase();
     const filtered = discoveredApps.filter(a => !q || a.displayName.toLowerCase().includes(q) || a.processName.toLowerCase().includes(q));
     const a = filtered[filteredIdx];
     if (!a) return;
     const targetPx = document.getElementById('discoverProxySelect').value || 'default';
-    getActiveProfile().rules.unshift({
-      id: 'rule-' + Date.now(),
-      displayName: a.displayName,
-      matchScope: 'ExactPath',
-      processName: a.processName,
-      executablePath: a.executablePath,
-      directoryPrefix: null,
-      action: 'Proxy',
-      proxyId: targetPx,
-      includeSpawned: true,
-      enabled: true,
-      iconDataUrl: a.iconDataUrl
-    });
-    closeModal('discoverModal');
-    persistSettings();
+    const ok = await addAppRule(getActiveProfile(), a, targetPx);
+    if (ok && discoverySession === session) closeModal('discoverModal');
   }
 
   async function clearConnections() {

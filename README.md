@@ -187,7 +187,20 @@ Git started by an editor may need a proxy while Git from a terminal should conne
 
 ![A preview shows terminal Git returning to Direct, bringing the passing count from two to three](./docs/images/rule_impact.png)
 
-The preview only covers saved checks. It makes no connections, writes no settings and leaves active rules alone. Preview again after editing the draft. If you toggle, reorder or delete rules directly in the list, run **Route checks** afterwards.
+The preview only covers saved checks. It makes no connections, writes no settings and leaves active rules alone. Preview again after editing the draft. Toggles, moves and deletions in the list take effect immediately.
+
+**Undo a mistake.** After a successful edit, **Undo last edit** appears above the list. Profiles with saved checks also show how many passed. Select the count to inspect the results. For example, if you accidentally moved a Git exception below a broad rule, undo restores the previous order.
+
+- Additions, edits, copies, deletions, reordering, proxy changes, child scope, enabling or disabling rules and setting a child to Direct all support undo. No saved checks are required.
+- PidRoute keeps one previous list in memory for the active profile. Another settings write, a profile switch or exiting the app expires that entry. A failed write can be retried.
+- Undo saves the restored rules for new connections. Requests already sent cannot be recalled. Existing TCP connections keep their route and UDP associations reset.
+
+<details>
+<summary>See the check count and undo control above the rules</summary>
+
+![The rules list shows three passing checks and an Undo last edit button](./docs/images/rule_undo.png)
+
+</details>
 
 - Each check compares the routing action and primary proxy ID. A rename passes. Switching to another proxy with the same name is a change. Checks do not test server availability, edits to the same endpoint or backup selection.
 - Saving an expectation records your inputs, including paths, launchers, domains, IPs and ports, in local `settings.json` and potentially its `.bak` backup. Profile copies and exports exclude these checks. Each profile holds up to 64. Deleting the profile removes them from active settings. Older backups may still contain them.

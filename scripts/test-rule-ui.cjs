@@ -48,6 +48,7 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
     delete state.checkFixtures;
     state.routeCheckCount = checks.length;
     window.writes = [];
+    let priorRules = null;
     window.chrome.webview = {
       addEventListener(_, handler) { receive = handler; },
       postMessage(request) {
@@ -209,27 +210,64 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data: structuredClone(data) } }));
           return;
         }
-        if (cmd === 'saveSettings') {
-          window.writes.push(request);
-          if (request.expectedRevision && (state.forceStale || request.expectedRevision !== state.revision)) {
+        if (cmd === 'pickExe' && state.appFixture) {
+          const reply = () => receive({ data: { reqId, data: { ...state.appFixture, picked: true } } });
+          if (state.holdPicker) window.releasePicker = reply;
+          else queueMicrotask(reply);
+          return;
+        }
+        if (cmd === 'discoverApps' && state.appFixture) {
+          queueMicrotask(() => receive({ data: { reqId, data: { apps: [state.appFixture] } } }));
+          return;
+        }
+        if (cmd === 'saveRules' || cmd === 'undoRules') {
+          window.writes.push(structuredClone(request));
+          const respond = result => {
+            const data = structuredClone({ state, ...result });
+            const reply = () => receive({ data: { reqId, data } });
+            if (state.holdRuleWrite) window.releaseRuleWrite = reply;
+            else queueMicrotask(reply);
+          };
+          if (request.revision !== state.revision || request.profileId !== state.settings.activeProfileId ||
+              state.forceStale || (cmd === 'undoRules' && !priorRules)) {
             state.revision += 'x';
-            queueMicrotask(() => receive({ data: { reqId, data: { ok: false, changed: true, state: structuredClone(state) } } }));
+            state.ruleChange = null;
+            respond({ ok: false, changed: true });
             return;
           }
-          if (request.expectedRevision) state.revision += 'n';
-          const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
-          const badNetwork = request.settings.profiles.flatMap(p => p.rules).find(r =>
-            r.targetNetworks === '192.0.2.25-192.0.2.10');
-          const invalidLauncher = request.settings.profiles.flatMap(p => p.rules).find(r => r.launcher === '*.exe');
-          const badHost = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetDomains &&
-            (r.targetDomains.includes('://') || (r.transport || 'Tcp') !== 'Tcp'));
-          if (!rule && !invalidLauncher && !badHost && !badNetwork) state.settings = request.settings;
-          const result = badNetwork ? { ok: false, invalidField: 'targetNetworks', invalidValue: badNetwork.targetNetworks, state }
-            : badHost ? { ok: false, invalidField: (badHost.transport || 'Tcp') === 'Tcp' ? 'targetDomains' : 'domainTransport',
-            invalidValue: badHost.targetDomains, state } : invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
-            ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
-            : { ok: true, state };
-          queueMicrotask(() => receive({ data: { reqId, data: structuredClone(result) } }));
+          const profile = state.settings.profiles.find(p => p.id === request.profileId);
+          const rules = cmd === 'undoRules' ? priorRules : request.rules;
+          for (const rule of rules) {
+            let field = rule.targetPorts === '0' ? 'targetPorts'
+              : rule.targetNetworks === '192.0.2.25-192.0.2.10' ? 'targetNetworks'
+              : rule.launcher === '*.exe' ? 'launcher' : '';
+            if (rule.targetDomains && (rule.targetDomains.includes('://') || (rule.transport || 'Tcp') !== 'Tcp'))
+              field = (rule.transport || 'Tcp') === 'Tcp' ? 'targetDomains' : 'domainTransport';
+            if (field) {
+              respond({ ok: false, invalidField: field, invalidValue: rule[field] || rule.targetDomains, state: undefined });
+              return;
+            }
+          }
+          if (state.failCommand === cmd) {
+            state.failCommand = null;
+            respond({ ok: false, error: 'Disk full' });
+            return;
+          }
+          priorRules = cmd === 'undoRules' ? null : structuredClone(profile.rules);
+          profile.rules = structuredClone(rules);
+          state.ruleChange = priorRules ? (state.impactCounts || { total: 0, regressions: 0, fixes: 0 }) : null;
+          state.revision += 'n';
+          respond({ ok: true });
+          return;
+        }
+        if (cmd === 'saveSettings') {
+          window.writes.push(structuredClone(request));
+          const stale = !!request.expectedRevision && (state.forceStale || request.expectedRevision !== state.revision);
+          state.revision += stale ? 'x' : 'n';
+          if (!stale) state.settings = structuredClone(request.settings);
+          state.ruleChange = null;
+          priorRules = null;
+          queueMicrotask(() => receive({ data: { reqId, data: { ok: !stale, changed: stale, state: structuredClone(state) } } }));
           return;
         }
         const data = cmd === 'previewChildDirect' ? { ok: true, preview, limitedPreview: state.scoped && request.launcher
@@ -543,7 +581,7 @@ test('UDP must be opted into and a proxy rule requires a SOCKS5 selection', asyn
   assert.match(await page.locator('#rmActionHint').innerText(), /UDP ASSOCIATE/);
   await page.locator('#rmSave').click();
   await page.locator('#ruleModal').waitFor({ state: 'hidden' });
-  const first = await page.evaluate(() => window.writes[0].settings.profiles[0].rules[0]);
+  const first = await page.evaluate(() => window.writes[0].rules[0]);
   assert.equal(first.transport, 'Both');
   assert.equal(first.proxyId, 's');
   assert.match(await page.locator('#rule-block-ide').innerText(), /TCP \+ UDP/);
@@ -666,7 +704,7 @@ test('launcher conditions keep the observed root chain, reject wildcards and sur
   await page.locator('#rmLauncher').fill('cmd.exe');
   await page.locator('#rmSave').click();
   await page.locator('#ruleModal').waitFor({ state: 'hidden' });
-  assert.equal(await page.evaluate(() => window.writes.at(-1).settings.profiles[0].rules[0].launcher), 'cmd.exe');
+  assert.equal(await page.evaluate(() => window.writes.at(-1).rules[0].launcher), 'cmd.exe');
 });
 
 test('domain drafts survive invalid input and UDP conflicts, save, search and copy', async t => {
@@ -755,13 +793,15 @@ test('review explains a conflict, confirms a move by actual position and undoes 
   await page.locator('#reviewUndo').waitFor();
   assert.match(await page.locator('#reviewStatus').innerText(), /没有发现/);
   let writes = await page.evaluate(() => window.writes);
-  assert.equal(writes[0].expectedRevision, 'r1');
-  assert.deepEqual(writes[0].settings.profiles[0].rules, [before[2], before[0], before[1]]);
+  assert.equal(writes[0].revision, 'r1');
+  assert.deepEqual(writes[0].rules, [before[2], before[0], before[1]]);
   await page.locator('#reviewUndo').click();
   await page.locator('.review-item').waitFor();
   writes = await page.evaluate(() => window.writes);
-  assert.equal(writes[1].expectedRevision, 'r1n');
-  assert.deepEqual(writes[1].settings.profiles[0].rules, before);
+  assert.equal(writes[1].revision, 'r1n');
+  assert.equal(writes[1].cmd, 'undoRules');
+  assert.equal(writes[1].rules, undefined);
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), before);
   assert.equal(await page.locator('#reviewUndo').isVisible(), false);
 });
 
@@ -1543,8 +1583,8 @@ test('rule impact reports a regression and a fix even when totals tie, saving on
   await page.locator('#rmSave').click();
   await page.locator('#ruleModal').waitFor({ state: 'hidden' });
   const [write] = await page.evaluate(() => writes);
-  assert.equal(write.expectedRevision, 'r1');
-  assert.deepEqual(write.settings.profiles[0].rules, draft.rules);
+  assert.equal(write.revision, 'r1');
+  assert.deepEqual(write.rules, draft.rules);
   assert.equal(await panel.innerHTML(), '');
 });
 
@@ -1561,7 +1601,7 @@ test('rule impact reuses the exact insertion position and identity of a copied d
   assert.notEqual(rules[0].id, 'ide');
   assert.equal(rules[1].id, 'ide');
   await page.locator('#rmSave').click();
-  assert.deepEqual(await page.evaluate(() => writes[0].settings.profiles[0].rules), rules);
+  assert.deepEqual(await page.evaluate(() => writes[0].rules), rules);
 });
 
 test('rule impact keeps an invalid draft editable and drops stale results after a switch and text edits', async t => {
@@ -1649,5 +1689,169 @@ test('rule impact leaves the editor open after native rejection of a stale draft
   await page.locator('#rmSave').click();
   assert.equal(await page.locator('#ruleModal').isVisible(), true);
   assert.ok(await page.locator('#ruleSaveError').innerText());
-  assert.equal(await page.evaluate(() => writes[0].expectedRevision), 'r1');
+  assert.equal(await page.evaluate(() => writes[0].revision), 'r1');
+});
+
+test('rule undo restores a disabled rule without sending profiles or proxies through the quick action', async t => {
+  const page = await openRules(t, fixture());
+  const original = await page.evaluate(() => getActiveProfile().rules);
+  assert.equal(await page.locator('#ruleChangeNotice').isVisible(), false);
+  await page.locator('#rule-block-ide [role=switch]').click();
+  await page.locator('#undoRuleChange').waitFor();
+  const write = await page.evaluate(() => writes[0]);
+  assert.deepEqual([write.cmd, write.profileId, write.revision], ['saveRules', 'dev', 'r1']);
+  assert.equal(write.settings, undefined);
+  assert.equal(write.proxies, undefined);
+  assert.equal(write.rules[0].enabled, false);
+  assert.equal(await page.locator('#ruleChangeChecks').isVisible(), false);
+  await page.locator('#undoRuleChange').click();
+  await page.locator('#ruleChangeNotice').waitFor({ state: 'hidden' });
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), original);
+  const undo = await page.evaluate(() => writes[1]);
+  assert.deepEqual([undo.cmd, undo.profileId, undo.revision], ['undoRules', 'dev', 'r1n']);
+  assert.equal(undo.rules, undefined);
+});
+
+test('rule undo brings a deleted rule back at its exact position even with a filter', async t => {
+  const state = fixture();
+  const page = await openRules(t, state);
+  await page.locator('#ruleSearchInput').fill('Cursor');
+  await page.locator('#rule-block-ide .rule-more').click();
+  await page.getByText('删除规则', { exact: true }).click();
+  await page.locator('#dlgOkBtn').click();
+  await page.locator('#undoRuleChange').waitFor();
+  assert.equal(await page.locator('#rule-block-ide').count(), 0);
+  await page.locator('#undoRuleChange').click();
+  await page.locator('#rule-block-ide').waitFor();
+  assert.equal(await page.locator('#ruleSearchInput').inputValue(), 'Cursor');
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), state.settings.profiles[0].rules);
+});
+
+test('rule undo applies to one edit at a time across child scope, action, proxy and list order', async t => {
+  const state = fixture();
+  state.settings.proxies.push({ id: 'other', protocol: 'Http', name: 'Home', host: 'localhost', port: 8081 });
+  const page = await openRules(t, state);
+  const undo = page.locator('#undoRuleChange');
+  const rule = page.locator('#rule-block-ide');
+  await rule.locator('.tree-toggle').click();
+  const afterScope = await page.evaluate(() => getActiveProfile().rules);
+  assert.equal(afterScope[0].includeSpawned, false);
+  await rule.locator('.seg-opt').filter({ hasText: '直连' }).click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].action), 'Direct');
+  await undo.click();
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), afterScope);
+  assert.equal(await undo.isVisible(), false);
+  await rule.locator('.proxy-chip-trigger').click();
+  await page.locator('#popoverMenu').getByText(/Home/).click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].proxyId), 'other');
+  await undo.click();
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), afterScope);
+  await rule.locator('.rule-more').click();
+  await page.getByText('移到最后').click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules.at(-1).id), 'ide');
+  await undo.click();
+  assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), afterScope);
+});
+
+test('rule undo links newly failing saved checks to details and preserves the notice after a failed undo', async t => {
+  const state = impactFixture();
+  state.impactCounts = { total: 2, passed: 1, changed: 1, fixes: 0, regressions: 1 };
+  state.failCommand = 'undoRules';
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(0, true));
+  await page.locator('#rmSave').click();
+  const undo = page.locator('#undoRuleChange');
+  await undo.waitFor();
+  assert.match(await page.locator('#ruleChangeMessage').innerText(), /新增 1 条自测未通过/);
+  assert.match(await page.locator('#ruleChangeChecks').innerText(), /1\/2/);
+  await page.locator('#ruleChangeChecks').click();
+  await page.locator('#routeChecksDialog').waitFor();
+  await page.keyboard.press('Escape');
+  await undo.click();
+  assert.equal(await undo.isVisible(), true);
+  assert.equal(await page.evaluate(() => getActiveProfile().rules.length), 4);
+  await undo.click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules.length), 3);
+  assert.equal(await undo.isVisible(), false);
+});
+
+test('rule undo never publishes an unsaved quick edit and refuses a concurrent stale write', async t => {
+  const page = await openRules(t, { ...fixture(), holdRuleWrite: true });
+  await page.locator('#rule-block-ide [role=switch]').click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].enabled), true);
+  assert.equal(await page.locator('#undoRuleChange').isVisible(), false);
+  await page.locator('#rule-block-ide .tree-toggle').click();
+  assert.equal(await page.evaluate(() => writes.length), 1);
+  await page.evaluate(() => {
+    const next = structuredClone(appState);
+    next.settings.profiles = [{ id: 'other', name: 'Personal', rules: [] }];
+    next.settings.activeProfileId = 'other';
+    next.revision = 'new-profile';
+    applyFullState(next);
+    window.releaseRuleWrite();
+  });
+  assert.deepEqual(await page.evaluate(() => [getActiveProfile().id, getActiveProfile().rules.length]), ['other', 0]);
+  assert.equal(await page.locator('#ruleChangeNotice').isVisible(), false);
+});
+
+test('rule undo retains a retryable editor and never mutates a list when a write fails', async t => {
+  const quick = await openRules(t, { ...fixture(), failCommand: 'saveRules' });
+  await quick.locator('#rule-block-ide [role=switch]').click();
+  assert.equal(await quick.evaluate(() => getActiveProfile().rules[0].enabled), true);
+  assert.equal(await quick.locator('#undoRuleChange').isVisible(), false);
+  const page = await openRules(t, { ...impactFixture(), failCommand: 'saveRules' });
+  await page.evaluate(() => openRuleModal(0));
+  await page.locator('#rmName').fill('New label');
+  await page.locator('#rmSave').click();
+  assert.equal(await page.locator('#ruleSaveError').innerText(), 'Disk full');
+  assert.equal(await page.locator('#rmName').inputValue(), 'New label');
+  await page.locator('#rmSave').click();
+  await page.locator('#undoRuleChange').click();
+  assert.equal(await page.evaluate(() => getActiveProfile().rules[0].displayName), 'Git');
+});
+
+const appFixture = { displayName: 'Worker', executablePath: 'C:\\Tools\\worker.exe', processName: 'worker.exe' };
+test('rule undo removes both browsed and discovered applications and fits the English minimum layout', async t => {
+  const state = { ...fixture(), appFixture, impactCounts: { total: 64, passed: 64, changed: 64, fixes: 64, regressions: 0 } };
+  state.settings.language = 'en';
+  const page = await openRules(t, state);
+  for (const picker of [true, false]) {
+    if (picker) await page.locator('#btnPickExe').click();
+    else {
+      await page.locator('#btnDiscoverApp').click();
+      await page.locator('#discoverList .btn-primary').click();
+    }
+    const bar = page.locator('#ruleChangeNotice');
+    await bar.waitFor();
+    assert.match(await bar.innerText(), /Checks fixed · 64/);
+    assert.match(await bar.innerText(), /Route checks 64\/64/);
+    assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
+    assert.equal(await page.evaluate(() => getActiveProfile().rules[0].executablePath), appFixture.executablePath);
+    await page.getByRole('button', { name: 'Undo last edit' }).click();
+    assert.deepEqual(await page.evaluate(() => getActiveProfile().rules), state.settings.profiles[0].rules);
+  }
+});
+
+test('rule undo does not accept a picker result intended for a previous profile', async t => {
+  const page = await openRules(t, { ...fixture(), appFixture, holdPicker: true, appVersion: 'test' });
+  await page.locator('#btnPickExe').click();
+  await page.evaluate(() => {
+    const next = structuredClone(appState);
+    next.settings.profiles = [{ id: 'other', name: 'Personal', rules: [] }];
+    next.settings.activeProfileId = 'other';
+    next.revision = 'new-profile';
+    applyFullState(next);
+    window.releasePicker();
+  });
+  assert.deepEqual(await page.evaluate(() => [writes.length, getActiveProfile().rules.length]), [0, 0]);
+});
+
+test('rule undo discards the notice when settings change and a second click cannot reapply it', async t => {
+  const page = await openRules(t, fixture());
+  await page.locator('#rule-block-ide .tree-toggle').click();
+  await page.locator('#undoRuleChange').waitFor();
+  await page.evaluate(() => applyFullState({ ...appState, revision: 'r2', ruleChange: null }));
+  assert.equal(await page.locator('#ruleChangeNotice').isVisible(), false);
+  await page.evaluate(() => document.getElementById('undoRuleChange').click());
+  assert.equal(await page.evaluate(() => writes.length), 1);
 });

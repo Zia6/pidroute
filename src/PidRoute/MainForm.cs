@@ -111,12 +111,13 @@ public sealed partial class MainForm : Form
         _demoLang = demoLang;
         // Demo screenshots and UI self-tests must not trigger a real settings migration.
         _settingsStore = demoMode
-            ? new JsonSettingsStore(Path.Combine(screenshotDir ?? Path.GetTempPath(), "PidRoute.demo.json"))
+            ? new DemoSettingsStore(BuildDemoSettings(demoLang))
             : new JsonSettingsStore();
 
         if (demoMode)
         {
-            _settings = BuildDemoSettings(demoLang);
+            _settings = _settingsStore.Load().Settings;
+            _settings.EnsureValidStructure();
         }
         else
         {
@@ -155,6 +156,11 @@ public sealed partial class MainForm : Form
         _ownedAppIcon = CreateDynamicIcon(active: false);
         Icon = _ownedAppIcon;
         ApplyInitialCursorScreenPlacement();
+        if (_screenshotDir is not null)
+        {
+            ShowInTaskbar = false;
+            Opacity = 0;
+        }
 
         _webView = new WebView2
         {
@@ -444,13 +450,7 @@ public sealed partial class MainForm : Form
                         await using var checks = File.Create(Path.Combine(_screenshotDir, $"route_checks{suffix}.png"));
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, checks);
                         await _webView.CoreWebView2.ExecuteScriptAsync("routeCheckView.close();");
-                        await _webView.CoreWebView2.ExecuteScriptAsync(
-                            "openRuleModal(1); document.getElementById('rmLauncherGroup').open=true; " +
-                            "document.getElementById('rmLauncher').value='Code.exe'; saveRuleModal(true);");
-                        await Task.Delay(320);
-                        await using var impact = File.Create(Path.Combine(_screenshotDir, $"rule_impact{suffix}.png"));
-                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, impact);
-                        await _webView.CoreWebView2.ExecuteScriptAsync("closeModal('ruleModal');");
+                        await CaptureDemoRuleEditAsync(suffix);
                     }
 
                     await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openDiscoverModal();");
@@ -646,28 +646,11 @@ public sealed partial class MainForm : Form
                     ? _engine.ProcessTracker.GetIconDataUrl(exePath)
                     : null;
 
-                string resolvedRuleName = friendly;
-                var (ok, err, warning, committed) = SettingsTransaction.TryCommit(_settings, _settingsStore, candidate =>
-                {
-                    var rule = plan.ApplyTo(candidate.GetActiveProfile(), procName, friendly, iconUrl);
-                    resolvedRuleName = string.IsNullOrWhiteSpace(rule.DisplayName) ? procName : rule.DisplayName;
-                    return (true, null);
-                });
-
-                if (!ok)
-                {
-                    SendReply(reqId, new { ok = false, error = err, state = BuildFullState() });
-                    break;
-                }
-
-                _storageWarning = warning;
-                if (!string.IsNullOrEmpty(warning))
-                    _engine.AddLog($"[Storage Warning] {warning}");
-                _settings = committed;
-                HydrateActiveProfileRuleIcons();
-                _engine.UpdateSettings(_settings);
-                UpdateTrayState();
-                SendReply(reqId, new { ok = true, ruleName = resolvedRuleName, warning, state = BuildFullState() });
+                var draft = profile.DeepClone();
+                var rule = plan.ApplyTo(draft, procName, friendly, iconUrl);
+                var result = _ruleEdits.Replace(_settings, _settingsStore, _settings.Revision, profile.Id, draft.Rules);
+                string name = string.IsNullOrWhiteSpace(rule.DisplayName) ? procName : rule.DisplayName;
+                FinishRuleEdit(reqId, result, name);
                 break;
             }
 
@@ -713,7 +696,9 @@ public sealed partial class MainForm : Form
                 break;
 
             case "previewRuleImpact":
-                PreviewRuleImpact(reqId, msg);
+            case "saveRules":
+            case "undoRules":
+                HandleRuleEdit(reqId, cmd, msg);
                 break;
 
             case "getRouteChecks":
@@ -1090,6 +1075,7 @@ public sealed partial class MainForm : Form
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
         routeCheckCount = RouteChecks.Count(_settings),
+        ruleChange = _ruleEdits.Describe(_settings),
         networkSummary = NetworkSummary(),
         logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
@@ -1188,6 +1174,7 @@ public sealed partial class MainForm : Form
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
         routeCheckCount = RouteChecks.Count(_settings),
+        ruleChange = _ruleEdits.Describe(_settings),
         networkSummary = NetworkSummary(),
         latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,

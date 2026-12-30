@@ -29,9 +29,9 @@ internal static class ClientPage
         }
 
         var html = Read("index.html");
-        foreach (var name in new[] { "traffic", "route-checks" })
+        foreach (var name in new[] { "traffic", "route-checks", "rule-edits" })
             html = html.Replace($"<link rel=\"stylesheet\" href=\"{name}.css\">", $"<style>{Read(name + ".css")}</style>");
-        foreach (var name in new[] { "traffic", "route-checks", "proxy-probes" })
+        foreach (var name in new[] { "traffic", "route-checks", "rule-edits", "proxy-probes" })
             html = html.Replace($"<script src=\"{name}.js\"></script>", $"<script>{Read(name + ".js")}</script>");
         return new MemoryStream(Encoding.UTF8.GetBytes(html), writable: false);
     }

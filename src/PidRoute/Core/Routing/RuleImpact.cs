@@ -9,12 +9,22 @@ namespace PidRoute.Core.Routing;
 internal sealed record RuleImpact(int Total, int PassingBefore, int PassingAfter, int Regressions,
     int Fixes, IReadOnlyList<RuleImpactRow> Changes)
 {
-    internal static RuleImpact Preview(AppSettings current, IReadOnlyList<AppRule> proposed)
+    internal static RuleImpact Preview(AppSettings current, IReadOnlyList<AppRule> proposed) =>
+        Compare(current, Prepare(current, proposed));
+
+    // Preview, save and undo normalize the same isolated settings generation.
+    internal static AppSettings Prepare(AppSettings current, IReadOnlyList<AppRule> proposed)
     {
         var draft = current.DeepClone();
         draft.ActiveRules = proposed.Select(rule => rule.DeepClone()).ToList();
         draft.EnsureValidStructure();
+        return draft;
+    }
 
+    // The two generations differ only in their active rule list. Checks are
+    // private to the native store and retain their order across a rule edit.
+    internal static RuleImpact Compare(AppSettings current, AppSettings draft)
+    {
         var before = RouteChecks.Run(current);
         var after = RouteChecks.Run(draft);
         var changes = new List<RuleImpactRow>();

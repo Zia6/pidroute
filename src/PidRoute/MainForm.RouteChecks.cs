@@ -6,35 +6,6 @@ namespace PidRoute;
 
 public sealed partial class MainForm
 {
-    private void PreviewRuleImpact(string requestId, JsonElement message)
-    {
-        if (!message.TryGetProperty("revision", out var revision) ||
-            revision.ValueKind != JsonValueKind.String || !revision.TryGetGuid(out var expected) ||
-            expected != _settings.Revision || !message.TryGetProperty("profileId", out var id) ||
-            id.ValueKind != JsonValueKind.String || id.GetString() != _settings.ActiveProfileId)
-        {
-            SendReply(requestId, new { ok = false, changed = true, state = BuildFullState() });
-            return;
-        }
-        try
-        {
-            if (!message.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array ||
-                rules.Deserialize<List<AppRule>>(JsonOpts) is not { } proposed ||
-                proposed.Any(r => r is null || !Enum.IsDefined(r.Action)))
-                throw new JsonException();
-            var impact = RuleImpact.Preview(_settings, proposed);
-            SendReply(requestId, new { ok = true, _settings.Revision, impact });
-        }
-        catch (RuleFieldFormatException error)
-        {
-            SendReply(requestId, new { ok = false, invalidField = error.Field, invalidValue = error.InvalidValue });
-        }
-        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
-        {
-            SendReply(requestId, new { ok = false, invalidDraft = true });
-        }
-    }
-
     private void HandleRouteChecks(string requestId, string command, JsonElement message)
     {
         if (command == "getRouteChecks")

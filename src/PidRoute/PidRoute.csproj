@@ -39,8 +39,10 @@
     <EmbeddedResource Include="UI\traffic.js" LogicalName="PidRoute.UI.traffic.js" />
     <EmbeddedResource Include="UI\traffic.css" LogicalName="PidRoute.UI.traffic.css" />
     <EmbeddedResource Include="UI\route-checks.js" LogicalName="PidRoute.UI.route-checks.js" />
+    <EmbeddedResource Include="UI\rule-edits.js" LogicalName="PidRoute.UI.rule-edits.js" />
     <EmbeddedResource Include="UI\proxy-probes.js" LogicalName="PidRoute.UI.proxy-probes.js" />
     <EmbeddedResource Include="UI\route-checks.css" LogicalName="PidRoute.UI.route-checks.css" />
+    <EmbeddedResource Include="UI\rule-edits.css" LogicalName="PidRoute.UI.rule-edits.css" />
     <EmbeddedResource Include="..\..\assets\branding\pidroute.ico" LogicalName="PidRoute.Assets.pidroute.ico" />
 
     <!-- Keep WinDivert user-mode library & WHQL kernel driver side-by-side (required for kernel driver load & LGPLv3 dynamic linking) -->
