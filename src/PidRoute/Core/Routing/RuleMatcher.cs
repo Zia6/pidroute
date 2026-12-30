@@ -16,7 +16,8 @@ public sealed record RuleEvaluationResult(
     bool IsUnknownProcess = false,
     IReadOnlyList<ProcessMetadata>? AncestryChain = null,
     bool DependsOnProtocol = false,
-    int MatchedDepth = 0)
+    int MatchedDepth = 0,
+    bool AwaitingDomain = false)
 {
     /// <summary>
     /// Formats a root-to-leaf process penetration breadcrumb (e.g. "Code.exe ▸ cmd.exe ▸ python.exe")
@@ -119,6 +120,13 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
                     : !rule.AppliesTo(target.Value.IsUdp) ? RuleCheck.Transport
                     : rule.Destinations.Test(target.Value);
 
+                bool pending = false;
+                if (reason == RuleCheck.Match && target is { } destination && rule.Domains != DomainFilter.Any)
+                {
+                    pending = destination.AwaitHost && !destination.IsUdp;
+                    if (!pending) reason = rule.Domains.Test(destination.Host);
+                }
+
                 int through = depth;
                 if (reason == RuleCheck.Match && rule.Launcher is { } launcher)
                 {
@@ -134,6 +142,17 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
                 trace?.Add(new(i + 1, rule.Id, rule.DisplayName, process.ProcessName, reason));
                 if (reason != RuleCheck.Match) continue;
 
+                if (pending)
+                {
+                    // Preserve the entire observed chain at connect time. The
+                    // host may be available after a short-lived parent has exited.
+                    _ = At(MaxAncestorDepth);
+                    var snapshot = chain!.ToArray();
+                    Array.Reverse(snapshot);
+                    return new(rule.Action, rule, leaf, AncestryChain: snapshot,
+                        MatchedDepth: depth, AwaitingDomain: true);
+                }
+
                 // Include the launcher only if it was required to justify this
                 // decision. Never leak lookahead from an earlier skipped rule.
                 if (through == 0) return new(rule.Action, rule, leaf, AncestryChain: [leaf]);
@@ -144,6 +163,22 @@ public sealed class ProcessRuleMatcher : IRuleMatcher
         }
 
         return new(RuleAction.Direct, null, leaf);
+    }
+
+    internal static RuleEvaluationResult ResolveDomain(RuleEvaluationResult pending, IReadOnlyList<AppRule> rules,
+        ConnectionTarget destination, string? host)
+    {
+        if (!pending.AwaitingDomain || pending.AncestryChain is not { Count: > 0 } observed)
+            throw new ArgumentException("Missing connect-time process snapshot.", nameof(pending));
+        // The same PID can occur twice with different creation timestamps. Replay
+        // exact chain positions and validate the links instead of looking up live PIDs.
+        int next = observed.Count - 2;
+        var leaf = observed[^1];
+        ProcessMetadata? Parent(uint pid, long childCreation) =>
+            next >= 0 && observed[next].Pid == pid && observed[next + 1].CreationFileTime == childCreation
+                ? observed[next--] : null;
+        return EvaluateCore(leaf.Pid, rules, _ => leaf, 0, Parent,
+            destination with { AwaitHost = false, Host = host }, trace: null);
     }
 
     public static bool MatchesSingleProcess(ProcessMetadata proc, AppRule rule)

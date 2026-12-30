@@ -22,7 +22,7 @@ internal sealed class ProxyTunnel : IDisposable
         CancellationToken ct, TimeSpan? primaryTimeout = null)
     {
         var backup = flow.BackupProxy;
-        var primary = flow.Proxy;
+        var primary = flow.Proxy ?? throw new InvalidOperationException("A proxy route has no upstream.");
         bool canSwitch = backup is not null && primary.Id != backup.Id &&
             primary.Protocol.MayUseBackup(backup.Protocol);
         try

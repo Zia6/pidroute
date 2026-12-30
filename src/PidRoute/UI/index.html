@@ -1953,8 +1953,8 @@
         <div class="inset-surface" style="max-width:660px;">
           <div class="list-row" style="padding:15px 18px;">
             <div>
-              <div id="lblSniTitle" data-i18n="lblSniTitle" style="font-size:13px;font-weight:600;">让代理服务器解析域名</div>
-              <div id="lblSniDesc" data-i18n="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">可识别域名时，向代理发送域名而非目标 IP。</div>
+              <div id="lblSniTitle" data-i18n="lblSniTitle" style="font-size:13px;font-weight:600;">识别 TCP 域名</div>
+              <div id="lblSniDesc" data-i18n="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">用 TLS SNI 或 HTTP Host 匹配域名并交给代理解析。关闭后跳过域名规则。</div>
             </div>
             <div id="sniSwitch" class="switch" onclick="toggleGlobalSetting('sniffTlsSni')"></div>
           </div>
@@ -2183,6 +2183,11 @@
             <label for="rmPorts" data-i18n="targetPorts">目标端口</label>
             <input id="rmPorts" type="text" maxlength="1024" spellcheck="false" placeholder="443, 8000-8099, !8080" />
           </div>
+          <div class="field" id="rmDomainsField">
+            <label for="rmDomains" data-i18n="targetDomains"></label>
+            <input id="rmDomains" type="text" maxlength="1024" spellcheck="false" aria-describedby="rmDomainHint" placeholder="example.com, *.example.com, !internal.example.com" />
+            <div class="rule-hint" id="rmDomainHint"></div>
+          </div>
           <div class="rule-hint" data-i18n="targetHint"></div>
         </details>
         <div class="rule-spawn">
@@ -2339,7 +2344,7 @@
         <div class="transport-fields">
           <div class="field">
             <label for="routeTransport" data-i18n="transportLabel"></label>
-            <select id="routeTransport">
+            <select id="routeTransport" onchange="syncPreviewHost()">
               <option value="Tcp">TCP</option>
               <option value="Udp">UDP</option>
             </select>
@@ -2352,6 +2357,10 @@
             <label for="routePort" data-i18n="previewPort"></label>
             <input type="number" id="routePort" min="1" max="65535" step="1" value="443" required />
           </div>
+        </div>
+        <div class="field" id="routeHostField">
+          <label for="routeHost" data-i18n="previewHost"></label>
+          <input type="text" id="routeHost" spellcheck="false" maxlength="253" placeholder="api.example.com" />
         </div>
         <div id="routeHint"></div>
         <div role="status" id="routeResult" aria-live="polite"></div>
@@ -2447,8 +2456,8 @@
       btnManualCheckUpdate: '立即检查',
       titleSettings: '设置',
       descSettings: '管理启动选项、域名识别和诊断日志。',
-      lblSniTitle: '让代理服务器解析域名',
-      lblSniDesc: '可识别域名时，向代理发送域名而非目标 IP。',
+      lblSniTitle: '识别 TCP 域名',
+      lblSniDesc: '用 TLS SNI 或 HTTP Host 匹配域名并交给代理解析。关闭后跳过域名规则。',
       lblAutoTitle: '启动时自动开启分流',
       lblAutoDesc: '以管理员身份打开 PidRoute 时，自动应用当前方案。',
       lblAutoUpdateTitle: '启动时检查更新',
@@ -2496,15 +2505,20 @@
       observed: '当时的记录', observedHint: '只带入当时记录到的程序链。下方按当前规则重新检查。',
       activitySearch: '搜索程序、规则、地址、端口或代理…', freezeActivity: '暂停刷新', resumeActivity: '继续刷新',
       activityHint: '点击目标地址查看当前规则。暂停刷新不会停止分流。',
-      targetHeading: '限定目标地址和端口（可选）',
+      targetHeading: '限定域名、地址和端口（可选）',
+      targetDomains: '目标域名（仅 TCP）', domainHint: '*.example.com 匹配子域名，不含 example.com 本身。只能使用本次连接中可见的域名。识别不到时跳过这条规则。',
+      domainError: '请填写域名或 *.example.com，不含协议、路径和端口。最多 64 项。',
+      domainTransportError: '域名规则只适用于 TCP。请改选 TCP 或清空域名。', domainOff: '域名识别已关闭，含域名的规则会跳过。可在设置里开启。',
+      previewHost: '连接中可见的域名（可选）', previewNoHost: '未识别到域名', previewDomain: '域名不符',
+      invalidHost: '请填一个具体的 TCP 域名，不含协议、路径、端口或通配符。',
       targetNetworks: '目标 IP 或网段',
       targetPorts: '目标端口',
-      targetHint: '留空表示不限。多个值用逗号分隔，前面加 ! 表示排除，例如 !10.0.0.0/8。两栏都填写时需要同时满足。不符合时继续看下一条规则。',
-      networkError: '请填 IPv4、IPv6 或网段，如 10.0.0.0/8。最多 64 项，暂不支持域名。',
+      targetHint: '留空表示不限。多个值用逗号分隔，前面加 ! 表示排除，例如 !10.0.0.0/8。填了多栏时需要同时满足。不符合时继续看下一条规则。',
+      networkError: '请填 IPv4、IPv6 或网段，如 10.0.0.0/8。最多 64 项。域名请填到下方域名栏。',
       portError: '端口范围是 1–65535，可写 443, 8000-8099。最多 64 项。',
       ruleOrder: '同一程序从上到下匹配，第一条符合条件的规则生效。子进程优先匹配自己的规则。',
       positionName: '顺序', onlyPorts: '端口', conditionalAction: '按目标决定',
-      conditionalHint: '使用的协议、地址或端口不同，联网方式可能不同。请在实时活动中查看代理和阻止记录。',
+      conditionalHint: '使用的协议、域名、地址或端口不同，联网方式可能不同。请在实时活动中查看代理和阻止记录。',
       testCondition: '查看连接记录', ruleActions: '调整顺序或复制规则',
       higher: '上移一位', lower: '下移一位', first: '移到最前', last: '移到最后',
       duplicateRule: '复制并编辑', duplicateName: '副本', removeQuestion: '确定要删除这条规则吗？',
@@ -2601,8 +2615,8 @@
       btnManualCheckUpdate: 'Check now',
       titleSettings: 'Preferences',
       descSettings: 'Manage startup, hostnames and diagnostic logs.',
-      lblSniTitle: 'Let the proxy resolve hostnames',
-      lblSniDesc: 'Send the hostname to the proxy when it is available from TLS or HTTP.',
+      lblSniTitle: 'Identify TCP hostnames',
+      lblSniDesc: 'Read TLS SNI or HTTP Host for domain rules and proxy resolution. Turning this off skips domain rules.',
       lblAutoTitle: 'Start routing automatically',
       lblAutoDesc: 'Apply the current profile when PidRoute opens as administrator.',
       lblAutoUpdateTitle: 'Check for updates on startup',
@@ -2651,14 +2665,19 @@
       activitySearch: 'Search apps, rules, hosts, ports or proxies…', freezeActivity: 'Pause view', resumeActivity: 'Resume view',
       activityHint: 'Click a destination to check current rules. Pausing the view keeps routing active.',
       targetHeading: 'Limit by destination (optional)',
+      targetDomains: 'Destination domains (TCP only)', domainHint: '*.example.com matches subdomains, excluding the apex. A rule is skipped if the hostname is not visible on this connection.',
+      domainError: 'Enter up to 64 domains such as example.com or *.example.com without a scheme, path or port.',
+      domainTransportError: 'Domain rules require TCP. Choose TCP or clear the domain field.', domainOff: 'Hostname detection is off. Domain rules are skipped. Enable it in Settings.',
+      previewHost: 'Visible hostname (optional)', previewNoHost: 'No visible hostname', previewDomain: 'Different domain',
+      invalidHost: 'Enter a single TCP hostname without a wildcard, scheme, path or port.',
       targetNetworks: 'Destination IP or network',
       targetPorts: 'Destination ports',
-      targetHint: 'Leave blank for any. Separate entries with commas and prefix exclusions with !, e.g. !10.0.0.0/8. Both fields must match when set. Other destinations continue to the next rule.',
-      networkError: 'Use IPv4, IPv6 or a network such as 10.0.0.0/8. Up to 64 entries. Domains are not supported.',
+      targetHint: 'Leave blank for any. Separate entries with commas and prefix exclusions with !, e.g. !10.0.0.0/8. All filled fields must match. Other destinations continue to the next rule.',
+      networkError: 'Use IPv4, IPv6 or a network such as 10.0.0.0/8. Use the separate field below for domains.',
       portError: 'Use ports 1–65535 or ranges like 443, 8000-8099. Up to 64 entries.',
       ruleOrder: 'First match wins from top to bottom for the same program. A child’s own rules take priority.',
       positionName: 'Position', onlyPorts: 'Ports', conditionalAction: 'By destination',
-      conditionalHint: 'The route depends on the protocol, address or port. Check activity for proxied and blocked connections.',
+      conditionalHint: 'The route depends on the protocol, hostname, address or port. Check activity for proxied and blocked connections.',
       testCondition: 'View activity', ruleActions: 'Reorder or duplicate rule',
       higher: 'Move up', lower: 'Move down', first: 'Move to top', last: 'Move to bottom',
       duplicateRule: 'Duplicate and edit', duplicateName: 'copy', removeQuestion: 'Delete this rule?',
@@ -3459,6 +3478,7 @@
         if ((r.displayName || '').toLowerCase().includes(q) ||
             (r.processName || '').toLowerCase().includes(q) ||
             (r.executablePath || '').toLowerCase().includes(q) ||
+            (r.targetDomains || '').toLowerCase().includes(q) ||
             (r.targetNetworks || '').toLowerCase().includes(q) ||
             (r.targetPorts || '').toLowerCase().includes(q) ||
             (r.launcher || '').toLowerCase().includes(q) ||
@@ -3486,7 +3506,7 @@
       const transport = transportLabel(r);
       const blocked = r.action === 'Proxy' && r.transport && r.transport !== 'Tcp' && proxyForRule(r)?.protocol !== 'Socks5';
       const launcher = r.launcher && t('launcherFrom').replace('{name}', () => r.launcher);
-      const destination = [transport, blocked && t('udpBlocked'), launcher, r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
+      const destination = [transport, blocked && t('udpBlocked'), launcher, r.targetDomains, r.targetNetworks, r.targetPorts && t('onlyPorts') + ' ' + r.targetPorts].filter(Boolean).join(' · ');
       const effScope = inferRuleScope(r);
       const isEn = appState.settings && appState.settings.language === 'en';
       let scopeBadge = isEn ? 'Process' : '进程名';
@@ -3651,6 +3671,15 @@
     document.getElementById('routeAdd').style.display = 'none';
   }
 
+  function syncPreviewHost() {
+    const udp = document.getElementById('routeTransport').value === 'Udp';
+    const disabled = appState.settings.sniffTlsSni === false;
+    document.getElementById('routeHostField').style.display = udp ? 'none' : '';
+    document.getElementById('routeHost').disabled = udp || disabled;
+    document.getElementById('routeHint').textContent = [!appState.isRunning && t('previewStopped'),
+      !udp && disabled && t('domainOff'), t('previewHint')].filter(Boolean).join(' ');
+  }
+
   function openRoutePreview(programs = [], connection = null, transport = 'Tcp') {
     invalidateRoutePreview();
     const dialog = document.getElementById('routeDialog');
@@ -3663,7 +3692,8 @@
     document.getElementById('routeContext').textContent = connection ?
       [t('observed'), connection.time, t(connection.action), connection.proxyName, connection.matchedRule,
        t('observedHint')].filter(Boolean).join(' · ') : '';
-    document.getElementById('routeHint').textContent = [!appState.isRunning && t('previewStopped'), t('previewHint')].filter(Boolean).join(' ');
+    document.getElementById('routeHost').value = connection?.observedHost || '';
+    syncPreviewHost();
     if (!dialog.open) dialog.showModal();
     dialog.querySelector('.modal-content').scrollTop = 0;
     document.getElementById(programs[0] ? 'routeAddress' : 'routeProgram').focus();
@@ -3697,7 +3727,10 @@
   }
 
   function previewInput() {
+    const input = document.getElementById('routeHost');
+    const host = input.disabled ? '' : input.value.trim();
     return {
+      ...(host ? { host } : {}),
       program: document.getElementById('routeProgram').value.trim().replace(/^"|"$/g, ''),
       parents: document.getElementById('routeParents').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
       address: document.getElementById('routeAddress').value.trim(),
@@ -3737,7 +3770,7 @@
   }
 
   function ruleFromPreview() {
-    const { program, parents, address, port, isUdp } = previewInput();
+    const { program, parents, address, port, isUdp, host } = previewInput();
     document.getElementById('routeDialog').close();
     const file = program.split(/[\\/]/).pop();
     openRuleModal(null);
@@ -3749,6 +3782,7 @@
     }
     document.getElementById('rmTargets').open = true;
     document.getElementById('rmNetworks').value = address;
+    document.getElementById('rmDomains').value = host || '';
     document.getElementById('rmPorts').value = String(port);
     if (parents.length) {
       document.getElementById('rmLauncher').value = parents.at(-1);
@@ -4217,7 +4251,7 @@
       const proxy = r.action === 'Proxy' ? (r.proxySlot == null ? t('importDefault') : `#${r.proxySlot + 1} · ${file.proxyLabels[r.proxySlot]}`) : '';
       const summary = [t(r.action), proxy, r.includeSpawned ? t('spawnedOn') : t('spawnedOff'), !r.enabled && t('previewDisabled')].filter(Boolean);
       return `<div class="import-entry">${index + 1}. ${escapeHtml(r.name)} · ${escapeHtml(summary.join(' · '))}
-        <span class="mono">${escapeHtml([transportLabel(r), r.program, r.launcher && t('launcherFrom').replace('{name}', () => r.launcher), r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
+        <span class="mono">${escapeHtml([transportLabel(r), r.program, r.launcher && t('launcherFrom').replace('{name}', () => r.launcher), r.domains, r.networks, r.ports && t('onlyPorts') + ' ' + r.ports].filter(Boolean).join(' · '))}</span></div>`;
     }).join('');
     dialog.showModal();
     dialog.querySelector('.modal-content').scrollTop = 0;
@@ -4345,6 +4379,12 @@
     select.disabled = action !== 'Proxy';
     const proxy = proxyForRule({ proxyId: select.value });
     const hasUdp = document.getElementById('rmTransport').value !== 'Tcp';
+    const domains = document.getElementById('rmDomains');
+    const conflict = hasUdp && !!domains.value.trim();
+    document.getElementById('rmDomainsField').style.display = hasUdp && !conflict ? 'none' : '';
+    const warning = document.getElementById('rmDomainHint');
+    warning.style.color = conflict || appState.settings.sniffTlsSni === false ? 'var(--accent-rose)' : '';
+    warning.textContent = t(conflict ? 'domainTransportError' : appState.settings.sniffTlsSni === false ? 'domainOff' : 'domainHint');
     const invalid = hasUdp && action === 'Proxy' && proxy?.protocol !== 'Socks5';
     const hint = document.getElementById('rmActionHint');
     hint.classList.toggle('warn', invalid);
@@ -4370,8 +4410,10 @@
     document.getElementById('rmLauncherGroup').open = !!source?.launcher;
     document.getElementById('rmLauncher').removeAttribute('aria-invalid');
     document.getElementById('rmNetworks').value = source?.targetNetworks || '';
+    document.getElementById('rmDomains').value = source?.targetDomains || '';
+    document.getElementById('rmDomains').removeAttribute('aria-invalid');
     document.getElementById('rmPorts').value = source?.targetPorts || '';
-    document.getElementById('rmTargets').open = !!(source?.targetNetworks || source?.targetPorts);
+    document.getElementById('rmTargets').open = !!(source?.targetNetworks || source?.targetPorts || source?.targetDomains);
     document.getElementById('rmPosition').textContent = `${t('positionName')} #${(idx ?? 0) + 1} · ${t('ruleOrder')}`;
     document.getElementById('ruleSaveError').textContent = '';
     document.getElementById('rmNetworks').removeAttribute('aria-invalid');
@@ -4451,6 +4493,7 @@
       enabled: source?.enabled ?? true,
       targetNetworks: document.getElementById('rmNetworks').value.trim() || null,
       targetPorts: document.getElementById('rmPorts').value.trim() || null,
+      targetDomains: document.getElementById('rmDomains').value.trim() || null,
       iconDataUrl: editingRuleIcon
     };
 
@@ -4468,11 +4511,14 @@
       if (res?.invalidField) {
         const ports = res.invalidField === 'targetPorts';
         const launcher = res.invalidField === 'launcher';
+        const domains = ['targetDomains','domainTransport'].includes(res.invalidField);
         document.getElementById(launcher ? 'rmLauncherGroup' : 'rmTargets').open = true;
-        const input = document.getElementById(launcher ? 'rmLauncher' : ports ? 'rmPorts' : 'rmNetworks');
+        const input = document.getElementById(launcher ? 'rmLauncher' : domains ? 'rmDomains' : ports ? 'rmPorts' : 'rmNetworks');
         input.setAttribute('aria-invalid', 'true');
         input.oninput = () => { input.removeAttribute('aria-invalid'); error.textContent = ''; };
-        error.textContent = `${res.invalidValue} · ${t(launcher ? 'launcherError' : ports ? 'portError' : 'networkError')}`;
+        const hint = launcher ? 'launcherError' : domains ? (res.invalidField === 'domainTransport' ? 'domainTransportError' : 'domainError')
+          : ports ? 'portError' : 'networkError';
+        error.textContent = `${res.invalidValue} · ${t(hint)}`;
         input.focus();
       } else {
         error.textContent = res?.error || t('changedRule');

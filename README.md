@@ -130,6 +130,14 @@ The first matching rule for the program wins. If none matches, PidRoute checks e
 
 The tree labels conditional routes **By destination**. Traffic totals are attributed to the rule that handled each connection. **Back up before downgrading.** Versions before v0.6 ignore destination limits and may apply a narrow rule to every destination.
 
+### Proxy Git only for selected domains
+
+Put a Git proxy rule before its general fallback, select **TCP**, open **Limit by destination** and enter `example.com, *.example.com, !office.example.com`. The apex and nested subdomains use the proxy. The office host continues to the next rule. A wildcard alone excludes the apex. Domain, original IP, port and launcher conditions must all match when specified. Try an IP, port and domain together in **Check rules**.
+
+- Routing uses the visible TLS SNI or HTTP/1.x Host on the new TCP connection without decrypting TLS or guessing from cached DNS. It reads up to 24 KiB and waits about 150 ms for the first bytes, then up to 180 ms for fragments.
+- Missing, disabled or incomplete hostname detection skips domain rules. With no other match, traffic goes direct. ECH can expose only an outer name. Applications can supply arbitrary names. UDP and QUIC are outside this feature. Do not use it for security isolation.
+- If the relay must read a hostname before choosing Direct, PidRoute opens the connection to the original IP and port itself. Ordinary direct rules keep their original socket. Import profiles with host conditions in v0.14 or later and back up settings before downgrading.
+
 ### Check why a connection takes a route
 
 Choose **Check rules** or click a program in the process tree. Select TCP or UDP and enter a destination IP and port to see which rule wins and why earlier rules were skipped. Click a result to open its rule. Use full paths for file and folder matches. Enter any parents nearest first. The tree prefills the visible chain.

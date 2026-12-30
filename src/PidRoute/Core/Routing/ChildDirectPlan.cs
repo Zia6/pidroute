@@ -25,6 +25,7 @@ internal sealed record ChildDirectPlan(
         int index = profile.Rules.FindIndex(rule =>
             string.Equals(rule.Launcher, launcher, StringComparison.OrdinalIgnoreCase) &&
             rule.Transport == RuleTransport.Tcp && rule.Destinations == DestinationFilter.Any &&
+            rule.Domains == DomainFilter.Any &&
             rule.GetEffectiveScope() == scope &&
             string.Equals(hasPath ? NormalizePath(rule.ExecutablePath) : rule.ProcessName?.Trim(),
                 target, StringComparison.OrdinalIgnoreCase));

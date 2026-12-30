@@ -126,6 +126,8 @@ public sealed class AppRule
 
     private string? _targetNetworks;
     private string? _targetPorts;
+    private string? _targetDomains;
+    private DomainFilter? _domains;
     private DestinationFilter? _destinations;
 
     public string? TargetNetworks
@@ -139,6 +141,14 @@ public sealed class AppRule
         get => _targetPorts;
         set { _targetPorts = value; _destinations = null; }
     }
+
+    public string? TargetDomains
+    {
+        get => _targetDomains;
+        set { _targetDomains = value; _domains = null; }
+    }
+
+    internal DomainFilter Domains => _domains ??= DomainFilter.Compile(TargetDomains);
 
     // Prepared during settings validation, before publishing a snapshot to packet workers.
     internal DestinationFilter Destinations =>
@@ -162,6 +172,7 @@ public sealed class AppRule
         ProxyId = ProxyId,
         TargetNetworks = TargetNetworks,
         TargetPorts = TargetPorts,
+        TargetDomains = TargetDomains,
         IncludeSpawned = IncludeSpawned,
         Enabled = Enabled,
         IconDataUrl = IconDataUrl
@@ -236,6 +247,8 @@ public sealed class ConnectionRecord
     public string? FailedPrimary { get; set; }
     public string Host { get; set; } = "";
     public string DestinationIp { get; init; } = "";
+    // Never infer a rule hostname from DNS telemetry or the displayed host label.
+    public string? ObservedHost { get; set; }
     public ushort DestinationPort { get; init; }
     public string IpVersion { get; init; } = "IPv4";
     public string Transport { get; init; } = "TCP";
@@ -348,6 +361,8 @@ public sealed class AppSettings
                 if (!LauncherCondition.TryNormalize(rule.Launcher, out string? launcher))
                     throw new RuleFieldFormatException("launcher", rule.Launcher!);
                 rule.Launcher = launcher;
+                if (rule.Domains != DomainFilter.Any && rule.Transport != RuleTransport.Tcp)
+                    throw new RuleFieldFormatException("domainTransport", rule.TargetDomains!);
                 _ = rule.Destinations;
                 rule.MatchScope ??= rule.GetEffectiveScope();
                 if (string.IsNullOrWhiteSpace(rule.ProxyId))

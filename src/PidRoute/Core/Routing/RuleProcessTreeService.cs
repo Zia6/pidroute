@@ -504,7 +504,7 @@ public sealed class RuleProcessTreeService
         string effectiveAction;
         string? overriddenBy = null;
 
-        if (eval.DependsOnProtocol || (eval.MatchedRule is { } candidate && candidate.Destinations != DestinationFilter.Any))
+        if (eval.DependsOnProtocol || (eval.MatchedRule is { } candidate && (candidate.Destinations != DestinationFilter.Any || candidate.Domains != DomainFilter.Any)))
         {
             status = ProcessTreeNodeStatus.Conditional;
             effectiveAction = "Conditional";

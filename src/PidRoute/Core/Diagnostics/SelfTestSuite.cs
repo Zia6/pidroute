@@ -54,6 +54,7 @@ public static class SelfTestSuite
         TestRuleMatchBoundaries(Check);
         DestinationChecks.Run(Check);
         LauncherChecks.Run(Check);
+        await DomainChecks.RunAsync(Check).ConfigureAwait(false);
         ProfileChecks.Run(Check);
         await UdpChecks.RunAsync(Check).ConfigureAwait(false);
         if (isCi && UdpDriverChecks.IsHostedWindowsRunner)
@@ -1418,7 +1419,7 @@ public static class SelfTestSuite
             "Latency prober validates fragmented HTTP 204, rejects HTTP 502, and TLS SNI parser extracts hostname");
     }
 
-    private static byte[] BuildMinimalClientHello(string hostname)
+    internal static byte[] BuildMinimalClientHello(string hostname)
     {
         byte[] hostBytes = Encoding.ASCII.GetBytes(hostname);
         int sniExtPayloadLen = 2 + 1 + 2 + hostBytes.Length;
@@ -1442,7 +1443,7 @@ public static class SelfTestSuite
         return [.. buf];
     }
 
-    private sealed class DuplexMockStream(byte[] readPayload, int chunkSize) : Stream
+    internal sealed class DuplexMockStream(byte[] readPayload, int chunkSize) : Stream
     {
         private int _readPos;
         public MemoryStream Written { get; } = new();

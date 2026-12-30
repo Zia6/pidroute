@@ -87,8 +87,11 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           window.writes.push(request);
           const rule = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetPorts === '0');
           const invalidLauncher = request.settings.profiles.flatMap(p => p.rules).find(r => r.launcher === '*.exe');
-          if (!rule && !invalidLauncher) state.settings = request.settings;
-          const result = invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
+          const badHost = request.settings.profiles.flatMap(p => p.rules).find(r => r.targetDomains &&
+            (r.targetDomains.includes('://') || r.transport !== 'Tcp'));
+          if (!rule && !invalidLauncher && !badHost) state.settings = request.settings;
+          const result = badHost ? { ok: false, invalidField: badHost.transport === 'Tcp' ? 'targetDomains' : 'domainTransport',
+            invalidValue: badHost.targetDomains, state } : invalidLauncher ? { ok: false, invalidField: 'launcher', invalidValue: invalidLauncher.launcher, state } : rule
             ? { ok: false, invalidField: 'targetPorts', invalidValue: rule.targetPorts, state }
             : { ok: true, state };
           queueMicrotask(() => receive({ data: { reqId, data: structuredClone(result) } }));
@@ -528,4 +531,70 @@ test('launcher conditions keep the observed root chain, reject wildcards and sur
   await page.locator('#rmSave').click();
   await page.locator('#ruleModal').waitFor({ state: 'hidden' });
   assert.equal(await page.evaluate(() => window.writes.at(-1).settings.profiles[0].rules[0].launcher), 'cmd.exe');
+});
+
+test('domain drafts survive invalid input and UDP conflicts, save, search and copy', async t => {
+  const state = fixture();
+  state.settings.profiles[0].rules[1].processName = 'git.exe';
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(1));
+  await page.locator('#rmTargets summary').click();
+  const field = page.locator('#rmDomains');
+  await field.fill('https://api.example.com');
+  await page.locator('#rmSave').click();
+  await page.locator('#rmDomains[aria-invalid=true]').waitFor();
+  assert.match(await page.locator('#ruleSaveError').innerText(), /端口/);
+  const pattern = '*.example.com, !office.example.com';
+  await field.fill(pattern);
+  await page.locator('#rmTransport').selectOption('Both');
+  assert.match(await page.locator('#rmDomainHint').innerText(), /只适用于 TCP/);
+  await page.locator('#rmSave').click();
+  await page.locator('#rmDomains[aria-invalid=true]').waitFor();
+  assert.equal(await field.inputValue(), pattern);
+  await page.locator('#rmTransport').selectOption('Tcp');
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  await page.locator('#ruleSearchInput').fill('office.example');
+  assert.equal(await page.locator('#rule-block-other').count(), 1);
+  assert.equal(await page.locator('#rule-block-ide').count(), 0);
+  await page.evaluate(() => openRuleModal(1, true));
+  assert.equal(await field.inputValue(), pattern);
+  assert.equal(await field.isVisible(), true);
+});
+
+test('activity reuses only observed TCP names, never DNS hints or hidden UDP fields', async t => {
+  const state = fixture();
+  state.connections = [null, 'api.example.com'].map((observedHost, index) => ({
+    id: index + 1, observedHost, transport: 'TCP', host: 'cache.example.net', processName: 'Cursor.exe',
+    destinationIp: '203.0.113.4', destinationPort: 443, status: 'Blocked', action: 'Block', time: '11:00:00'
+  }));
+  const page = await openRules(t, state);
+  await page.evaluate(() => switchTab('live'));
+  await page.locator('[data-connection="1"]').click();
+  await page.locator('#routeAdd').waitFor();
+  assert.equal(await page.evaluate(() => window.lastPreview.host), undefined);
+  await page.keyboard.press('Escape');
+  await page.locator('[data-connection="2"]').click();
+  await page.locator('#routeAdd').waitFor();
+  assert.equal(await page.evaluate(() => window.lastPreview.host), 'api.example.com');
+  await page.locator('#routeTransport').selectOption('Udp');
+  assert.equal(await page.locator('#routeHost').isVisible(), false);
+  assert.equal(await page.evaluate(() => previewInput().host), undefined);
+  await page.locator('#routeTransport').selectOption('Tcp');
+  await page.evaluate(() => runRoutePreview());
+  await page.locator('#routeAdd').click();
+  assert.equal(await page.locator('#rmDomains').inputValue(), 'api.example.com');
+  assert.equal(await page.locator('#rmNetworks').inputValue(), '203.0.113.4');
+});
+
+test('disabling observation explains why hostname rules are unavailable in the editor and preview', async t => {
+  const state = fixture();
+  state.settings.sniffTlsSni = false;
+  state.settings.profiles[0].rules[0].targetDomains = 'example.com';
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(0));
+  assert.match(await page.locator('#rmDomainHint').innerText(), /已关闭/);
+  await page.evaluate(() => { closeModal('ruleModal'); openRoutePreview(['app.exe']); });
+  assert.equal(await page.locator('#routeHost').isDisabled(), true);
+  assert.match(await page.locator('#routeHint').innerText(), /已关闭/);
 });

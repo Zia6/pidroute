@@ -49,10 +49,11 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 _ => rule.ProcessName
             };
             return new PortableRule(rule.DisplayName, scope, program ?? "", rule.Action, SlotFor(rule),
-                rule.IncludeSpawned, rule.Enabled, rule.TargetNetworks, rule.TargetPorts, rule.Transport, rule.Launcher);
+                rule.IncludeSpawned, rule.Enabled, rule.TargetNetworks, rule.TargetPorts, rule.Transport, rule.Launcher, rule.TargetDomains);
         }).ToArray();
         // Older importers must reject a condition they cannot honor.
-        int version = rules.Any(r => r.Launcher is not null) ? 3 :
+        int version = rules.Any(r => r.Domains is not null) ? 4 :
+            rules.Any(r => r.Launcher is not null) ? 3 :
             rules.Any(r => r.Transport != RuleTransport.Tcp) ? 2 : 1;
         var file = new RuleProfileFile(FormatName, version, profile.Name, [.. labels], rules);
         file.Validate();
@@ -105,7 +106,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
 
     private void Validate()
     {
-        if (Format != FormatName || Version is not (1 or 2 or 3) || !IsLabel(Name) ||
+        if (Format != FormatName || Version is not (1 or 2 or 3 or 4) || !IsLabel(Name) ||
             Rules is null || Rules.Length > 512 || ProxyLabels is null || ProxyLabels.Length > 64 ||
             ProxyLabels.Any(label => !IsLabel(label)))
             throw new InvalidDataException("Unsupported or invalid profile.");
@@ -113,6 +114,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
         foreach (var rule in Rules)
         {
             if (rule is null || !Enum.IsDefined(rule.Transport) ||
+                (rule.Domains is not null && (Version < 4 || rule.Transport != RuleTransport.Tcp)) ||
                 (rule.Launcher is not null && (Version < 3 || !Routing.LauncherCondition.TryNormalize(rule.Launcher, out var launcher)
                  || launcher is null || launcher != rule.Launcher)) ||
                 (Version == 1 && rule.Transport != RuleTransport.Tcp) || !Enum.IsDefined(rule.Scope) || !Enum.IsDefined(rule.Action) ||
@@ -121,6 +123,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 !IsSafeProgram(rule.Scope, rule.Program) ||
                 (rule.ProxySlot is int slot && (slot < 0 || slot >= ProxyLabels.Length || rule.Action != RuleAction.Proxy)))
                 throw new InvalidDataException("Invalid application rule.");
+            _ = Routing.DomainFilter.Compile(rule.Domains);
             _ = Routing.DestinationFilter.Compile(rule.Networks, rule.Ports);
         }
     }
@@ -173,6 +176,7 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
                 Launcher = rule.Launcher,
                 ProxyId = rule.ProxySlot is int slot ? bindings[slot] : "default",
                 TargetNetworks = rule.Networks,
+                TargetDomains = rule.Domains,
                 TargetPorts = rule.Ports
             }).ToList()
         };
@@ -182,4 +186,5 @@ internal sealed record RuleProfileFile(string Format, int Version, string Name,
 internal sealed record PortableRule(string Name, RuleMatchScope Scope, string Program, RuleAction Action,
     int? ProxySlot, bool IncludeSpawned, bool Enabled, string? Networks, string? Ports,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] RuleTransport Transport = RuleTransport.Tcp,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Launcher = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Launcher = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Domains = null);

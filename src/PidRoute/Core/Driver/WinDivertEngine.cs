@@ -606,75 +606,16 @@ public sealed partial class WinDivertEngine : IDisposable
             return;
         }
 
-        var curSettings = _settings;
         var dstIpObj = new IPAddress(ip4->DstAddr);
-        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules, new(dstIpObj, dp));
-        if (eval.IsUnknownProcess && pid > 4)
-            Interlocked.Increment(ref _unknownPidFlowCount);
-
-        if (eval.Action == RuleAction.Direct)
+        var decision = PlanTcp(pid, sp, dstIpObj, dp, now, out var newFlow);
+        if (decision != DECISION_DIVERT)
         {
-            Volatile.Write(ref _decisionV4[sp], DECISION_DIRECT);
-            WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
+            Volatile.Write(ref _decisionV4[sp], decision);
+            if (decision == DECISION_DIRECT)
+                WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
         }
 
-        var dnsHint = _dnsSnooper.Lookup(dstIpObj);
-        string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
-
-        if (eval.Action == RuleAction.Block)
-        {
-            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-            var blockRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
-            blockRec.Status = "Blocked";
-            Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
-            return;
-        }
-
-        var proxyRes = RoutingPolicyService.ResolveProxy(curSettings, eval.MatchedRule);
-        if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
-        {
-            // Fail closed if a rule explicitly points to a missing proxy rather than silently leaking
-            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-            var failRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv4", RuleAction.Block);
-            failRec.Status = "Blocked (Missing Proxy)";
-            AddLog($"[Policy] Blocked {procLabel} -> {dstIpObj}:{dp}: {proxyRes.DiagnosticMessage}");
-            Volatile.Write(ref _decisionV4[sp], DECISION_BLOCK);
-            return;
-        }
-
-        _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-
-        var rec = RecordConnection(
-            pid,
-            procLabel,
-            eval,
-            proxyRes.Proxy.Name,
-            dnsHint?.Domain,
-            dstIpObj,
-            dp,
-            "IPv4",
-            RuleAction.Proxy);
-
-        var newFlow = new TrackedFlow
-        {
-            IsIpv6 = false,
-            ClientPort = sp,
-            OrigDstV4NetworkOrder = ip4->DstAddr,
-            OrigDstIp = dstIpObj,
-            OrigDstPort = dp,
-            Pid = pid,
-            ProcessName = procLabel,
-            MatchedRuleName = eval.MatchedRule?.DisplayName,
-            Proxy = proxyRes.Proxy,
-            BackupProxy = RoutingPolicyService.ResolveBackup(curSettings, proxyRes.Proxy),
-            DnsHint = dnsHint,
-            Record = rec,
-            LastSeenTick = now
-        };
         Volatile.Write(ref _flowsV4[sp], newFlow);
         Volatile.Write(ref _decisionV4[sp], DECISION_DIVERT);
 
@@ -815,74 +756,16 @@ public sealed partial class WinDivertEngine : IDisposable
             return;
         }
 
-        var curSettings = _settings;
         var dstIpObj = new IPAddress(new ReadOnlySpan<byte>(ip6->DstAddr, 16));
-        var eval = _processTracker.EvaluatePid(pid, curSettings.ActiveRules, new(dstIpObj, dp));
-        if (eval.IsUnknownProcess && pid > 4)
-            Interlocked.Increment(ref _unknownPidFlowCount);
-
-        if (eval.Action == RuleAction.Direct)
+        var decision = PlanTcp(pid, sp, dstIpObj, dp, now, out var newFlow);
+        if (decision != DECISION_DIVERT)
         {
-            Volatile.Write(ref _decisionV6[sp], DECISION_DIRECT);
-            WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
+            Volatile.Write(ref _decisionV6[sp], decision);
+            if (decision == DECISION_DIRECT)
+                WinDivertNative.WinDivertSend(handle, pkt, pktLen, IntPtr.Zero, in addr);
             return;
         }
 
-        var dnsHint = _dnsSnooper.Lookup(dstIpObj);
-        string procLabel = eval.LeafProcess?.ProcessName ?? (pid == 0 ? "unknown" : $"pid-{pid}");
-
-        if (eval.Action == RuleAction.Block)
-        {
-            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-            var blockRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
-            blockRec.Status = "Blocked";
-            Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
-            return;
-        }
-
-        var proxyRes = RoutingPolicyService.ResolveProxy(curSettings, eval.MatchedRule);
-        if (proxyRes.Status != ProxyResolutionStatus.Resolved || proxyRes.Proxy is null)
-        {
-            _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-            Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-            var failRec = RecordConnection(pid, procLabel, eval, null, dnsHint?.Domain, dstIpObj, dp, "IPv6", RuleAction.Block);
-            failRec.Status = "Blocked (Missing Proxy)";
-            AddLog($"[Policy] Blocked {procLabel} -> [{dstIpObj}]:{dp}: {proxyRes.DiagnosticMessage}");
-            Volatile.Write(ref _decisionV6[sp], DECISION_BLOCK);
-            return;
-        }
-
-        _processTreeService.RecordInterceptedActivity(eval.MatchedRule, eval.AncestryChain, eval.LeafProcess, now);
-        Volatile.Write(ref _lastTreeSnapshotTickMs, 0);
-
-        var rec = RecordConnection(
-            pid,
-            procLabel,
-            eval,
-            proxyRes.Proxy.Name,
-            dnsHint?.Domain,
-            dstIpObj,
-            dp,
-            "IPv6",
-            RuleAction.Proxy);
-
-        var newFlow = new TrackedFlow
-        {
-            IsIpv6 = true,
-            ClientPort = sp,
-            OrigDstV6Bytes = dstIpObj.GetAddressBytes(),
-            OrigDstIp = dstIpObj,
-            OrigDstPort = dp,
-            Pid = pid,
-            ProcessName = procLabel,
-            MatchedRuleName = eval.MatchedRule?.DisplayName,
-            Proxy = proxyRes.Proxy,
-            BackupProxy = RoutingPolicyService.ResolveBackup(curSettings, proxyRes.Proxy),
-            DnsHint = dnsHint,
-            Record = rec,
-            LastSeenTick = now
-        };
         Volatile.Write(ref _flowsV6[sp], newFlow);
         Volatile.Write(ref _decisionV6[sp], DECISION_DIVERT);
 
@@ -1047,6 +930,7 @@ public sealed partial class WinDivertEngine : IDisposable
                 c.FailedPrimary,
                 c.Host,
                 c.DestinationIp,
+                c.ObservedHost,
                 c.DestinationPort,
                 c.IpVersion,
                 c.Transport,

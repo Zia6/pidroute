@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Security;
 using System.Net.Sockets;
+using PidRoute.Core.Routing;
 
 namespace PidRoute.Core.Transport;
 
@@ -17,7 +18,11 @@ public sealed class TrackedFlow
     public uint Pid { get; init; }
     public string ProcessName { get; init; } = "";
     public string? MatchedRuleName { get; init; }
-    public ProxyServerConfig Proxy { get; init; } = new();
+    public ProxyServerConfig? Proxy { get; init; }
+    // A pending domain decision is resolved once, before opening any upstream
+    // socket. Null means Block. RelayDirect always uses the original numeric IP.
+    internal Func<string?, TrackedFlow?>? ResolveHost;
+    internal bool RelayDirect { get; init; }
     public ProxyServerConfig? BackupProxy { get; init; }
     public DnsCacheLookup? DnsHint { get; init; }
     public ConnectionRecord? Record { get; init; }
@@ -143,14 +148,35 @@ public sealed class LocalRelayServer : IDisposable
             {
                 await using var clientStream = new NetworkStream(clientSocket, ownsSocket: false);
 
-                // 1. Sniff authentic TLS ClientHello SNI or HTTP Host header
+                // A deferred snapshot belongs to one accepted client. Drop the closure
+                // from the long-lived flow table before waiting for application bytes.
+                var resolve = Interlocked.Exchange(ref flow.ResolveHost, null);
+                if (resolve is null && flow.Proxy is null) return;
+                // 1. Read the application-provided name, if present.
                 var (initBuf, initLen, sniffedHost) = await ProtocolSniffer
                     .PeekInitialClientHelloAsync(clientStream, settings.SniffTlsSni, ct)
                     .ConfigureAwait(false);
 
+                string? observed = DomainFilter.TryNormalize(sniffedHost, out var host) ? host : null;
+                if (resolve is not null)
+                {
+                    var resolved = resolve(observed);
+                    if (resolved is null) return;
+                    if (resolved.RelayDirect)
+                    {
+                        await RelayDirectAsync(clientStream, clientSocket, resolved,
+                            initBuf.AsMemory(0, initLen), ct).ConfigureAwait(false);
+                        return;
+                    }
+                    flow = resolved;
+                    proxyCfg = flow.Proxy;
+                    record = flow.Record;
+                }
+
                 string targetHost = ResolveConnectTarget(sniffedHost, flow, settings.UseDnsFallbackForTarget);
                 if (record is not null)
                 {
+                    record.ObservedHost = observed;
                     if (!string.IsNullOrEmpty(sniffedHost))
                         record.Host = sniffedHost;
                     else if (flow.DnsHint is not null)
@@ -206,15 +232,35 @@ public sealed class LocalRelayServer : IDisposable
                     record.Status = "Error";
                     record.ErrorDetail = ex.Message;
                 }
-                _log($"[Relay:{record?.ProxyName ?? proxyCfg.Name}] {flow.ProcessName} -> {flow.OrigDstIp}:{flow.OrigDstPort} error: {ex.Message}");
+                _log($"[Relay:{record?.ProxyName ?? proxyCfg?.Name ?? "Host policy"}] {flow.ProcessName} -> {flow.OrigDstIp}:{flow.OrigDstPort} error: {ex.Message}");
             }
         }
+    }
+
+    private static async Task RelayDirectAsync(Stream client, Socket fromApp, TrackedFlow flow,
+        ReadOnlyMemory<byte> firstBytes, CancellationToken ct)
+    {
+        // A host can only be classified after the application has connected to
+        // the local relay. Direct means no upstream proxy and no DNS substitution.
+        using var socket = new Socket(flow.OrigDstIp.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            timeout.CancelAfter(TimeSpan.FromSeconds(10));
+            await socket.ConnectAsync(flow.OrigDstIp, flow.OrigDstPort, timeout.Token).ConfigureAwait(false);
+        }
+        using var direct = new NetworkStream(socket);
+        if (!firstBytes.IsEmpty) await direct.WriteAsync(firstBytes, ct).ConfigureAwait(false);
+        await PumpBidirectionalAsync(client, direct, fromApp, socket, null, ct).ConfigureAwait(false);
     }
 
     internal static string ResolveConnectTarget(string? sniffedHost, TrackedFlow flow, bool allowDnsFallback)
     {
         if (!string.IsNullOrEmpty(sniffedHost))
-            return sniffedHost;
+        {
+            // A numeric HTTP authority is not a DNS name. Keep the application's
+            // original destination even when the HTTP header names a different IP.
+            return IPAddress.TryParse(sniffedHost, out _) ? flow.OrigDstIp.ToString() : sniffedHost;
+        }
 
         if (allowDnsFallback && flow.DnsHint is { IsSharedMultiDomainIp: false } hint && !string.IsNullOrEmpty(hint.Domain))
             return hint.Domain;

@@ -3,11 +3,12 @@ using System.Text.Json.Serialization;
 namespace PidRoute.Core.Routing;
 
 [JsonConverter(typeof(JsonStringEnumConverter))]
-internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address, Transport, Launcher }
+internal enum RuleCheck { Match, Disabled, NoChildren, Port, Address, Transport, Launcher, Domain, NoHost }
 
 internal sealed record RuleTraceStep(int Position, string RuleId, string RuleName, string Program, RuleCheck Check);
 
-internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, string? Address, int Port, bool IsUdp = false);
+internal sealed record RoutePreviewRequest(string? Program, string[]? Parents, string? Address, int Port, bool IsUdp = false,
+    string? Host = null);
 
 /// <summary>
 /// A read-only explanation based solely on supplied process names/paths and the current profile.
@@ -47,7 +48,14 @@ internal sealed record RoutePreview(
             };
         }
 
-        var target = new ConnectionTarget(address, (ushort)request.Port, request.IsUdp);
+        string? host = null;
+        if (!string.IsNullOrWhiteSpace(request.Host))
+        {
+            if (request.IsUdp || !DomainFilter.TryNormalize(request.Host.Trim(), out var canonical))
+            { error = "Host"; return null; }
+            if (settings.SniffTlsSni) host = canonical;
+        }
+        var target = new ConnectionTarget(address, (ushort)request.Port, request.IsUdp, host);
         if (bypass(target) is { } reason)
             return new(RuleAction.Direct, reason, null, null, []);
 
