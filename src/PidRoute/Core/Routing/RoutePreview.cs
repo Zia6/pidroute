@@ -22,7 +22,7 @@ internal sealed record RoutePreview(
     internal string? PrimaryProxyId { get; init; }
 
     public static RoutePreview? TryCreate(RoutePreviewRequest request, AppSettings settings,
-        Func<ConnectionTarget, string?> bypass, out string? error)
+        Func<ConnectionTarget, string?> bypass, out string? error, bool includeTrace = true)
     {
         error = null;
         if (request.Port is < 1 or > 65535) { error = "Port"; return null; }
@@ -62,9 +62,12 @@ internal sealed record RoutePreview(
         if (bypass(target) is { } reason)
             return new(RuleAction.Direct, reason, null, null, []);
 
-        var steps = new List<RuleTraceStep>();
+        // Batch checks only need the decision. Avoid allocating one trace row
+        // per examined rule when comparing dozens of cases against a large profile.
+        List<RuleTraceStep>? trace = includeTrace ? [] : null;
         var evaluation = ProcessRuleMatcher.EvaluateCore(chain[0].Pid, settings.ActiveRules,
-            id => chain[id - 100], 0, null, target, steps);
+            id => chain[id - 100], 0, null, target, trace);
+        IReadOnlyList<RuleTraceStep> steps = trace is null ? [] : trace;
         if (evaluation.MatchedRule is not { } rule)
             return new(RuleAction.Direct, "Default", null, null, steps);
 

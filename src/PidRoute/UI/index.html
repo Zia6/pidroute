@@ -2379,8 +2379,10 @@
         </div>
         <div id="rmPosition" class="rule-hint"></div>
         <div id="ruleSaveError" role="alert"></div>
+        <section id="draftImpact" role="status" aria-live="polite" hidden></section>
       </div>
       <div class="modal-foot">
+        <button type="button" class="btn" id="rmImpact" data-i18n="impactBtn" onclick="saveRuleModal(true)" hidden></button>
         <button class="btn" data-i18n="cancel" onclick="closeModal('ruleModal')">取消</button>
         <button class="btn btn-primary" id="rmSave" data-i18n="saveRule" onclick="saveRuleModal()">保存规则</button>
       </div>
@@ -2821,6 +2823,11 @@
       running: '应用分流已开启', paused: '应用分流已暂停', uac: '开启分流（需管理员权限）',
       uacWhy: '开启分流需要管理员权限。现在可以编辑规则、模拟连接和下载更新。',
       uacStopped: '分流未开启，仍可编辑规则和检查更新。', engineOff: '暂停分流', engineOn: '开启分流',
+      impactBtn: '预览影响', impactSummary: '自测通过 · 当前 {before}/{total} → 保存后 {after}/{total}',
+      impactSame: '这次修改不会改变已保存场景的分流结果。', impactChange: '{count} 条分流结果有变化', impactBrokenCount: '{count} 条将偏离预期', impactFixedCount: '{count} 条将恢复预期',
+      impactRegression: '将偏离预期', impactFixed: '将恢复预期', impactDifferent: '分流结果有变化，仍与预期不符',
+      impactBefore: '现在', impactAfter: '保存后', impactSameName: '两个主代理名称相同，实际是不同的节点。',
+      impactScope: '尚未保存。这里只比较当前方案里已保存的自测，不建立真实连接。',
       checksTitle: '规则自测', checksRun: '重新检查', checksSave: '保存为预期', checksSaved: '已保存',
       checksPrivacy: '点击后，程序路径、启动来源和目标会保存在本机配置及备份中。导出方案不会带上这些内容。',
       checksScope: '只比较分流方式和主代理，不测试连通性或备用代理。每个方案最多保存 64 条。',
@@ -3039,6 +3046,11 @@
       running: 'Routing Active', paused: 'Engine Paused', uac: 'Start routing as admin',
       uacWhy: 'Routing needs administrator access. You can edit rules, preview routes and download updates now.',
       uacStopped: 'Routing stayed off. You can still manage rules and check for updates.', engineOff: 'Pause routing', engineOn: 'Start routing',
+      impactBtn: 'Preview impact', impactSummary: 'Passing checks · Now {before}/{total} → After saving {after}/{total}',
+      impactSame: 'All saved routes would stay the same.', impactChange: 'Changed routes {count}', impactBrokenCount: 'Newly failing {count}', impactFixedCount: 'Fixed {count}',
+      impactRegression: 'Would stop passing', impactFixed: 'Would pass again', impactDifferent: 'Changed but still unexpected',
+      impactBefore: 'Now', impactAfter: 'After saving', impactSameName: 'These primary proxies have the same name but different identities.',
+      impactScope: 'Unsaved preview of this profile’s saved checks only. No connections are made.',
       checksTitle: 'Route checks', checksRun: 'Run again', checksSave: 'Save expectation', checksSaved: 'Saved',
       checksPrivacy: 'Saving adds program paths, launchers and targets to local settings and backups. Profile exports exclude them.',
       checksScope: 'Compares routing actions and primary proxies only. Does not test connectivity or backups. Up to 64 checks per profile.',
@@ -3130,7 +3142,6 @@
   let pendingDeleteProxyId = null;
   let modalProto = 'Http';
   let proxyProbeRevision = 0;
-  let editingRuleIdx = null;
   let ruleEditorContext = null;
   let editingRuleIcon = null;
   let editingRuleScope = 'ExactPath';
@@ -3251,6 +3262,10 @@
 
   function closeModal(id) {
     document.getElementById(id).classList.remove('open');
+    if (id === 'ruleModal') {
+      ruleImpact.clear();
+      ruleEditorContext = null;
+    }
     if (id === 'proxyModal') {
       proxyProbeRevision++;
       document.getElementById('pxPass').value = '';
@@ -3322,6 +3337,7 @@
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
     routeCheckView.applyState(st, changedProfile);
+    ruleImpact.update(st);
     if (changedProfile) localProxyPicker.close();
     if (changedProfile) {
       document.getElementById('ruleSearchInput').value = '';
@@ -4382,7 +4398,7 @@
     if (!picked?.picked || ruleEditorContext !== context) return;
     const input = document.getElementById('rmLauncher');
     input.value = picked.executablePath;
-    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
   async function pickPreviewProgram() {
@@ -5102,6 +5118,7 @@
   }
 
   function selectRuleScope(scope) {
+    ruleImpact.clear();
     editingRuleScope = scope;
     document.querySelectorAll('#rmScopeSeg .seg-opt').forEach(b => {
       b.classList.toggle('selected', b.dataset.scope === scope);
@@ -5113,6 +5130,7 @@
   }
 
   function setRuleSpawn(enabled) {
+    ruleImpact.clear();
     const toggle = document.getElementById('rmSpawnSwitch');
     toggle.classList.toggle('on', enabled);
     toggle.setAttribute('aria-checked', String(enabled));
@@ -5146,10 +5164,16 @@
   }
 
   function openRuleModal(idx, duplicate = false) {
+    ruleImpact.clear();
+    document.getElementById('rmSave').disabled = false;
+    document.getElementById('rmImpact').disabled = false;
     const profile = getActiveProfile();
     const source = idx === null ? null : profile.rules[idx];
-    editingRuleIdx = duplicate ? null : idx;
-    ruleEditorContext = { profileId: profile.id, sourceId: source?.id, index: idx ?? 0, source: JSON.stringify(source) };
+    const insert = duplicate || idx === null;
+    ruleEditorContext = {
+      profileId: profile.id, index: idx ?? 0, source: JSON.stringify(source), hasSource: idx !== null,
+      insert, ruleId: insert ? 'rule-' + crypto.randomUUID() : source.id
+    };
     document.getElementById('rmTransport').value = source?.transport || 'Tcp';
     document.getElementById('rmLauncher').value = source?.launcher || '';
     document.getElementById('rmLauncherGroup').open = !!source?.launcher;
@@ -5192,8 +5216,9 @@
   }
 
   async function browseExeIntoRuleModal() {
+    const context = ruleEditorContext;
     const res = await rpc('pickExe');
-    if (!res || !res.picked) return;
+    if (!res?.picked || !context || context !== ruleEditorContext) return;
     if (!document.getElementById('rmName').value) document.getElementById('rmName').value = res.displayName;
     document.getElementById('rmProc').value = res.processName;
     document.getElementById('rmExe').value = res.executablePath;
@@ -5202,10 +5227,11 @@
     selectRuleScope('ExactPath');
   }
 
-  async function saveRuleModal() {
+  async function saveRuleModal(previewOnly = false) {
     const context = ruleEditorContext;
+    if (!context || context.pending) return;
     const rules = getActiveProfile().rules;
-    const source = context.sourceId ? rules[context.index] : null;
+    const source = context.hasSource ? rules[context.index] : null;
     if (getActiveProfile().id !== context.profileId || JSON.stringify(source) !== context.source) {
       showToast(t('changedRule'), 'warning');
       return;
@@ -5224,7 +5250,7 @@
     }
     const derivedProc = proc || (exe ? exe.split('\\').pop() : (dir ? dir.split('\\').pop() : 'rule'));
     const item = {
-      id: editingRuleIdx !== null ? getActiveProfile().rules[editingRuleIdx].id : ('rule-' + Date.now()),
+      id: context.ruleId,
       displayName: document.getElementById('rmName').value.trim() || derivedProc || 'Custom Rule',
       matchScope: editingRuleScope,
       processName: derivedProc,
@@ -5244,15 +5270,28 @@
 
     // Save a draft. On validation or disk failure the user can fix it without losing form input.
     const draft = structuredClone(appState.settings);
-    draft.profiles.find(p => p.id === context.profileId).rules.splice(context.index, editingRuleIdx === null ? 0 : 1, item);
+    const proposed = draft.profiles.find(p => p.id === context.profileId).rules;
+    proposed.splice(context.index, context.insert ? 0 : 1, item);
     const save = document.getElementById('rmSave');
+    const preview = document.getElementById('rmImpact');
     const error = document.getElementById('ruleSaveError');
-    save.disabled = true;
+    const revision = appState.revision;
+    const token = previewOnly ? ruleImpact.start(revision) : null;
+    error.textContent = '';
+    context.pending = save.disabled = preview.disabled = true;
     try {
-      const res = await rpc('saveSettings', { settings: draft });
-      if (res?.state) applyFullState(res.state);
+      const res = previewOnly
+        ? await rpc('previewRuleImpact', { profileId: context.profileId, revision, rules: proposed })
+        : await rpc('saveSettings', { settings: draft, expectedRevision: revision });
+      if (previewOnly && (!ruleImpact.current(token) || revision !== appState.revision)) return;
+      if (res?.state && appState.revision === revision) applyFullState(res.state);
       if (context !== ruleEditorContext) return;
-      if (res?.ok) { closeModal('ruleModal'); return; }
+      if (res?.ok) {
+        if (!previewOnly) closeModal('ruleModal');
+        else if (res.revision === revision) ruleImpact.show(res.impact);
+        else error.textContent = t('changedRule');
+        return;
+      }
       if (res?.invalidField) {
         const ports = res.invalidField === 'targetPorts';
         const launcher = res.invalidField === 'launcher';
@@ -5269,7 +5308,10 @@
         error.textContent = res?.error || t('changedRule');
       }
       error.scrollIntoView({ block: 'nearest' });
-    } finally { save.disabled = false; }
+    } finally {
+      context.pending = false;
+      if (context === ruleEditorContext) save.disabled = preview.disabled = false;
+    }
   }
 
   function invalidateProxyProbe() {

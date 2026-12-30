@@ -135,6 +135,19 @@ async function openRules(t, state, preview = {}, save = { ok: false, error: 'Dis
           queueMicrotask(() => receive({ data: { reqId, data: { ok: true, state: structuredClone(state) } } }));
           return;
         }
+        if (cmd === 'previewRuleImpact') {
+          window.lastDraft = structuredClone(request);
+          const data = request.revision !== state.revision || request.profileId !== state.settings.activeProfileId || state.forceStale
+            ? { ok: false, changed: true, state }
+            : request.rules.some(rule => rule.targetPorts === '0')
+            ? { ok: false, invalidField: 'targetPorts', invalidValue: '0' }
+            : { ok: true, revision: state.revision, impact: state.impact };
+          const response = structuredClone(data);
+          const reply = () => receive({ data: { reqId, data: response } });
+          if (state.holdImpact) window.releaseImpact = reply;
+          else queueMicrotask(reply);
+          return;
+        }
         if (cmd === 'getRouteChecks') {
           const data = structuredClone({ ok: true, revision: state.revision, profileId: state.settings.activeProfileId, rows: checks });
           const reply = () => receive({ data: { reqId, data } });
@@ -1014,7 +1027,7 @@ test('the public feature gallery loads all packaged UI previews in both language
   page.setDefaultTimeout(2500);
   for (const suffix of ['_cn', '']) {
     const views = page.locator('.preview-tab');
-    assert.equal(await views.count(), 5);
+    assert.equal(await views.count(), 6);
     assert.equal(await page.locator('.preview-tabs').evaluate(el => el.scrollWidth <= el.clientWidth + 1 &&
       el.getBoundingClientRect().right <= innerWidth), true);
     for (const tab of await views.all()) {
@@ -1022,6 +1035,7 @@ test('the public feature gallery loads all packaged UI previews in both language
       await tab.click();
       const image = page.locator('#showcaseImg');
       assert.equal(await image.getAttribute('src'), './images/' + name + suffix + '.png');
+      assert.equal(await image.getAttribute('alt'), 'PidRoute · ' + await tab.innerText());
       assert.ok(await image.evaluate(async el => { await el.decode(); return el.naturalWidth; }) >= 880);
     }
     await page.locator('#langBtn').click();
@@ -1485,4 +1499,155 @@ test('first run asks for an endpoint instead of elevation when starting with no 
     assert.equal(await page.evaluate(() => appState.settings.proxies.length), 0);
     assert.equal(await page.evaluate(() => window.writes.length), 0);
   }
+});
+
+function impactFixture() {
+  const state = checksFixture();
+  Object.assign(state.settings.profiles[0].rules[0], { processName: 'git.exe', displayName: 'Git' });
+  state.impact = { total: 2, passingBefore: 1, passingAfter: 1, regressions: 1, fixes: 1, changes: [
+    { index: 1, input: state.checkFixtures[0].input, kind: 'Fixed', expected: 'Direct',
+      before: { action: 'Proxy', proxy: 'Work', status: 'ChangedAction' }, after: { action: 'Direct', status: 'Match' } },
+    { index: 2, input: state.checkFixtures[1].input, kind: 'Regression', expected: 'Block',
+      before: { action: 'Block', status: 'Match' }, after: { action: 'Direct', status: 'ChangedAction' } }
+  ] };
+  return state;
+}
+
+test('rule impact is hidden in a profile with no saved checks', async t => {
+  const page = await openRules(t, fixture());
+  await page.evaluate(() => openRuleModal(null));
+  assert.equal(await page.locator('#rmImpact').isVisible(), false);
+  assert.equal(await page.locator('#rmSave').isEnabled(), true);
+  assert.equal(await page.evaluate(() => window.lastDraft), undefined);
+});
+
+test('rule impact reports a regression and a fix even when totals tie, saving only on request', async t => {
+  const page = await openRules(t, impactFixture());
+  await page.evaluate(() => openRuleModal(0));
+  await page.locator('#rmAction').selectOption('Direct');
+  await page.locator('#rmImpact').click();
+  const panel = page.locator('#draftImpact');
+  await panel.waitFor();
+  assert.match(await panel.innerText(), /当前 1\/2 → 保存后 1\/2/);
+  const fixed = await panel.locator('[data-kind=Fixed]').innerText();
+  assert.match(fixed, /Code.exe → pwsh.exe → git.exe/);
+  assert.match(fixed, /TCP · work.example · \[2001:db8::4\]:9443/);
+  assert.match(fixed, /Work/);
+  assert.match(await panel.locator('[data-kind=Regression]').innerText(), /#2 · 将偏离预期[\s\S]*updater.exe[\s\S]*UDP/);
+  const draft = await page.evaluate(() => window.lastDraft);
+  assert.equal(draft.revision, 'r1');
+  assert.equal(draft.profileId, 'dev');
+  assert.equal(draft.settings, undefined);
+  assert.equal(draft.rules[0].action, 'Direct');
+  assert.deepEqual(await page.evaluate(() => [writes.length, getActiveProfile().rules[0].action]), [0, 'Proxy']);
+  await page.locator('#rmSave').click();
+  await page.locator('#ruleModal').waitFor({ state: 'hidden' });
+  const [write] = await page.evaluate(() => writes);
+  assert.equal(write.expectedRevision, 'r1');
+  assert.deepEqual(write.settings.profiles[0].rules, draft.rules);
+  assert.equal(await panel.innerHTML(), '');
+});
+
+test('rule impact reuses the exact insertion position and identity of a copied draft', async t => {
+  const state = impactFixture();
+  Object.assign(state.impact, { changes: [], fixes: 0, regressions: 0 });
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(0, true));
+  await page.locator('#rmImpact').click();
+  await page.locator('#draftImpact').waitFor();
+  assert.match(await page.locator('#draftImpact').innerText(), /不会改变/);
+  const rules = await page.evaluate(() => lastDraft.rules);
+  assert.equal(rules.length, 4);
+  assert.notEqual(rules[0].id, 'ide');
+  assert.equal(rules[1].id, 'ide');
+  await page.locator('#rmSave').click();
+  assert.deepEqual(await page.evaluate(() => writes[0].settings.profiles[0].rules), rules);
+});
+
+test('rule impact keeps an invalid draft editable and drops stale results after a switch and text edits', async t => {
+  const page = await openRules(t, impactFixture());
+  await page.evaluate(() => openRuleModal(0));
+  await page.locator('#rmTargets summary').click();
+  const port = page.locator('#rmPorts');
+  await port.fill('0');
+  await page.locator('#rmImpact').click();
+  assert.equal(await port.getAttribute('aria-invalid'), 'true');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'rmPorts');
+  await port.fill('443');
+  const panel = page.locator('#draftImpact');
+  await page.locator('#rmImpact').click();
+  await panel.waitFor();
+  await page.locator('#rmSpawnSwitch').click();
+  assert.equal(await panel.innerHTML(), '');
+  await page.locator('#rmImpact').click();
+  assert.equal(await page.evaluate(() => lastDraft.rules[0].includeSpawned), false);
+  await port.fill('8443');
+  assert.equal(await panel.isVisible(), false);
+  await page.locator('#ruleModal [data-i18n="cancel"]').click();
+  assert.equal(await page.evaluate(() => writes.length), 0);
+});
+
+for (const action of ['edit', 'close', 'switch', 'update']) {
+  test('rule impact discards a held result after ' + action, async t => {
+    const page = await openRules(t, { ...impactFixture(), appVersion: 'test', holdImpact: true });
+    await page.evaluate(() => openRuleModal(0));
+    await page.locator('#rmImpact').click();
+    assert.equal(await page.locator('#rmSave').isEnabled(), false);
+    if (action === 'edit') await page.locator('#rmName').fill('New name');
+    await page.evaluate(action => {
+      if (action === 'close') {
+        closeModal('ruleModal');
+        openRuleModal(null);
+      } else if (action === 'switch' || action === 'update') {
+        const next = structuredClone(appState);
+        if (action === 'switch') {
+          next.settings.profiles = [{ id: 'other', name: 'Other', rules: [] }];
+          next.settings.activeProfileId = 'other';
+          next.routeCheckCount = 0;
+        }
+        next.revision = 'r2';
+        applyFullState(next);
+      }
+      window.releaseImpact();
+    }, action);
+    assert.equal(await page.locator('#draftImpact').innerHTML(), '');
+    if (action === 'switch') {
+      assert.equal(await page.locator('#rmImpact').isVisible(), false);
+      await page.evaluate(() => saveRuleModal());
+    } else assert.equal(await page.locator('#rmSave').isEnabled(), true);
+    assert.equal(await page.evaluate(() => writes.length), 0);
+  });
+}
+
+test('rule impact displays same-name proxy changes as plain text at minimum window size', async t => {
+  const state = impactFixture();
+  state.settings.language = 'en';
+  const name = '<b>Work</b>';
+  Object.assign(state.impact.changes[0], { kind: 'Different', expected: 'Proxy', expectedProxy: 'Home',
+    before: { action: 'Proxy', proxy: name, status: 'ChangedProxy' },
+    after: { action: 'Proxy', proxy: name, status: 'ChangedProxy' } });
+  state.impact.changes[0].input.program = 'C:\\' + 'very-long-'.repeat(90) + 'git.exe';
+  const page = await openRules(t, state);
+  await page.evaluate(() => openRuleModal(0));
+  await page.getByRole('button', { name: 'Preview impact' }).click();
+  await page.locator('#draftImpact').waitFor();
+  const text = await page.locator('#draftImpact').innerText();
+  assert.match(text, /same name but different/);
+  assert.match(text, /<b>Work<\/b>/);
+  assert.equal(await page.locator('#draftImpact b').count(), 0);
+  assert.ok(await page.locator('#ruleModal .modal-content').evaluate(el => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.locator('#ruleModal .modal-foot').evaluate(el => el.getBoundingClientRect().bottom <= innerHeight));
+});
+
+test('rule impact leaves the editor open after native rejection of a stale draft', async t => {
+  const page = await openRules(t, { ...impactFixture(), forceStale: true });
+  await page.evaluate(() => openRuleModal(0));
+  await page.locator('#rmImpact').click();
+  assert.equal(await page.locator('#draftImpact').isVisible(), false);
+  assert.ok(await page.locator('#ruleSaveError').innerText());
+  assert.equal(await page.evaluate(() => writes.length), 0);
+  await page.locator('#rmSave').click();
+  assert.equal(await page.locator('#ruleModal').isVisible(), true);
+  assert.ok(await page.locator('#ruleSaveError').innerText());
+  assert.equal(await page.evaluate(() => writes[0].expectedRevision), 'r1');
 });

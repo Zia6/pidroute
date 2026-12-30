@@ -19,7 +19,11 @@ internal sealed record SavedRouteCheck(
 internal enum RouteCheckStatus { Match, ChangedAction, ChangedProxy, Unavailable, Invalid }
 
 internal sealed record RouteCheckRow(Guid Id, RoutePreviewRequest Input, RuleAction Expected, string? ExpectedProxy,
-    RuleAction? Actual, string? ActualProxy, string? Reason, RouteCheckStatus Status);
+    RuleAction? Actual, string? ActualProxy, string? Reason, RouteCheckStatus Status)
+{
+    [JsonIgnore]
+    internal string? ActualPrimaryId { get; init; }
+}
 
 /// <summary>
 /// Check network outcomes against the current policy. A rule rename or a different
@@ -42,7 +46,7 @@ internal static class RouteChecks
         var rows = new List<RouteCheckRow>();
         foreach (var check in Active(settings))
         {
-            var preview = RoutePreview.TryCreate(check.Input, settings, endpoints.PreviewBypassReason, out _);
+            var preview = RoutePreview.TryCreate(check.Input, settings, endpoints.PreviewBypassReason, out _, includeTrace: false);
             string? expectedProxy = check.Expected == RuleAction.Proxy
                 ? settings.Proxies.FirstOrDefault(p => p.Id == check.ProxyId)?.Name : null;
             var status = preview is null || !Enum.IsDefined(check.Expected) ? RouteCheckStatus.Invalid :
@@ -51,7 +55,7 @@ internal static class RouteChecks
                 check.Expected == RuleAction.Proxy && (expectedProxy is null || preview.PrimaryProxyId != check.ProxyId)
                     ? RouteCheckStatus.ChangedProxy : RouteCheckStatus.Match;
             rows.Add(new(check.Id, check.Input, check.Expected, expectedProxy, preview?.Action,
-                preview?.ProxyName, preview?.Reason, status));
+                preview?.ProxyName, preview?.Reason, status) { ActualPrimaryId = preview?.PrimaryProxyId });
         }
         return rows;
     }
@@ -62,7 +66,7 @@ internal static class RouteChecks
     {
         if (Count(settings) >= PerProfileLimit) return (false, "Limit");
         var endpoints = new DirectEndpoints(settings);
-        var preview = RoutePreview.TryCreate(request, settings, endpoints.PreviewBypassReason, out _);
+        var preview = RoutePreview.TryCreate(request, settings, endpoints.PreviewBypassReason, out _, includeTrace: false);
         if (preview is null || IsUnavailable(preview)) return (false, "Unavailable");
 
         var input = Canonical(request);

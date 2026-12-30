@@ -444,6 +444,13 @@ public sealed partial class MainForm : Form
                         await using var checks = File.Create(Path.Combine(_screenshotDir, $"route_checks{suffix}.png"));
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, checks);
                         await _webView.CoreWebView2.ExecuteScriptAsync("routeCheckView.close();");
+                        await _webView.CoreWebView2.ExecuteScriptAsync(
+                            "openRuleModal(1); document.getElementById('rmLauncherGroup').open=true; " +
+                            "document.getElementById('rmLauncher').value='Code.exe'; saveRuleModal(true);");
+                        await Task.Delay(320);
+                        await using var impact = File.Create(Path.Combine(_screenshotDir, $"rule_impact{suffix}.png"));
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, impact);
+                        await _webView.CoreWebView2.ExecuteScriptAsync("closeModal('ruleModal');");
                     }
 
                     await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openDiscoverModal();");
@@ -703,6 +710,10 @@ public sealed partial class MainForm : Form
             case "pickProfile":
             case "importProfile":
                 HandleProfileRequest(reqId, cmd, msg);
+                break;
+
+            case "previewRuleImpact":
+                PreviewRuleImpact(reqId, msg);
                 break;
 
             case "getRouteChecks":

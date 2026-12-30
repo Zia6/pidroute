@@ -36,6 +36,8 @@
 
 ## Why PidRoute?
 
+**Send Git through a proxy in VS Code and connect directly in your terminal.** Both can use the same Git executable. Match the launcher, save the two expected routes and check which one a rule edit would affect. [Try three fictional scenarios](./examples/route-checks.settings.json).
+
 When Cursor, Claude Code, or VS Code launches `git`, `node`, or `python`, which network path does that child take? PidRoute lets you inspect the process tree, see which rule applies to each process, and review the scope before setting a program to Direct. These are example workflows, **not a tested compatibility matrix**.
 
 Windows applications and CLI toolchains can ignore System Proxy settings and `HTTP_PROXY` / `HTTPS_PROXY`, opening direct IPv4 or IPv6 TCP sockets instead.
@@ -180,6 +182,12 @@ This offline preview uses the current profile and does not test connectivity. Se
 Git started by an editor may need a proxy while Git from a terminal should connect directly. Use **Preview route** for each launcher. When the result is correct, click **Save expectation**. After reordering rules, changing domains or switching default proxies, choose **Manage → Route checks** to run the whole profile. Select **See why** to trace a result through the current rules.
 
 ![A check catches a terminal Git connection taking an unexpected proxy](./docs/images/route_checks.png)
+
+**Preview a change before you save.** Once this profile has a saved check, choose **Preview impact** when creating, editing or copying a rule. For example, set the launcher of the Git rule above to `Code.exe`. The terminal would go back to Direct while the other two checks keep their routes. Save the rule to apply it or cancel to discard the draft.
+
+![A preview shows terminal Git returning to Direct, bringing the passing count from two to three](./docs/images/rule_impact.png)
+
+The preview only covers saved checks. It makes no connections, writes no settings and leaves active rules alone. Preview again after editing the draft. If you toggle, reorder or delete rules directly in the list, run **Route checks** afterwards.
 
 - Each check compares the routing action and primary proxy ID. A rename passes. Switching to another proxy with the same name is a change. Checks do not test server availability, edits to the same endpoint or backup selection.
 - Saving an expectation records your inputs, including paths, launchers, domains, IPs and ports, in local `settings.json` and potentially its `.bak` backup. Profile copies and exports exclude these checks. Each profile holds up to 64. Deleting the profile removes them from active settings. Older backups may still contain them.

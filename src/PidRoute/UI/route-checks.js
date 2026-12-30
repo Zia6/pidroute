@@ -205,5 +205,71 @@ const routeCheckView = (() => {
   // A close event may be delivered after a rapid reopen. Never clear the new list.
   dialog.addEventListener('close', () => { if (!dialog.open) clearList(); });
   preview.addEventListener('close', () => { if (!preview.open) clearOffer(); });
-  return { open, close, label, updateLabel, applyState, offer, clearOffer };
+  return { open, close, label, updateLabel, applyState, offer, clearOffer, outcome };
+})();
+
+// The user explicitly asks for a what-if comparison. It never calls saveSettings.
+const ruleImpact = (() => {
+  const byId = id => document.getElementById(id);
+  const panel = byId('draftImpact');
+  const trigger = byId('rmImpact');
+  const editor = byId('ruleModal');
+  let generation = 0;
+  let checkedRevision;
+
+  function clear() {
+    generation++;
+    checkedRevision = null;
+    panel.hidden = true;
+    panel.replaceChildren();
+  }
+  function update(st) {
+    trigger.hidden = !st.routeCheckCount;
+    if (checkedRevision && checkedRevision !== st.revision) clear();
+  }
+  function node(tag, text, name = '') {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    element.className = name;
+    return element;
+  }
+  function show(impact) {
+    const headline = t('impactSummary').replaceAll('{total}', impact.total)
+      .replace('{before}', impact.passingBefore).replace('{after}', impact.passingAfter);
+    const info = [
+      t(impact.changes.length ? 'impactChange' : 'impactSame').replace('{count}', impact.changes.length),
+      impact.regressions && t('impactBrokenCount').replace('{count}', impact.regressions),
+      impact.fixes && t('impactFixedCount').replace('{count}', impact.fixes)
+    ].filter(Boolean).join(' · ');
+    panel.replaceChildren(node('strong', headline), node('p', info));
+    for (const change of impact.changes) {
+      const { index, input, kind, expected, expectedProxy, before, after } = change;
+      const line = node('article', '', 'impact-row');
+      line.dataset.kind = kind;
+      const family = [...(input.parents || [])].reverse().concat(input.program).join(' → ');
+      const host = input.address?.includes(':') ? '[' + input.address + ']' : input.address;
+      const destination = [input.isUdp ? 'UDP' : 'TCP', input.host, host + ':' + input.port].filter(Boolean);
+      const from = routeCheckView.outcome(before.action, before.proxy);
+      const to = routeCheckView.outcome(after.action, after.proxy);
+      line.append(node('strong', '#' + index + ' · ' + t('impact' + kind)),
+        node('div', family), node('small', destination.join(' · ')),
+        node('div', t('impactBefore') + ' · ' + from + (before.status === 'Unavailable' ? ' (' + t('checksUnavailable') + ')' : '')),
+        node('div', t('impactAfter') + ' · ' + to + (after.status === 'Unavailable' ? ' (' + t('checksUnavailable') + ')' : '')),
+        node('small', t('checksExpected') + ' · ' + routeCheckView.outcome(expected, expectedProxy)));
+      if (from === to && after.action === 'Proxy') line.append(node('small', t('impactSameName')));
+      panel.append(line);
+    }
+    panel.append(node('small', t('impactScope')));
+    panel.hidden = false;
+    panel.scrollIntoView({ block: 'start' });
+  }
+  function start(revision) {
+    clear();
+    checkedRevision = revision;
+    return generation;
+  }
+  function current(token) { return token === generation && editor.classList.contains('open'); }
+  editor.addEventListener('input', clear);
+  editor.addEventListener('change', clear);
+  return { clear, update, start, current, show };
 })();
