@@ -1,70 +1,97 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>PidRoute — per-app proxy for Windows that follows child processes</title>
-<meta name="description" content="PidRoute (formerly Subflow) — free, open-source Zero-TUN per-app proxy for Windows 10/11 with visual process trees and subprocess inheritance." />
+<title>PidRoute — 只代理指定的应用及其子进程</title>
+<meta name="description" content="PidRoute — Windows 应用级透明代理工具。无需开启系统代理或 TUN 模式，将指定程序与派生子进程的流量交给你配置的 HTTP / SOCKS5 代理。" />
 <link rel="icon" type="image/svg+xml" href="./images/logo.svg" />
 <style>
-  :root {
-    color-scheme: dark;
-    --bg: #09090b;
-    --surface: #121216;
-    --surface-2: #18181d;
-    --border: rgba(255, 255, 255, 0.08);
-    --border-strong: rgba(255, 255, 255, 0.15);
-    --specular: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    --text: #f4f4f5;
-    --text-2: #a1a1aa;
-    --text-3: #71717a;
-    --emerald: #10b981;
+  :root,
+  [data-theme="light"] {
+    color-scheme: light;
+    --bg: #fbfcfe;
+    --surface: #ffffff;
+    --surface-tonal: #f3f5f9;
+    --surface-hover: #eaeef5;
+    --nav-bg: rgba(251, 252, 254, 0.84);
+    --line: rgba(15, 23, 42, 0.08);
+    --line-strong: rgba(15, 23, 42, 0.14);
+    --ink: #111827;
+    --ink-2: #4b5563;
+    --ink-3: #6b7280;
+    --brand: #0b57d0;
+    --brand-hover: #0842a0;
+    --brand-soft: #e8f0fe;
+    --brand-ink: #0b57d0;
+    --direct-soft: #e6f4ea;
+    --direct-ink: #137333;
+    --block-soft: #fce8e6;
+    --block-ink: #c5221f;
+    --window-shadow: 0 24px 64px -16px rgba(15, 23, 42, 0.13), 0 4px 16px -4px rgba(15, 23, 42, 0.05);
   }
 
-  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-font-smoothing: antialiased; }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111318;
+    --surface: #181b22;
+    --surface-tonal: #1e222b;
+    --surface-hover: #262b36;
+    --nav-bg: rgba(17, 19, 24, 0.82);
+    --line: rgba(255, 255, 255, 0.08);
+    --line-strong: rgba(255, 255, 255, 0.15);
+    --ink: #f1f3f7;
+    --ink-2: #9ca3af;
+    --ink-3: #6b7280;
+    --brand: #8ab4f8;
+    --brand-hover: #aecbfa;
+    --brand-soft: rgba(138, 180, 248, 0.15);
+    --brand-ink: #8ab4f8;
+    --direct-soft: rgba(129, 201, 149, 0.15);
+    --direct-ink: #81c995;
+    --block-soft: rgba(242, 139, 130, 0.15);
+    --block-ink: #f28b82;
+    --window-shadow: 0 28px 72px -12px rgba(0, 0, 0, 0.65);
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-font-smoothing: antialiased;
+  }
 
   html { scroll-behavior: smooth; }
 
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable Display", "Segoe UI", "Inter", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Plus Jakarta Sans", "Segoe UI Variable Display", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", sans-serif;
     background: var(--bg);
-    color: var(--text);
+    color: var(--ink);
     line-height: 1.6;
-    overflow-x: hidden;
-  }
-
-  /* Subtle top spotlight without neon clutter */
-  body::before {
-    content: "";
-    position: fixed;
-    top: -220px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 920px;
-    height: 440px;
-    background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.055), transparent 70%);
-    pointer-events: none;
-    z-index: 0;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   a { color: inherit; text-decoration: none; }
 
-  .container {
-    max-width: 1120px;
-    margin: 0 auto;
-    padding: 0 24px;
-    position: relative;
-    z-index: 1;
+  .mono {
+    font-family: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Consolas, monospace;
   }
 
-  /* Navbar */
+  .container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Navigation */
   .nav-wrap {
     position: sticky;
     top: 0;
-    z-index: 50;
-    background: rgba(9, 9, 11, 0.78);
-    backdrop-filter: blur(18px);
-    border-bottom: 1px solid var(--border);
+    z-index: 40;
+    background: var(--nav-bg);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border-bottom: 1px solid var(--line);
   }
 
   .nav {
@@ -75,546 +102,783 @@
   }
 
   .nav-brand {
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 11px;
+    gap: 10px;
     font-weight: 650;
     font-size: 16px;
     letter-spacing: -0.02em;
   }
-  .nav-brand img { width: 30px; height: 30px; border-radius: 7px; }
+
+  .nav-brand img {
+    width: 28px;
+    height: 28px;
+    border-radius: 7px;
+  }
 
   .nav-links {
     display: flex;
     align-items: center;
-    gap: 24px;
+    gap: 28px;
     font-size: 13.5px;
-    color: var(--text-2);
+    color: var(--ink-2);
   }
-  .nav-links a:hover { color: var(--text); }
 
-  .nav-right {
+  .nav-links a:hover { color: var(--ink); }
+
+  .nav-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .chip-btn {
+  .pill-action {
     height: 32px;
-    padding: 0 11px;
-    border-radius: 8px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    box-shadow: var(--specular);
-    color: var(--text-2);
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--ink-2);
     font-size: 12.5px;
-    font-weight: 550;
+    font-weight: 500;
     cursor: pointer;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
-  .chip-btn:hover {
-    border-color: var(--border-strong);
-    color: var(--text);
-    background: var(--surface-2);
+
+  .pill-action:hover {
+    background: var(--surface-tonal);
+    color: var(--ink);
+    border-color: var(--line-strong);
+  }
+
+  .pill-action svg {
+    width: 15px;
+    height: 15px;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    fill: none;
   }
 
   /* Hero */
   .hero {
-    padding: 76px 0 44px;
+    padding: 76px 0 40px;
     text-align: center;
   }
 
-  .release-pill {
+  .hero-eyebrow {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 13px;
+    padding: 5px 14px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--surface);
-    box-shadow: var(--specular);
-    font-size: 12px;
-    color: var(--text-2);
-    margin-bottom: 24px;
-  }
-  .release-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--emerald);
-    box-shadow: 0 0 10px var(--emerald);
+    background: var(--surface-tonal);
+    color: var(--ink-2);
+    font-size: 12.5px;
+    font-weight: 500;
+    margin-bottom: 22px;
   }
 
   .hero h1 {
-    font-size: clamp(34px, 5.2vw, 56px);
-    font-weight: 750;
-    line-height: 1.12;
-    letter-spacing: -0.035em;
-    max-width: 820px;
+    font-size: clamp(32px, 4.8vw, 52px);
+    font-weight: 720;
+    line-height: 1.14;
+    letter-spacing: -0.032em;
+    max-width: 780px;
     margin: 0 auto;
-    background: linear-gradient(180deg, #ffffff 30%, #a1a1aa 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    color: var(--ink);
   }
 
-  .hero p.lead {
-    margin: 20px auto 0;
-    max-width: 660px;
+  .hero-sub {
+    margin: 18px auto 0;
+    max-width: 620px;
     font-size: 16.5px;
-    color: var(--text-2);
+    color: var(--ink-2);
     line-height: 1.65;
   }
 
-  .cta-row {
-    margin-top: 34px;
+  .cta-group {
+    margin-top: 32px;
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 14px;
+    gap: 12px;
     flex-wrap: wrap;
   }
 
-  .btn-download {
-    height: 48px;
+  .btn-primary {
+    height: 46px;
     padding: 0 24px;
-    border-radius: 11px;
-    background: #f4f4f5;
-    color: #09090b;
+    border-radius: 999px;
+    background: var(--brand);
+    color: #ffffff;
     font-size: 14.5px;
-    font-weight: 650;
+    font-weight: 600;
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    box-shadow: 0 10px 30px rgba(255, 255, 255, 0.12);
-    transition: transform 0.15s ease, background 0.15s ease;
+    gap: 9px;
+    transition: background-color 0.15s ease, transform 0.15s ease;
   }
-  .btn-download:hover {
-    background: #ffffff;
+
+  [data-theme="dark"] .btn-primary {
+    color: #0b1220;
+  }
+
+  .btn-primary:hover {
+    background: var(--brand-hover);
     transform: translateY(-1px);
   }
-  .btn-download svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 2; fill: none; }
 
-  .btn-secondary {
-    height: 48px;
+  .btn-primary svg {
+    width: 17px;
+    height: 17px;
+    stroke: currentColor;
+    stroke-width: 2;
+    fill: none;
+  }
+
+  .btn-tonal {
+    height: 46px;
     padding: 0 20px;
-    border-radius: 11px;
-    background: var(--surface);
-    border: 1px solid var(--border-strong);
-    box-shadow: var(--specular);
-    color: var(--text);
+    border-radius: 999px;
+    background: var(--surface-tonal);
+    color: var(--ink);
     font-size: 14px;
     font-weight: 550;
     display: inline-flex;
     align-items: center;
-    gap: 9px;
-    transition: all 0.15s ease;
+    gap: 8px;
+    transition: background-color 0.15s ease;
   }
-  .btn-secondary:hover {
-    background: var(--surface-2);
-    border-color: rgba(255, 255, 255, 0.25);
-  }
-  .btn-secondary svg { width: 17px; height: 17px; fill: currentColor; }
 
-  .meta-note {
+  .btn-tonal:hover {
+    background: var(--surface-hover);
+  }
+
+  .hero-meta {
     margin-top: 14px;
-    font-size: 12px;
-    color: var(--text-3);
-    font-family: "Cascadia Mono", "JetBrains Mono", Consolas, monospace;
-  }
-
-  /* Interactive Screenshot Showcase */
-  .showcase {
-    margin-top: 40px;
-  }
-
-  .preview-tabs {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    max-width: 100%;
-    padding: 4px;
-    border-radius: 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    margin-bottom: 18px;
-    gap: 4px;
-  }
-
-  .preview-tab {
-    padding: 6px 14px;
-    border-radius: 7px;
     font-size: 12.5px;
-    font-weight: 550;
-    color: var(--text-3);
-    cursor: pointer;
-    border: none;
-    background: transparent;
-    transition: all 0.15s ease;
-  }
-  .preview-tab:hover { color: var(--text-2); }
-  .preview-tab.active {
-    background: var(--surface-2);
-    color: var(--text);
-    box-shadow: var(--specular);
-  }
-
-  .window-frame {
-    border-radius: 16px;
-    border: 1px solid var(--border-strong);
-    background: var(--surface);
-    padding: 6px;
-    box-shadow: 0 30px 90px rgba(0, 0, 0, 0.75);
-  }
-  .window-frame img {
-    width: 100%;
-    display: block;
-    border-radius: 11px;
-  }
-
-  /* Bento Feature Grid */
-  .section {
-    padding: 84px 0 20px;
-  }
-  .section-head {
-    text-align: center;
-    margin-bottom: 42px;
-  }
-  .section-head h2 {
-    font-size: 28px;
-    font-weight: 700;
-    letter-spacing: -0.025em;
-  }
-  .section-head p {
-    color: var(--text-2);
-    font-size: 15px;
-    margin-top: 8px;
-  }
-
-  .bento-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-  @media (max-width: 860px) {
-    .bento-grid { grid-template-columns: 1fr; }
-    .nav-links { display: none; }
-  }
-
-  .bento-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--specular);
-    border-radius: 14px;
-    padding: 22px;
-    transition: border-color 0.18s ease, background 0.18s ease;
-  }
-  .bento-card:hover {
-    border-color: var(--border-strong);
-    background: var(--surface-2);
-  }
-  .bento-icon {
-    width: 36px;
-    height: 36px;
-    border-radius: 9px;
-    background: rgba(255, 255, 255, 0.045);
-    border: 1px solid var(--border);
+    color: var(--ink-3);
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-bottom: 15px;
-    color: var(--text);
-  }
-  .bento-icon svg { width: 18px; height: 18px; stroke: currentColor; stroke-width: 1.75; fill: none; }
-  .bento-card h3 {
-    font-size: 15.5px;
-    font-weight: 650;
-    margin-bottom: 7px;
-  }
-  .bento-card p {
-    font-size: 13.5px;
-    color: var(--text-2);
-    line-height: 1.6;
+    gap: 8px;
+    flex-wrap: wrap;
   }
 
-  /* Comparison Table */
-  .compare-wrap {
+  .hero-meta a,
+  .sha-toggle {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: none;
+    border: none;
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .sha-box {
+    display: none;
+    margin: 8px auto 0;
+    max-width: 620px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--surface-tonal);
+    color: var(--ink-2);
+    font-size: 11.5px;
+    word-break: break-all;
+  }
+
+  .sha-box.open { display: inline-block; }
+
+  /* Product Showcase */
+  .showcase {
+    margin-top: 44px;
+  }
+
+  .tab-bar {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: var(--surface-tonal);
+    margin-bottom: 20px;
+  }
+
+  .tab-btn {
+    padding: 6px 15px;
+    border-radius: 999px;
+    border: none;
+    background: transparent;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 550;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .tab-btn:hover { color: var(--ink); }
+
+  .tab-btn.active {
     background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--specular);
-    border-radius: 14px;
-    overflow-x: auto;
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
   }
-  table { width: 100%; border-collapse: collapse; min-width: 640px; font-size: 13.5px; }
-  th, td { padding: 13px 18px; text-align: left; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
-  th { font-size: 12px; color: var(--text-3); font-weight: 600; background: rgba(255, 255, 255, 0.02); }
-  tr:last-child td { border-bottom: none; }
-  .yes { color: #34d399; font-weight: 600; }
-  .no { color: var(--text-3); }
 
-  /* Quick Start Steps */
-  .steps-grid {
+  .window-stage {
+    border-radius: 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    box-shadow: var(--window-shadow);
+    overflow: hidden;
+  }
+
+  .window-stage img {
+    width: 100%;
+    display: block;
+  }
+
+  /* Section Shared */
+  .section {
+    padding: 88px 0 0;
+  }
+
+  .section-header {
+    max-width: 640px;
+    margin-bottom: 36px;
+  }
+
+  .section-header h2 {
+    font-size: clamp(24px, 3.2vw, 32px);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
+  }
+
+  .section-header p {
+    margin-top: 10px;
+    font-size: 15.5px;
+    color: var(--ink-2);
+  }
+
+  /* Visual Path Diagram (Antify-inspired "Different Apps, Different Paths") */
+  .route-board {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 8px 24px;
+  }
+
+  .route-row {
+    display: grid;
+    grid-template-columns: minmax(220px, 1.35fr) 36px minmax(170px, 1fr) 36px minmax(130px, 0.85fr);
+    align-items: center;
+    gap: 12px;
+    padding: 18px 4px;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .route-row:last-child { border-bottom: none; }
+
+  .route-app {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .route-app-main {
+    font-size: 14.5px;
+    font-weight: 620;
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .route-app-sub {
+    font-size: 12.5px;
+    color: var(--ink-3);
+  }
+
+  .route-arrow {
+    color: var(--ink-3);
+    text-align: center;
+    font-size: 14px;
+    user-select: none;
+  }
+
+  .route-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 13px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .route-badge.proxy {
+    background: var(--brand-soft);
+    color: var(--brand-ink);
+  }
+
+  .route-badge.direct {
+    background: var(--direct-soft);
+    color: var(--direct-ink);
+  }
+
+  .route-badge.block {
+    background: var(--block-soft);
+    color: var(--block-ink);
+  }
+
+  .route-proto {
+    font-size: 11.5px;
+    font-weight: 500;
+    opacity: 0.82;
+  }
+
+  .route-dest {
+    font-size: 13.5px;
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+
+  .board-note {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--ink-3);
+  }
+
+  /* 2x2 Calm Feature Pillars */
+  .pillars-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+
+  .pillar {
+    background: var(--surface-tonal);
+    border-radius: 18px;
+    padding: 28px 30px;
+  }
+
+  .pillar h3 {
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    margin-bottom: 10px;
+  }
+
+  .pillar p {
+    font-size: 14.5px;
+    color: var(--ink-2);
+    line-height: 1.68;
+  }
+
+  /* 3-Step Workflow */
+  .steps-row {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
+    gap: 20px;
   }
-  @media (max-width: 860px) { .steps-grid { grid-template-columns: 1fr; } }
-  .step-card {
+
+  .step-item {
     background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 20px 22px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 26px;
   }
-  .step-num {
-    font-family: "Cascadia Mono", Consolas, monospace;
-    font-size: 11.5px;
-    color: var(--emerald);
+
+  .step-index {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--brand-ink);
+    margin-bottom: 12px;
+    letter-spacing: 0.04em;
+  }
+
+  .step-item h3 {
+    font-size: 16px;
+    font-weight: 650;
     margin-bottom: 8px;
   }
-  .step-card h4 { font-size: 15px; margin-bottom: 6px; }
-  .step-card p { font-size: 13.5px; color: var(--text-2); }
 
-  /* Footer */
-  footer {
-    margin-top: 84px;
-    padding: 28px 0 40px;
-    border-top: 1px solid var(--border);
-    color: var(--text-3);
-    font-size: 13px;
+  .step-item p {
+    font-size: 14px;
+    color: var(--ink-2);
+    line-height: 1.62;
   }
-  .footer-inner {
+
+  /* "Before You Begin" Strip */
+  .prereq-box {
+    margin-top: 24px;
+    background: var(--surface-tonal);
+    border-radius: 16px;
+    padding: 24px 28px;
+  }
+
+  .prereq-title {
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink-2);
+    margin-bottom: 16px;
+  }
+
+  .prereq-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+
+  .prereq-col dt {
+    font-size: 13.5px;
+    font-weight: 650;
+    color: var(--ink);
+    margin-bottom: 4px;
+  }
+
+  .prereq-col dd {
+    font-size: 13.5px;
+    color: var(--ink-2);
+    line-height: 1.58;
+  }
+
+  /* Closing Download Band */
+  .closing-band {
+    margin-top: 88px;
+    padding: 48px 32px;
+    border-radius: 22px;
+    background: var(--surface-tonal);
+    text-align: center;
+  }
+
+  .closing-band h2 {
+    font-size: clamp(22px, 3vw, 28px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+
+  .closing-band p {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--ink-2);
+  }
+
+  .closing-band .cta-group {
+    margin-top: 22px;
+  }
+
+  /* Footer & Quiet Compliance Strip */
+  footer {
+    margin-top: 72px;
+    padding: 32px 0 48px;
+    border-top: 1px solid var(--line);
+    color: var(--ink-3);
+    font-size: 12.5px;
+  }
+
+  .policy-note {
+    padding-bottom: 24px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 24px;
+    line-height: 1.65;
+  }
+
+  .policy-note strong {
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+
+  .policy-note a {
+    color: var(--ink-2);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .footer-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
   }
-  .footer-links { display: flex; gap: 18px; }
-  .footer-links a:hover { color: var(--text); }
+
+  .footer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .footer-links a:hover { color: var(--ink); }
+
+  @media (max-width: 820px) {
+    .nav-links { display: none; }
+    .route-row {
+      grid-template-columns: 1fr;
+      gap: 8px;
+      padding: 16px 0;
+    }
+    .route-arrow { display: none; }
+    .pillars-grid,
+    .steps-row,
+    .prereq-grid,
+    .policy-note {
+      grid-template-columns: 1fr;
+    }
+  }
 </style>
 </head>
 <body>
-  <div class="nav-wrap">
+  <header class="nav-wrap">
     <div class="container nav">
       <a href="#" class="nav-brand">
         <img src="./images/logo.svg" alt="PidRoute" />
         <span>PidRoute</span>
       </a>
 
-      <div class="nav-links">
-        <a href="#features" data-i18n="navFeatures">核心能力</a>
-        <a href="#compare" data-i18n="navCompare">方案对比</a>
-        <a href="#quickstart" data-i18n="navStart">快速上手</a>
-        <a href="https://zia6.github.io/" target="_blank" rel="noopener" data-i18n="navBlog">作者博客</a>
-      </div>
+      <nav class="nav-links">
+        <a href="#how-it-works" data-i18n="navHow">工作方式</a>
+        <a href="#features" data-i18n="navFeatures">功能</a>
+        <a href="#setup" data-i18n="navSetup">三步设置</a>
+        <a href="https://github.com/Zia6/pidroute/releases" target="_blank" rel="noopener" data-i18n="navReleases">更新记录</a>
+      </nav>
 
-      <div class="nav-right">
-        <button id="langBtn" class="chip-btn" onclick="toggleLang()">EN</button>
-        <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener" class="chip-btn">GitHub ★</a>
+      <div class="nav-actions">
+        <button id="themeBtn" class="pill-action" type="button" onclick="toggleTheme()" aria-label="Toggle theme">
+          <svg id="themeIcon" viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+        <button id="langBtn" class="pill-action" type="button" onclick="toggleLang()">EN</button>
+        <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener" class="pill-action">GitHub</a>
       </div>
     </div>
-  </div>
+  </header>
 
   <main class="container">
     <section class="hero">
-      <div class="release-pill">
-        <span class="release-dot"></span>
-        <span id="versionBadgeText">v0.6.1 · MIT Open Source · Windows 10 / 11 (x64)</span>
+      <div class="hero-eyebrow">
+        <span id="versionEyebrow">v0.6.1 · Windows 10 / 11 (x64) · MIT Open Source</span>
       </div>
 
-      <h1 data-i18n="heroTitle">跟随子进程的 Windows 按应用代理</h1>
-      <p class="lead" data-i18n="heroDesc">不建虚拟网卡，不改系统路由与 DNS。把选定程序和它拉起的子进程转给本机或远端 HTTP / SOCKS5 代理，同一份 Git 在 VS Code 和终端里也能走不同路线。</p>
+      <h1 data-i18n="heroTitle">只代理指定的应用，以及它的子进程</h1>
+      <p class="hero-sub" data-i18n="heroSub">无需开启 Windows 系统代理，也无需启用全局 TUN 虚拟网卡。PidRoute 在进程层将选定程序与派生子进程的流量，交给你配置的 HTTP 或 SOCKS5 代理。</p>
 
-      <div class="cta-row">
-        <a id="downloadBtn" class="btn-download" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Setup-v0.6.1-x64.exe">
+      <div class="cta-group">
+        <a id="downloadBtn" class="btn-primary" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Setup-v0.6.1-x64.exe">
           <svg viewBox="0 0 24 24" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          <span id="downloadBtnLabel" data-i18n="downloadCta">下载 Windows 安装版 (.exe)</span>
+          <span data-i18n="downloadCta">下载 PidRoute</span>
         </a>
-
-        <a id="portableBtn" class="btn-secondary" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Portable-v0.6.1-x64.zip">
-          <svg viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:1.8"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
-          <span data-i18n="portableCta">绿色便携版 (.zip)</span>
-        </a>
-
-        <a class="btn-secondary" href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.04 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.58.24 2.75.12 3.04.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.36.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></svg>
-          <span data-i18n="githubCta">GitHub 源码</span>
-        </a>
+        <a id="portableBtn" class="btn-tonal" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Portable-v0.6.1-x64.zip" data-i18n="portableCta">便携版 (.zip)</a>
+        <a class="btn-tonal" href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">GitHub</a>
       </div>
 
-      <div id="downloadMeta" class="meta-note">PidRoute-Setup-v0.6.1-x64.exe · Windows 10/11 x64 · WinDivert 2.2.2 · <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" style="text-decoration:underline;">Release Notes</a></div>
-      <div id="downloadSha256" class="meta-note" style="margin-top:6px;font-size:11px;opacity:0.8;word-break:break-all;"></div>
+      <div class="hero-meta">
+        <span id="downloadMeta" class="mono">v0.6.1 · Windows 10/11 x64</span>
+        <span>·</span>
+        <a id="releaseNotesLink" href="https://github.com/Zia6/pidroute/releases/latest" target="_blank" rel="noopener" data-i18n="releaseNotes">发行说明</a>
+        <span id="shaSep" style="display:none;">·</span>
+        <button id="shaToggleBtn" class="sha-toggle" type="button" style="display:none;" onclick="toggleSha()">SHA-256</button>
+      </div>
+      <div>
+        <div id="downloadSha256" class="sha-box mono"></div>
+      </div>
 
       <div class="showcase">
-        <div class="preview-tabs">
-          <button class="preview-tab active" data-view="process_tree" onclick="switchShot('process_tree', this)" data-i18n="tabTree">可视化进程树</button>
-          <button class="preview-tab" data-view="rules" onclick="switchShot('rules', this)" data-i18n="tabRules">分流规则</button>
-          <button class="preview-tab" data-view="proxies" onclick="switchShot('proxies', this)" data-i18n="tabProxies">代理节点</button>
-          <button class="preview-tab" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时活动</button>
-          <button class="preview-tab" data-view="traffic" onclick="switchShot('traffic', this)" data-i18n="tabTraffic">用量统计</button>
+        <div class="tab-bar" role="tablist">
+          <button class="tab-btn active" type="button" data-view="process_tree" onclick="switchShot('process_tree', this)" data-i18n="tabTree">进程树</button>
+          <button class="tab-btn" type="button" data-view="rules" onclick="switchShot('rules', this)" data-i18n="tabRules">应用规则</button>
+          <button class="tab-btn" type="button" data-view="proxies" onclick="switchShot('proxies', this)" data-i18n="tabProxies">代理节点</button>
+          <button class="tab-btn" type="button" data-view="activity" onclick="switchShot('activity', this)" data-i18n="tabActivity">实时活动</button>
+          <button class="tab-btn" type="button" data-view="traffic" onclick="switchShot('traffic', this)" data-i18n="tabTraffic">流量统计</button>
         </div>
-        <div class="window-frame">
-          <img id="showcaseImg" src="./images/process_tree_cn.png" alt="PidRoute Screenshot" />
+        <div class="window-stage">
+          <img id="showcaseImg" src="./images/process_tree_cn.png" alt="PidRoute 界面预览" />
         </div>
       </div>
+    </section>
+
+    <section id="how-it-works" class="section">
+      <div class="section-header">
+        <h2 data-i18n="routeHeading">不同应用与子进程，不同路径</h2>
+        <p data-i18n="routeSub">不接管全局路由表，也不影响其他软件与企业内网连接。同一份命令行工具也可以根据启动它的父程序，走向不同出口。</p>
+      </div>
+
+      <div class="route-board">
+        <div class="route-row">
+          <div class="route-app">
+            <div class="route-app-main"><span class="mono">Cursor.exe</span> <span class="mono" style="color:var(--ink-3);font-weight:500;">→ node · git · python</span></div>
+            <div class="route-app-sub" data-i18n="r1Sub">IDE 派生的多级子进程自动继承规则</div>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-badge proxy">
+            <span>Proxy A</span>
+            <span class="route-proto mono">SOCKS5</span>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-dest">Internet</div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-app">
+            <div class="route-app-main"><span class="mono">WindowsTerminal.exe</span> <span class="mono" style="color:var(--ink-3);font-weight:500;">→ git.exe</span></div>
+            <div class="route-app-sub" data-i18n="r2Sub">终端直接运行同一份 Git，按启动来源保持直连</div>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-badge direct">
+            <span>Direct</span>
+            <span class="route-proto" data-i18n="rDirectNote">不经过代理</span>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-dest" data-i18n="r2Dest">公司内网 / Internet</div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-app">
+            <div class="route-app-main"><span class="mono">chrome.exe</span></div>
+            <div class="route-app-sub" data-i18n="r3Sub">可按目标域名或网段分配到指定代理</div>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-badge proxy">
+            <span>Proxy B</span>
+            <span class="route-proto mono">HTTP</span>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-dest">Internet</div>
+        </div>
+
+        <div class="route-row">
+          <div class="route-app">
+            <div class="route-app-main"><span class="mono">updater.exe</span></div>
+            <div class="route-app-sub" data-i18n="r4Sub">无需配置代理即可单独切断指定程序联网</div>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-badge block">
+            <span>Block</span>
+            <span class="route-proto" data-i18n="rBlockNote">禁止联网</span>
+          </div>
+          <div class="route-arrow">→</div>
+          <div class="route-dest" data-i18n="r4Dest">本机直接拦截</div>
+        </div>
+      </div>
+      <div class="board-note" data-i18n="routeNote">示例仅用于演示进程级路由方式，与所列软件品牌无合作或背书关系。</div>
     </section>
 
     <section id="features" class="section">
-      <div class="section-head">
-        <h2 data-i18n="featHeading">核心能力</h2>
-        <p data-i18n="featSub">基于微软签名的 WinDivert 驱动按进程分流，对接你已有的代理节点，无需安装根证书。</p>
+      <div class="section-header">
+        <h2 data-i18n="featHeading">专注、透明的进程级分流</h2>
+        <p data-i18n="featSub">把复杂网络控制收敛在清晰的图形界面里，每一条连接归属都可随时核对。</p>
       </div>
 
-      <div class="bento-grid">
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M6 8.5v2a3 3 0 0 0 3 3h6a3 3 0 0 0 3-3v-2"/><line x1="12" y1="13.5" x2="12" y2="15.5"/></svg></div>
-          <h3 data-i18n="f1Title">子进程继承与可视化进程树</h3>
-          <p data-i18n="f1Desc">最多回溯 6 层父子进程链并校验创建时间戳，中间终端退出后仍可继承。短命命令行工具退出后保留 60 秒灰态快照供核验。</p>
+      <div class="pillars-grid">
+        <div class="pillar">
+          <h3 data-i18n="f1Title">行内可视化进程树</h3>
+          <p data-i18n="f1Desc">展开规则即可查看当前活跃的子进程链、命中原因与实时流量。即使中间终端已退出仍能延续继承；执行完即退出的短命命令行工具也会保留 60 秒记录，可随时为单个子进程添加直连例外。</p>
         </div>
 
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
-          <h3 data-i18n="f2Title">零虚拟网卡（Zero-TUN）</h3>
-          <p data-i18n="f2Desc">不接管全局路由表与系统 DNS，不干扰公司 VPN、WSL 与本地容器。未命中流量原包直通；默认处理 TCP，可按规则开启 SOCKS5 UDP。</p>
+        <div class="pillar">
+          <h3 data-i18n="f2Title">启动来源、网段与域名条件</h3>
+          <p data-i18n="f2Desc">支持限定由指定父程序启动时生效，或按 IPv4/IPv6 CIDR 网段、端口及 TLS SNI / HTTP Host 明文域名细分路由。无需安装根证书、不解密流量，域名直接交由上游代理解析。</p>
         </div>
 
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="6" rx="2"/><rect x="2" y="14" width="20" height="6" rx="2"/><circle cx="6" cy="7" r="1"/><circle cx="6" cy="17" r="1"/></svg></div>
-          <h3 data-i18n="f3Title">按启动来源与目标网段分流</h3>
-          <p data-i18n="f3Desc">区分是谁拉起了该程序，并支持按 IPv4/IPv6、CIDR、连续地址段、端口和 ! 排除项拆分同一软件的内外网连接。</p>
+        <div class="pillar">
+          <h3 data-i18n="f3Title">多协议上游与故障保护</h3>
+          <p data-i18n="f3Desc">支持 SOCKS5、SOCKS5-TLS、HTTP CONNECT 与 HTTPS 代理，并可按规则开启 SOCKS5 UDP。提供隧道分段测速诊断与备用节点切换；命中代理规则而节点不可用时直接阻断连接，不会回退为直连。</p>
         </div>
 
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-          <h3 data-i18n="f4Title">可见域名匹配与远端解析</h3>
-          <p data-i18n="f4Desc">不解密 TLS，仅重组首包读取明文 TLS 1.3 SNI 或 HTTP Host 即可按域名/通配符匹配规则，并将主机名直接交由上游代理解析。</p>
-        </div>
-
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-          <h3 data-i18n="f5Title">TLS 加密上游与主备切换</h3>
-          <p data-i18n="f5Desc">支持 HTTP CONNECT、HTTPS、SOCKS5 与 SOCKS5 + TLS，提供分段隧道 RTT 测速诊断，并支持建连失败时自动尝试备用节点。</p>
-        </div>
-
-        <div class="bento-card">
-          <div class="bento-icon"><svg viewBox="0 0 24 24" stroke-linecap="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></div>
-          <h3 data-i18n="f6Title">按程序统计代理流量</h3>
-          <p data-i18n="f6Desc">提供最近 60 秒上下行实时速率曲线与各程序累计代理流量排行，支持多配置方案托盘热切换及无凭据 .pidroute.json 导入导出。</p>
+        <div class="pillar">
+          <h3 data-i18n="f4Title">零虚拟网卡，按需提权</h3>
+          <p data-i18n="f4Desc">基于微软签名的 WinDivert 驱动在包层过滤，不创建虚拟网卡、不改系统路由表与 DNS，不影响企业 VPN、WSL 和本地容器网络。日常编辑规则无需管理员权限。</p>
         </div>
       </div>
     </section>
 
-    <section id="compare" class="section">
-      <div class="section-head">
-        <h2 data-i18n="cmpHeading">同类开源方案对比</h2>
-        <p data-i18n="cmpSub" style="font-size:13px;color:var(--text-3);max-width:780px;margin:8px auto 0;">整理自各项目截至 2026 年 12 月的公开 README，非运行实测对比。“未说明”仅代表其 README 未写明。</p>
+    <section id="setup" class="section">
+      <div class="section-header">
+        <h2 data-i18n="setupHeading">三步设置</h2>
       </div>
-      <div class="compare-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th data-i18n="cCol0">项目</th>
-              <th data-i18n="cCol1">代理流量与上游协议</th>
-              <th data-i18n="cCol2">子进程继承</th>
-              <th data-i18n="cCol3">功能侧重</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td><strong style="color:var(--text);">PidRoute</strong></td>
-              <td data-i18n="pTraffic">TCP · HTTP CONNECT / SOCKS5（可选 TLS）；可选 UDP · SOCKS5</td>
-              <td class="yes" data-i18n="pChild">最多 6 层祖先 + 退出父进程墓碑（约 250 ms 轮询边界）</td>
-              <td data-i18n="pFocus">启动来源/网段/域名条件、可视化进程树、TLS 上游与主备切换、按程序流量曲线（Windows x64）</td>
-            </tr>
-            <tr>
-              <td><a href="https://github.com/InterceptSuite/ProxyBridge" target="_blank" rel="noopener" style="text-decoration:underline;">ProxyBridge</a></td>
-              <td data-i18n="pbTraffic">TCP + UDP；SOCKS5 / HTTP</td>
-              <td class="no" data-i18n="pbChild">未说明（Not documented）</td>
-              <td data-i18n="pbFocus">跨平台支持 Windows、macOS、Linux、iOS、Android</td>
-            </tr>
-            <tr>
-              <td><a href="https://github.com/wiresock/proxifyre" target="_blank" rel="noopener" style="text-decoration:underline;">ProxiFyre</a></td>
-              <td data-i18n="pfTraffic">IPv4/IPv6 TCP + UDP；SOCKS5</td>
-              <td data-i18n="pfChild">可选，最多 256 层</td>
-              <td data-i18n="pfFocus">SOCKS5-over-TLS、DNS 代理策略、Windows 服务模式</td>
-            </tr>
-            <tr>
-              <td><a href="https://github.com/threatexpert/ProxyLane" target="_blank" rel="noopener" style="text-decoration:underline;">ProxyLane</a></td>
-              <td data-i18n="plTraffic">SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP</td>
-              <td data-i18n="plChild">可选子进程规则</td>
-              <td data-i18n="plFocus">代理链、流量录制；用户态注入而非内核驱动</td>
-            </tr>
-            <tr>
-              <td><a href="https://github.com/ymonster/clew-proxy" target="_blank" rel="noopener" style="text-decoration:underline;">Clew</a></td>
-              <td data-i18n="clTraffic">TCP + UDP；SOCKS5</td>
-              <td data-i18n="clChild">进程树，含后续派生子进程</td>
-              <td data-i18n="clFocus">命令行关键词匹配、DNS 转发器、进程树界面</td>
-            </tr>
-            <tr>
-              <td><a href="https://github.com/lprensoft/antlane" target="_blank" rel="noopener" style="text-decoration:underline;">Antlane</a></td>
-              <td data-i18n="alTraffic">TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游</td>
-              <td data-i18n="alChild">墓碑 + 嵌套 Job Objects</td>
-              <td data-i18n="alFocus">持久 WFP 网络锁、CLI 命令托管、DNS 拦截</td>
-            </tr>
-          </tbody>
-        </table>
+
+      <div class="steps-row">
+        <div class="step-item">
+          <div class="step-index mono">01</div>
+          <h3 data-i18n="s1Title">添加你的代理</h3>
+          <p data-i18n="s1Desc">扫描本机常用代理端口（如 7890、10808），或手动填入现有的 SOCKS5 / HTTP 代理服务器。</p>
+        </div>
+
+        <div class="step-item">
+          <div class="step-index mono">02</div>
+          <h3 data-i18n="s2Title">创建应用规则</h3>
+          <p data-i18n="s2Desc">从运行中应用列表选择目标程序（默认包含子进程），设置代理、直连或阻止。</p>
+        </div>
+
+        <div class="step-item">
+          <div class="step-index mono">03</div>
+          <h3 data-i18n="s3Title">开启分流开关</h3>
+          <p data-i18n="s3Desc">确认提权启动后，规则立即作用于新的网络连接，也可在系统托盘随时暂停或切换配置方案。</p>
+        </div>
+      </div>
+
+      <div class="prereq-box">
+        <div class="prereq-title" data-i18n="beforeTitle">开始之前</div>
+        <dl class="prereq-grid">
+          <div class="prereq-col">
+            <dt data-i18n="reqSysLabel">系统环境</dt>
+            <dd data-i18n="reqSysBody">需要 Windows 10 或 Windows 11 (x64)。发行包已自带运行时，无需额外安装 .NET。</dd>
+          </div>
+          <div class="prereq-col">
+            <dt data-i18n="reqDrvLabel">驱动与权限</dt>
+            <dd data-i18n="reqDrvBody">开启分流时需管理员权限加载微软签名的 WinDivert 驱动。启动强内核反作弊游戏前请先暂停或退出。</dd>
+          </div>
+          <div class="prereq-col">
+            <dt data-i18n="reqProxyLabel">自备代理</dt>
+            <dd data-i18n="reqProxyBody">PidRoute 不提供代理服务或节点订阅，请准备可用的本地代理端口、企业网关或远端代理服务器。</dd>
+          </div>
+        </dl>
       </div>
     </section>
 
-    <section id="quickstart" class="section">
-      <div class="section-head">
-        <h2 data-i18n="qsHeading">三步快速上手</h2>
-      </div>
-      <div class="steps-grid">
-        <div class="step-card">
-          <div class="step-num">STEP 01</div>
-          <h4 data-i18n="s1Title">安装或解压便携版</h4>
-          <p data-i18n="s1Desc">首次打开默认暂停。平时管理规则无需管理员权限，开启分流时再按需提权。</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">STEP 02</div>
-          <h4 data-i18n="s2Title">添加代理节点</h4>
-          <p data-i18n="s2Desc">在「代理节点」中扫描本机常用端口或手动填入网关地址，核对协议与端口后保存。</p>
-        </div>
-        <div class="step-card">
-          <div class="step-num">STEP 03</div>
-          <h4 data-i18n="s3Title">选择应用并开启分流</h4>
-          <p data-i18n="s3Desc">从「运行中应用」勾选目标程序（默认包含子进程），打开左上角开关并发起新连接即可。</p>
-        </div>
-      </div>
-    </section>
-    <section id="code-signing-policy" class="section" style="padding-top:52px;">
-      <div class="bento-card" style="padding:24px 28px;">
-        <h3 style="font-size:16px;font-weight:650;margin-bottom:10px;">Code Signing Policy &amp; Privacy</h3>
-        <p style="font-size:13.5px;color:var(--text-2);margin-bottom:10px;">
-          <strong data-i18n="signedBuild">当前 PidRoute 安装程序与主程序尚未签名，请从 GitHub Releases 下载并核对 SHA-256 校验值。</strong><br/>
-          Code signing through <a href="https://signpath.io/" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener" style="color:var(--text);text-decoration:underline;">SignPath Foundation</a> (pending approval).
-        </p>
-        <p style="font-size:13px;color:var(--text-2);margin-bottom:10px;">
-          <strong>Committers and reviewers:</strong> <a href="https://github.com/Zia6" target="_blank" rel="noopener" style="color:var(--text);">@Zia6</a> &nbsp;·&nbsp;
-          <strong>Approvers:</strong> <a href="https://github.com/Zia6" target="_blank" rel="noopener" style="color:var(--text);">@Zia6</a>
-        </p>
-        <p style="font-size:13px;color:var(--text-3);margin:0 0 8px;">
-          This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
-        </p>
-        <p style="font-size:12.5px;color:var(--text-3);margin:0;">
-          <strong>Acceptable Use:</strong> PidRoute is a general-purpose local RFC 7231 / RFC 1928 proxy client router intended solely for lawful enterprise gateway access, multi-network R&amp;D environments, and local protocol debugging. It bundles no proxy servers or subscriptions; users must comply with all applicable laws and organizational network policies.
-        </p>
+    <section class="closing-band">
+      <h2 data-i18n="closeTitle">只代理你选定的 Windows 应用</h2>
+      <p id="closeMeta">v0.6.1 · MIT 开源 · 零遥测上报</p>
+      <div class="cta-group">
+        <a id="downloadBtnBottom" class="btn-primary" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Setup-v0.6.1-x64.exe" data-i18n="downloadCta">下载 PidRoute</a>
+        <a id="portableBtnBottom" class="btn-tonal" href="https://github.com/Zia6/pidroute/releases/download/v0.6.1/PidRoute-Portable-v0.6.1-x64.zip" data-i18n="portableCta">便携版 (.zip)</a>
       </div>
     </section>
   </main>
 
   <footer>
-    <div class="container footer-inner">
-      <div>MIT License · Built by <a href="https://github.com/Zia6" target="_blank" rel="noopener" style="color:var(--text-2);">@Zia6</a></div>
-      <div class="footer-links">
-        <a href="#code-signing-policy">Code Signing Policy</a>
-        <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">GitHub</a>
-        <a href="https://github.com/Zia6/pidroute/releases" target="_blank" rel="noopener">Releases</a>
-        <a href="https://github.com/Zia6/pidroute/issues" target="_blank" rel="noopener">Issues</a>
-        <a href="https://zia6.github.io/" target="_blank" rel="noopener">Blog</a>
+    <div class="container">
+      <div id="code-signing-policy" class="policy-note">
+        <div>
+          <strong data-i18n="privacyHeading">隐私与本地处理</strong><br/>
+          <span data-i18n="privacyBody">PidRoute 仅在本机处理流量、不安装根证书、无任何遥测上报；代理密码通过 Windows DPAPI 加密存储在本地。</span><br/>
+          <span>This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.</span>
+        </div>
+        <div>
+          <strong>Code Signing Policy</strong><br/>
+          Free code signing provided by <a href="https://signpath.io/" target="_blank" rel="noopener">SignPath.io</a>, certificate by <a href="https://signpath.org/" target="_blank" rel="noopener">SignPath Foundation</a> (pending approval; verify release SHA-256 on GitHub Releases).<br/>
+          Committers &amp; reviewers: <a href="https://github.com/Zia6" target="_blank" rel="noopener">@Zia6</a> · Approvers: <a href="https://github.com/Zia6" target="_blank" rel="noopener">@Zia6</a>
+        </div>
+      </div>
+
+      <div class="footer-bar">
+        <div>© 2026 PidRoute · MIT License · <a href="https://github.com/Zia6" target="_blank" rel="noopener">@Zia6</a></div>
+        <div class="footer-links">
+          <a href="https://github.com/Zia6/pidroute" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/Zia6/pidroute/releases" target="_blank" rel="noopener">Releases</a>
+          <a href="https://github.com/Zia6/pidroute/issues" target="_blank" rel="noopener">Issues</a>
+          <a href="#code-signing-policy">Privacy &amp; Signing</a>
+          <a href="https://zia6.github.io/" target="_blank" rel="noopener">Blog</a>
+        </div>
       </div>
     </div>
   </footer>
@@ -622,76 +886,110 @@
 <script>
   let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
   let activeView = 'process_tree';
+  let theme = 'light';
+  let latestTag = 'v0.6.1';
+  let latestSizeText = '';
 
   const COPY = {
     zh: {
-      signedBuild: '当前 PidRoute 安装程序与主程序尚未签名，请从 GitHub Releases 下载并核对 SHA-256 校验值。',
-      navFeatures: '核心能力', navCompare: '方案对比', navStart: '快速上手', navBlog: '作者博客',
-      heroTitle: '跟随子进程的 Windows 按应用代理',
-      heroDesc: '不建虚拟网卡，不改系统路由与 DNS。把选定程序和它拉起的子进程转给本机或远端 HTTP / SOCKS5 代理，同一份 Git 在 VS Code 和终端里也能走不同路线。',
-      downloadCta: '下载 Windows 安装版 (.exe)', portableCta: '绿色便携版 (.zip)', githubCta: 'GitHub 源码',
-      tabTree: '可视化进程树', tabRules: '分流规则', tabProxies: '代理节点', tabActivity: '实时活动', tabTraffic: '用量统计',
-      featHeading: '核心能力',
-      featSub: '基于微软签名的 WinDivert 驱动按进程分流，对接你已有的代理节点，无需安装根证书。',
-      f1Title: '子进程继承与可视化进程树', f1Desc: '最多回溯 6 层父子进程链并校验创建时间戳，中间终端退出后仍可继承。短命命令行工具退出后保留 60 秒灰态快照供核验。',
-      f2Title: '零虚拟网卡（Zero-TUN）', f2Desc: '不接管全局路由表与系统 DNS，不干扰公司 VPN、WSL 与本地容器。未命中流量原包直通；默认处理 TCP，可按规则开启 SOCKS5 UDP。',
-      f3Title: '按启动来源与目标网段分流', f3Desc: '区分是谁拉起了该程序，并支持按 IPv4/IPv6、CIDR、连续地址段、端口和 ! 排除项拆分同一软件的内外网连接。',
-      f4Title: '可见域名匹配与远端解析', f4Desc: '不解密 TLS，仅重组首包读取明文 TLS 1.3 SNI 或 HTTP Host 即可按域名/通配符匹配规则，并将主机名直接交由上游代理解析。',
-      f5Title: 'TLS 加密上游与主备切换', f5Desc: '支持 HTTP CONNECT、HTTPS、SOCKS5 与 SOCKS5 + TLS，提供分段隧道 RTT 测速诊断，并支持建连失败时自动尝试备用节点。',
-      f6Title: '按程序统计代理流量', f6Desc: '提供最近 60 秒上下行实时速率曲线与各程序累计代理流量排行，支持多配置方案托盘热切换及无凭据 .pidroute.json 导入导出。',
-      cmpHeading: '同类开源方案对比',
-      cmpSub: '整理自各项目截至 2026 年 12 月的公开 README，非运行实测对比。“未说明”仅代表其 README 未写明。',
-      cCol0: '项目', cCol1: '代理流量与上游协议', cCol2: '子进程继承', cCol3: '功能侧重',
-      pTraffic: 'TCP · HTTP CONNECT / SOCKS5（可选 TLS）；可选 UDP · SOCKS5', pChild: '最多 6 层祖先 + 退出父进程墓碑（约 250 ms 轮询边界）', pFocus: '启动来源/网段/域名条件、可视化进程树、TLS 上游与主备切换、按程序流量曲线（Windows x64）',
-      pbTraffic: 'TCP + UDP；SOCKS5 / HTTP', pbChild: '未说明（Not documented）', pbFocus: '跨平台支持 Windows、macOS、Linux、iOS、Android',
-      pfTraffic: 'IPv4/IPv6 TCP + UDP；SOCKS5', pfChild: '可选，最多 256 层', pfFocus: 'SOCKS5-over-TLS、DNS 代理策略、Windows 服务模式',
-      plTraffic: 'SOCKS5 支持 TCP + UDP；HTTP / SSH 支持 TCP', plChild: '可选子进程规则', plFocus: '代理链、流量录制；用户态注入而非内核驱动',
-      clTraffic: 'TCP + UDP；SOCKS5', clChild: '进程树，含后续派生子进程', clFocus: '命令行关键词匹配、DNS 转发器、进程树界面',
-      alTraffic: 'TCP + UDP；可选 SOCKS5 / HTTP CONNECT 上游', alChild: '墓碑 + 嵌套 Job Objects', alFocus: '持久 WFP 网络锁、CLI 命令托管、DNS 拦截',
-      qsHeading: '三步快速上手',
-      s1Title: '安装或解压便携版', s1Desc: '首次打开默认暂停。平时管理规则无需管理员权限，开启分流时再按需提权。',
-      s2Title: '添加代理节点', s2Desc: '在「代理节点」中扫描本机常用端口或手动填入网关地址，核对协议与端口后保存。',
-      s3Title: '选择应用并开启分流', s3Desc: '从「运行中应用」勾选目标程序（默认包含子进程），打开左上角开关并发起新连接即可。'
+      pageTitle: 'PidRoute — 只代理指定的应用及其子进程',
+      navHow: '工作方式', navFeatures: '功能', navSetup: '三步设置', navReleases: '更新记录',
+      heroTitle: '只代理指定的应用，以及它的子进程',
+      heroSub: '无需开启 Windows 系统代理，也无需启用全局 TUN 虚拟网卡。PidRoute 在进程层将选定程序与派生子进程的流量，交给你配置的 HTTP 或 SOCKS5 代理。',
+      downloadCta: '下载 PidRoute', portableCta: '便携版 (.zip)',
+      releaseNotes: '发行说明',
+      tabTree: '进程树', tabRules: '应用规则', tabProxies: '代理节点', tabActivity: '实时活动', tabTraffic: '流量统计',
+      routeHeading: '不同应用与子进程，不同路径',
+      routeSub: '不接管全局路由表，也不影响其他软件与企业内网连接。同一份命令行工具也可以根据启动它的父程序，走向不同出口。',
+      r1Sub: 'IDE 派生的多级子进程自动继承规则',
+      r2Sub: '终端直接运行同一份 Git，按启动来源保持直连',
+      rDirectNote: '不经过代理', r2Dest: '公司内网 / Internet',
+      r3Sub: '可按目标域名或网段分配到指定代理',
+      r4Sub: '无需配置代理即可单独切断指定程序联网',
+      rBlockNote: '禁止联网', r4Dest: '本机直接拦截',
+      routeNote: '示例仅用于演示进程级路由方式，与所列软件品牌无合作或背书关系。',
+      featHeading: '专注、透明的进程级分流',
+      featSub: '把复杂网络控制收敛在清晰的图形界面里，每一条连接归属都可随时核对。',
+      f1Title: '行内可视化进程树',
+      f1Desc: '展开规则即可查看当前活跃的子进程链、命中原因与实时流量。即使中间终端已退出仍能延续继承；执行完即退出的短命命令行工具也会保留 60 秒记录，可随时为单个子进程添加直连例外。',
+      f2Title: '启动来源、网段与域名条件',
+      f2Desc: '支持限定由指定父程序启动时生效，或按 IPv4/IPv6 CIDR 网段、端口及 TLS SNI / HTTP Host 明文域名细分路由。无需安装根证书、不解密流量，域名直接交由上游代理解析。',
+      f3Title: '多协议上游与故障保护',
+      f3Desc: '支持 SOCKS5、SOCKS5-TLS、HTTP CONNECT 与 HTTPS 代理，并可按规则开启 SOCKS5 UDP。提供隧道分段测速诊断与备用节点切换；命中代理规则而节点不可用时直接阻断连接，不会回退为直连。',
+      f4Title: '零虚拟网卡，按需提权',
+      f4Desc: '基于微软签名的 WinDivert 驱动在包层过滤，不创建虚拟网卡、不改系统路由表与 DNS，不影响企业 VPN、WSL 和本地容器网络。日常编辑规则无需管理员权限。',
+      setupHeading: '三步设置',
+      s1Title: '添加你的代理', s1Desc: '扫描本机常用代理端口（如 7890、10808），或手动填入现有的 SOCKS5 / HTTP 代理服务器。',
+      s2Title: '创建应用规则', s2Desc: '从运行中应用列表选择目标程序（默认包含子进程），设置代理、直连或阻止。',
+      s3Title: '开启分流开关', s3Desc: '确认提权启动后，规则立即作用于新的网络连接，也可在系统托盘随时暂停或切换配置方案。',
+      beforeTitle: '开始之前',
+      reqSysLabel: '系统环境', reqSysBody: '需要 Windows 10 或 Windows 11 (x64)。发行包已自带运行时，无需额外安装 .NET。',
+      reqDrvLabel: '驱动与权限', reqDrvBody: '开启分流时需管理员权限加载微软签名的 WinDivert 驱动。启动强内核反作弊游戏前请先暂停或退出。',
+      reqProxyLabel: '自备代理', reqProxyBody: 'PidRoute 不提供代理服务或节点订阅，请准备可用的本地代理端口、企业网关或远端代理服务器。',
+      closeTitle: '只代理你选定的 Windows 应用',
+      closeSubSuffix: 'MIT 开源 · 零遥测上报',
+      privacyHeading: '隐私与本地处理',
+      privacyBody: 'PidRoute 仅在本机处理流量、不安装根证书、无任何遥测上报；代理密码通过 Windows DPAPI 加密存储在本地。'
     },
     en: {
-      signedBuild: 'The current PidRoute installer and binary are unsigned. Download releases from GitHub Releases and verify their SHA-256 checksums.',
-      navFeatures: 'Features', navCompare: 'Comparison', navStart: 'Quick Start', navBlog: 'Blog',
-      heroTitle: 'Per-app proxy for Windows that follows child processes.',
-      heroDesc: 'Route selected apps and their spawned child processes through your HTTP or SOCKS5 proxy without a TUN adapter. Send VS Code’s Git through a proxy while terminal Git stays direct.',
-      downloadCta: 'Download Windows Installer (.exe)', portableCta: 'Portable ZIP', githubCta: 'GitHub',
+      pageTitle: 'PidRoute — Proxy only the apps you choose, and their child processes',
+      navHow: 'How it works', navFeatures: 'Features', navSetup: 'Setup', navReleases: 'Releases',
+      heroTitle: 'Proxy only the apps you choose — and their child processes.',
+      heroSub: 'No Windows system proxy required, and no global TUN adapter rewriting your routes or DNS. PidRoute routes selected apps and their spawned subprocesses through your HTTP or SOCKS5 proxy.',
+      downloadCta: 'Download PidRoute', portableCta: 'Portable (.zip)',
+      releaseNotes: 'Release notes',
       tabTree: 'Process Tree', tabRules: 'Rules', tabProxies: 'Proxies', tabActivity: 'Activity', tabTraffic: 'Traffic',
-      featHeading: 'Core Capabilities',
-      featSub: 'Per-process packet routing built on Microsoft-signed WinDivert—bring your own proxy, no virtual NIC and no root CA required.',
-      f1Title: 'Process Tree & Child Inheritance', f1Desc: 'Traces up to 6 ancestor levels with creation-timestamp guards, retains exited parent shells, and keeps short-lived CLI calls inspectable for 60 seconds.',
-      f2Title: 'Zero Virtual NIC (Zero-TUN)', f2Desc: 'Leaves your OS routing table, corporate VPN, WSL and DNS untouched. Unmatched traffic passes straight through; TCP by default with opt-in SOCKS5 UDP.',
-      f3Title: 'Launcher & Destination Filters', f3Desc: 'Distinguish which program launched an executable, and filter by IPv4/IPv6, CIDR, contiguous IP range, port and ! exclusions.',
-      f4Title: 'Visible Hostname Routing', f4Desc: 'Reads plaintext TLS 1.3 SNI or HTTP Host without decrypting TLS, matches domain wildcards, and delegates DNS resolution to the upstream proxy.',
-      f5Title: 'TLS Upstreams & Failover', f5Desc: 'Supports HTTP CONNECT, HTTPS, SOCKS5 and SOCKS5 + TLS with stage-level tunnel RTT diagnostics and an optional pre-tunnel TCP backup proxy.',
-      f6Title: 'Per-App Proxy Traffic', f6Desc: 'Live 60-second upload/download rate chart and cumulative proxy bytes per executable, plus hot-swappable profiles and credential-free .pidroute.json exports.',
-      cmpHeading: 'How PidRoute Compares',
-      cmpSub: 'Summarized from each project’s public README as of December 2026 (not runtime benchmarks). “Not documented” only means the README does not state it.',
-      cCol0: 'Project', cCol1: 'Proxied Traffic', cCol2: 'Child Inheritance', cCol3: 'Focus',
-      pTraffic: 'TCP via HTTP CONNECT / SOCKS5 (optional TLS); opt-in UDP via SOCKS5', pChild: 'Up to 6 ancestors + exited-parent tombstones (~250 ms poll bound)', pFocus: 'Launcher/IP/domain filters, visual process tree, TLS upstreams & backup failover, per-app traffic chart (Windows x64)',
-      pbTraffic: 'TCP + UDP; SOCKS5 / HTTP', pbChild: 'Not documented', pbFocus: 'Cross-platform (Windows, macOS, Linux, iOS, Android)',
-      pfTraffic: 'IPv4/IPv6 TCP + UDP; SOCKS5', pfChild: 'Optional, up to 256 levels', pfFocus: 'SOCKS5-over-TLS, DNS proxy policy, Windows service mode',
-      plTraffic: 'TCP + UDP via SOCKS5; TCP via HTTP / SSH', plChild: 'Optional child rules', plFocus: 'Proxy chains, traffic recording; user-mode injection rather than kernel driver',
-      clTraffic: 'TCP + UDP; SOCKS5', clChild: 'Process trees including later-spawned children', clFocus: 'Command-line keyword rules, DNS forwarder, process-tree UI',
-      alTraffic: 'TCP + UDP; SOCKS5 / HTTP CONNECT upstream options', alChild: 'Tombstones + nested Job Objects', alFocus: 'Persistent WFP kill switch, managed CLI commands, DNS interception',
-      qsHeading: 'Quick Start in 3 Steps',
-      s1Title: 'Install or Extract', s1Desc: 'Fresh setups start paused. Edit rules as a standard user and confirm elevation only when starting packet capture.',
-      s2Title: 'Add Your Proxy', s2Desc: 'Scan common local ports or enter a remote gateway under Proxies, verify the protocol and port, and click Save.',
-      s3Title: 'Pick Apps & Start', s3Desc: 'Select an executable from Running Apps (child inheritance is on by default), flip the routing switch, and trigger a new connection.'
+      routeHeading: 'Different apps, different paths',
+      routeSub: 'Leave your system routing table, corporate VPN, and other software untouched. Even the same CLI binary can take different routes depending on what launched it.',
+      r1Sub: 'Child processes spawned by your IDE inherit its rule automatically',
+      r2Sub: 'The same Git binary launched from a terminal stays direct',
+      rDirectNote: 'Bypass proxy', r2Dest: 'Intranet / Internet',
+      r3Sub: 'Route specific domains or subnets to another proxy',
+      r4Sub: 'Keep selected utilities offline without configuring a proxy',
+      rBlockNote: 'Offline', r4Dest: 'Blocked locally',
+      routeNote: 'Examples illustrate per-process routing only and do not imply affiliation or endorsement.',
+      featHeading: 'Focused, transparent per-process routing',
+      featSub: 'Clear visual attribution for every connection without virtual adapters or root certificates.',
+      f1Title: 'Inline visual process tree',
+      f1Desc: 'Expand any rule to see active child processes, match reasons, and live traffic. Inheritance survives exited intermediate shells, keeps fast-exiting CLI tools visible for 60 seconds, and lets you exempt any child with one click.',
+      f2Title: 'Launcher, subnet & domain filters',
+      f2Desc: 'Scope rules to a specific launching parent, IPv4/IPv6 CIDRs, port ranges, or plaintext TLS SNI / HTTP Host names. Traffic is never decrypted and hostnames are resolved remotely by your proxy.',
+      f3Title: 'Modern upstreams & fail-closed protection',
+      f3Desc: 'Works with SOCKS5, SOCKS5-TLS, HTTP CONNECT, and HTTPS proxies plus opt-in per-rule SOCKS5 UDP. Includes stage-aware RTT checks, backup failover, and fail-closed blocking when a matched proxy is down.',
+      f4Title: 'Zero TUN, on-demand elevation',
+      f4Desc: 'Built on Microsoft-signed WinDivert packet filtering—no virtual NIC, no system DNS hijack, and no conflicts with corporate VPNs, WSL, or containers. Edit rules anytime as a standard user.',
+      setupHeading: 'Set up in three steps',
+      s1Title: 'Add your proxy', s1Desc: 'Scan local proxy ports (such as 7890 or 10808) with one click, or enter an existing SOCKS5 or HTTP proxy server.',
+      s2Title: 'Create app rules', s2Desc: 'Pick target executables from Running Apps (child inheritance is on by default) and choose Proxy, Direct, or Block.',
+      s3Title: 'Start routing', s3Desc: 'Confirm elevation once to start packet filtering. New connections follow your rules immediately, with quick tray controls for profiles and pause.',
+      beforeTitle: 'Before you begin',
+      reqSysLabel: 'System', reqSysBody: 'Requires Windows 10 or Windows 11 (x64). Self-contained single-file build—no separate .NET install needed.',
+      reqDrvLabel: 'Driver & permissions', reqDrvBody: 'Starting packet capture loads the Microsoft-signed WinDivert driver as Administrator. Pause or exit before launching strict kernel anti-cheat games.',
+      reqProxyLabel: 'Proxy server', reqProxyBody: 'PidRoute does not provide proxy servers or subscriptions. Please prepare a working local or remote proxy.',
+      closeTitle: 'Proxy only the Windows apps you choose',
+      closeSubSuffix: 'MIT Open Source · Zero telemetry',
+      privacyHeading: 'Local-only privacy',
+      privacyBody: 'All routing runs locally on your PC without root certificates or telemetry. Proxy credentials are encrypted locally with Windows DPAPI.'
     }
   };
+
+  function renderMeta() {
+    const dict = COPY[lang];
+    const sizePart = latestSizeText ? ` · ${latestSizeText}` : '';
+    document.getElementById('downloadMeta').textContent = `${latestTag}${sizePart} · Windows 10/11 x64`;
+    document.getElementById('closeMeta').textContent = `${latestTag}${sizePart} · ${dict.closeSubSuffix}`;
+  }
 
   function applyLang() {
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
     document.getElementById('langBtn').textContent = lang === 'zh' ? 'EN' : '中文';
     const dict = COPY[lang];
+    document.title = dict.pageTitle;
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const k = el.getAttribute('data-i18n');
       if (dict[k]) el.textContent = dict[k];
     });
+    renderMeta();
     updateShowcaseImage();
   }
 
@@ -700,21 +998,35 @@
     applyLang();
   }
 
+  function toggleTheme() {
+    theme = theme === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', theme);
+    document.getElementById('themeIcon').innerHTML = theme === 'light'
+      ? '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>'
+      : '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
+    updateShowcaseImage();
+  }
+
+  function toggleSha() {
+    document.getElementById('downloadSha256').classList.toggle('open');
+  }
+
   function switchShot(view, btn) {
     activeView = view;
-    document.querySelectorAll('.preview-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     updateShowcaseImage();
   }
 
   function updateShowcaseImage() {
     const suffix = lang === 'zh' ? '_cn' : '';
+    const darkVariant = (theme === 'dark' && activeView === 'process_tree') ? '_dark' : '';
     const image = document.getElementById('showcaseImg');
-    image.src = `./images/${activeView}${suffix}.png`;
-    image.alt = 'PidRoute · ' + document.querySelector('.preview-tab.active').textContent;
+    image.src = `./images/${activeView}${darkVariant}${suffix}.png`;
+    const activeTab = document.querySelector('.tab-btn.active');
+    if (activeTab) image.alt = 'PidRoute · ' + activeTab.textContent;
   }
 
-  // Dynamically hydrate latest GitHub Release tag, size & direct asset download URL
   (async () => {
     applyLang();
     try {
@@ -729,15 +1041,21 @@
       const setup = match(`PidRoute-Setup-${tag}-x64.exe`);
       const zip = match(`PidRoute-Portable-${tag}-x64.zip`);
       if (!setup || !zip) return;
-      document.getElementById('versionBadgeText').textContent = `${tag} · MIT Open Source · Windows 10 / 11 (x64)`;
+
+      latestTag = tag;
+      latestSizeText = `${(setup.size / 1048576).toFixed(1)} MB`;
+      document.getElementById('versionEyebrow').textContent = `${tag} · Windows 10 / 11 (x64) · MIT Open Source`;
       document.getElementById('downloadBtn').href = setup.browser_download_url;
+      document.getElementById('downloadBtnBottom').href = setup.browser_download_url;
       document.getElementById('portableBtn').href = zip.browser_download_url;
-      const notes = document.getElementById('releaseNotesLink');
-      notes.href = `${baseUrl}/tag/${tag}`;
-      document.getElementById('downloadMeta').replaceChildren(
-        `${setup.name} (${(setup.size / 1048576).toFixed(1)} MiB) · Windows 10/11 x64 · WinDivert 2.2.2 · `, notes);
+      document.getElementById('portableBtnBottom').href = zip.browser_download_url;
+      document.getElementById('releaseNotesLink').href = `${baseUrl}/tag/${tag}`;
+      renderMeta();
+
       if (/^sha256:[a-f\d]{64}$/i.test(setup.digest)) {
-        document.getElementById('downloadSha256').textContent = `Setup ${setup.digest}`;
+        document.getElementById('downloadSha256').textContent = `${setup.name}  ${setup.digest}`;
+        document.getElementById('shaSep').style.display = 'inline';
+        document.getElementById('shaToggleBtn').style.display = 'inline';
       }
     } catch { }
   })();
