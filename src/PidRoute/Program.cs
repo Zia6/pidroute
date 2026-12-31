@@ -15,9 +15,6 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        // Headless policy checks must return before any desktop or elevation path.
-        if (RouteCheckCommand.IsRequested(args))
-            return RouteCheckCommand.Run(args, Console.Out);
         if (args.Contains("--version", StringComparer.OrdinalIgnoreCase))
         {
             Console.WriteLine(Core.Updates.UpdateService.GetCurrentVersionString());
@@ -25,8 +22,7 @@ internal static class Program
         }
         if (args.Contains("--help", StringComparer.OrdinalIgnoreCase))
         {
-            Console.WriteLine("PidRoute [--manage | --version | --check-routes [--settings FILE]]");
-            Console.WriteLine("--check-routes reads the saved profile offline. Exit 0 = pass, 1 = mismatch, 2 = no checks or invalid input.");
+            Console.WriteLine("PidRoute [--manage | --minimized | --quit-existing | --version]");
             return 0;
         }
 
@@ -64,8 +60,10 @@ internal static class Program
         // Check the instance before any elevation request. The first launcher
         // keeps the mutex until the child starts, so a double-click cannot race
         // the UAC dialog and cause a second elevation request.
-        using var instance = SingleInstance.TryEnter(InstanceMutexName, ShowEventName, args);
+        using var instance = SingleInstance.TryEnter(InstanceMutexName, ShowEventName, args, notifyIfUnreachable: true);
         if (instance is null) return 0;
+
+        TryCleanupPreviousPortableBinary();
 
         var plan = StartupPlan.From(args);
         if (plan.NeedsConsent(WinDivertEngine.IsAdministrator(), () => JsonSettingsStore.WantsAutomaticRouting()))
@@ -115,5 +113,19 @@ internal static class Program
         AppLogger.Shared.Info($"PidRoute starting (PID={Environment.ProcessId}, Admin={WinDivertEngine.IsAdministrator()}, Minimized={plan.Minimized}, KeepStopped={plan.KeepStopped})");
         Application.Run(new MainForm(plan.ForceStart, plan.Minimized, enableUpdateCheck: enableUpdateCheck, keepStopped: plan.KeepStopped));
         return 0;
+    }
+
+    private static void TryCleanupPreviousPortableBinary()
+    {
+        try
+        {
+            if (Core.Updates.UpdateService.IsInstalledEdition()) return;
+            string? exe = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exe)) return;
+            string previous = exe + ".previous";
+            if (File.Exists(previous) && !File.GetAttributes(previous).HasFlag(FileAttributes.ReparsePoint))
+                File.Delete(previous);
+        }
+        catch { }
     }
 }

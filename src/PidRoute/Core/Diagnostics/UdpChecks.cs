@@ -94,6 +94,15 @@ internal static class UdpChecks
             check(table.Resolve(addr) == (uint)Environment.ProcessId, $"Native UDP owner lookup for {ip}");
         }
 
+        if (Socket.OSSupportsIPv6)
+        {
+            using var dual = new Socket(AddressFamily.InterNetworkV6, SocketType.Dgram, ProtocolType.Udp) { DualMode = true };
+            dual.Bind(new IPEndPoint(IPAddress.IPv6Any, 0));
+            int dualPort = ((IPEndPoint)dual.LocalEndPoint!).Port;
+            check(table.Resolve(new IPEndPoint(IPAddress.Loopback, dualPort)) == (uint)Environment.ProcessId,
+                "Dual-stack AF_INET6 UDP socket sending IPv4 packets resolves to its owning PID");
+        }
+
         var local = new IPEndPoint(IPAddress.Loopback, 51234);
         byte[] data = new byte[4 + 12 * 2];
         data[0] = 2;

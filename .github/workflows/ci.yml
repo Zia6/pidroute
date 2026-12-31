@@ -29,17 +29,6 @@ jobs:
         shell: pwsh
         run: ./scripts/build-release.ps1 -Ci
 
-      - name: Check the desktop interface offline in Chromium
-        shell: pwsh
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          if ($LASTEXITCODE -ne 0) { throw "Failed to install pinned UI test dependencies" }
-          $env:PIDROUTE_BROWSER = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
-          if (-not (Test-Path -LiteralPath $env:PIDROUTE_BROWSER)) {
-            $env:PIDROUTE_BROWSER = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-          }
-          npm test
-
       - name: Check install, graceful upgrade, busy-instance refusal and uninstall
         shell: pwsh
         run: ./scripts/test-installer.ps1

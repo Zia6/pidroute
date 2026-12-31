@@ -13,7 +13,7 @@ public readonly record struct ConnectionTarget(IPAddress Address, ushort Port, b
 /// Compile once per rule revision. Within a field, alternatives are ORed, exclusions win,
 /// and an exclusion alone means "all except". Address and port restrictions must both match.
 /// </summary>
-internal sealed partial class DestinationFilter
+internal sealed class DestinationFilter
 {
     private const int MaxItems = 64;
     private const int MaxLength = 1024;
@@ -151,6 +151,56 @@ internal sealed partial class DestinationFilter
         }
         range = new(family, new(low, high));
         return true;
+    }
+
+    private readonly record struct Interval(UInt128 Low, UInt128 High)
+    {
+        internal static bool Contains(Interval[] ranges, UInt128 value)
+        {
+            int low = 0, high = ranges.Length - 1;
+            while (low <= high)
+            {
+                int mid = (low + high) / 2;
+                if (value < ranges[mid].Low) high = mid - 1;
+                else if (value > ranges[mid].High) low = mid + 1;
+                else return true;
+            }
+            return false;
+        }
+
+        internal static Interval[] Allowed(IEnumerable<Interval> included, IEnumerable<Interval> excluded)
+        {
+            var result = new List<Interval>();
+            var skips = Merge(excluded);
+            foreach (var range in Merge(included))
+            {
+                var start = range.Low;
+                bool exhausted = false;
+                foreach (var skip in skips)
+                {
+                    if (skip.High < start) continue;
+                    if (skip.Low > range.High) break;
+                    if (skip.Low > start) result.Add(new(start, skip.Low - 1));
+                    if (skip.High >= range.High) { exhausted = true; break; }
+                    start = skip.High + 1;
+                }
+                if (!exhausted) result.Add(new(start, range.High));
+            }
+            return [.. result];
+        }
+
+        private static List<Interval> Merge(IEnumerable<Interval> intervals)
+        {
+            var result = new List<Interval>();
+            foreach (var item in intervals.OrderBy(r => r.Low))
+            {
+                if (result.Count == 0 || (item.Low > result[^1].High && item.Low - result[^1].High > 1))
+                    result.Add(item);
+                else if (result[^1].High < item.High)
+                    result[^1] = new(result[^1].Low, item.High);
+            }
+            return result;
+        }
     }
 }
 

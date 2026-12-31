@@ -13,14 +13,11 @@ internal static class StartupChecks
         check(!normal.NeedsConsent(true, UnexpectedRead),
             "A process already running as administrator does not request elevation again");
         foreach (string flag in new[] { "--manage", "--keep-stopped", "--no-elevate", "--relaunch",
-                     "--autostart", "--minimized", "--screenshot", "--check-routes", "--unknown" })
+                     "--autostart", "--minimized", "--screenshot", "--unknown" })
         {
             check(!StartupPlan.From([flag.ToUpperInvariant()]).NeedsConsent(false, UnexpectedRead),
                 $"{flag} never triggers automatic interactive elevation");
         }
-        check(RouteCheckCommand.IsRequested(["--CHECK-ROUTES"]) && RouteCheckCommand.IsRequested(["--settings", "file"]) &&
-              RouteCheckCommand.IsRequested(["--check-route"]) && !RouteCheckCommand.IsRequested(["--manage"]),
-            "Offline checks and incomplete CLI requests return before starting a desktop");
         var manage = StartupPlan.From(["--manage", "--autostart"]);
         var update = StartupPlan.From(["--relaunch", "--wait-for-instance", "--keep-stopped"]);
         var resume = StartupPlan.From(["--relaunch", "--wait-for-instance", "--autostart"]);

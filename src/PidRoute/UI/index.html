@@ -1361,77 +1361,10 @@
   .import-entry span { display: block; color: var(--text-secondary); font-size: 11px; }
   #importError { color: #ffab9d; font-size: 12px; }
   #importError:empty { display: none; }
-  #routeDialog .modal-dialog { width: min(555px, 94vw); max-height: 92vh; }
-  #routeDialog .modal-content { gap: 12px; }
-  #routeDialog .modal-head { gap: 12px; }
-  #routeDialog .modal-head small { font-size: 11px; font-weight: 400; color: var(--text-secondary); }
-  #routeDialog details summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
-  #routeDialog textarea {
-    width: 100%; height: 68px; resize: vertical; background: #0b0b0e; margin-top: 6px;
-    border: 1px solid var(--border-strong); border-radius: 8px; padding: 8px; color: var(--text-primary);
-    font: 12px/1.45 var(--font-mono, monospace); user-select: text;
-  }
-  #routeDialog .grid-2 > * { min-width: 0; }
-  #routeProgram { min-width: 0; }
-  #routeContext, #routeHint { color: var(--text-secondary); font-size: 12px; }
-  #routeContext:empty, #routeResult:empty { display: none; }
-  #routeContext { padding: 8px 12px; border-left: 2px solid #85abf5; background: rgba(114,162,244,.07); }
-  .route-answer { border-radius: 9px; background: rgba(255,255,255,.045); padding: 11px 13px; }
-  .route-answer strong { font-size: 15px; display: block; margin-bottom: 4px; }
-  .route-answer small { display: block; color: var(--text-secondary); font-size: 12px; }
-  .route-answer.proxy strong { color: #78dfb4; }
-  .route-answer.block strong, .route-error { color: #ffab9d; }
-  .route-step {
-    width: 100%; display: flex; align-items: center; gap: 10px; color: var(--text-secondary);
-    background: transparent; border: 0; border-bottom: 1px solid var(--border-hairline);
-    padding: 9px 3px; cursor: pointer; font-size: 12px; text-align: left;
-  }
-  .route-step:hover { background: rgba(255,255,255,.035); }
-  .route-step span:first-child { flex: 1; color: #a6caff; }
-  .route-step.is-match span:last-child { color: #78dfb4; }
-  .route-tree-btn, button.destination { cursor: pointer; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
-  .route-tree-btn:hover, button.destination:hover .cell-host { color: #a6caff; text-decoration: underline; }
-  button.destination { width: 100%; padding: 0; }
   #tab-live .search-box { flex: 1; width: auto; min-width: 0; }
   #freezeActivity[aria-pressed="true"] { color: #ffce90; }
   #tab-rules .search-box { min-width: 100px; flex: 1; max-width: 360px; }
   #rulesSummaryMeta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  #testRouteBtn, #reviewBtn { flex-shrink: 0; }
-  #networkDialog .modal-dialog { width: min(570px,94vw); max-height: 92vh; }
-  .network-opts { display:flex; gap:9px; align-items:center; font-size:13px; font-weight:600; cursor:pointer; }
-  .network-opts input { width:16px; height:16px; accent-color:var(--accent-mint,#78dfb4); }
-  .network-rows { display:grid; gap:10px; }
-  .network-item { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:9px; padding:12px; border:1px solid var(--border-hairline); background:rgba(255,255,255,.03); border-radius:10px; }
-  .network-item > * { min-width:0; }
-  .network-name { grid-column:1/-1; display:flex; align-items:center; gap:12px; font-size:13px; }
-  .network-name strong { flex:1; min-width:0; unicode-bidi:isolate; }
-  .network-name small { font-size:11.5px; flex-shrink:0; color:var(--text-muted); }
-  .network-name small.active { color:#78dfb4; }
-  .network-item input, .network-item select { width:100%; min-width:0; }
-  #networkPreview { font-size:12px; padding:10px 12px; background:rgba(120,223,180,.065); color:#91dfbd; border-radius:8px; }
-  #networkPreview.warning { background:rgba(227,190,120,.07); color:#e9cb96; }
-  #networkError { color:#ffab9d; font-size:12px; }
-  #networkError:empty, #networkReload[hidden] { display:none; }
-  #networkReload { margin-right:auto; }
-  #networkManage { flex-shrink:0; }
-  #reviewDialog .modal-dialog { width: min(565px, 94vw); max-height: 90vh; }
-  #reviewDialog .modal-head small { max-width: 55%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
-  #reviewDialog .modal-content { gap: 11px; }
-  #reviewList { display:grid; gap:10px; }
-  .review-item { min-width:0; background:rgba(255,255,255,.03); border:1px solid var(--border-hairline); border-radius:10px; padding:12px 14px; display:grid; gap:7px; }
-  .review-item strong { font-size:13px; line-height:1.4; }
-  .review-item p, #reviewStatus, #reviewNote { margin:0; font-size:12px; line-height:1.6; color:var(--text-secondary); }
-  .review-item p { color:#e9cb96; }
-  .review-target { font-size:11.5px; color:var(--text-secondary); }
-  .review-actions { display:flex; flex-wrap:wrap; gap:7px; align-items:center; margin-top:3px; }
-  .review-actions .btn { white-space:normal; min-width:0; }
-  .review-earlier { background:none; border:0; font:inherit; font-size:12px; color:#a6caff; cursor:pointer; padding:0; text-align:left; justify-self:start; }
-  .review-earlier:hover { text-decoration:underline; }
-  #reviewUndo[hidden], #reviewMessage[hidden] { display:none; }
-  #reviewUndo { margin-right:auto; }
-  #reviewMessage { font-size:12px; color:#78dfb4; }
-  #reviewMessage.error { color:#ffab9d; }
-  #reviewDialog.busy .review-item { pointer-events:none; opacity:.7; }
   @media(max-width: 950px) { #tab-rules .sub-toolbar { gap:8px; } #tab-rules #rulesSummaryMeta { max-width:120px; } }
   @media(max-width: 810px) { #tab-rules #rulesSummaryMeta { display:none; } }
   .route-input-group { display: flex; gap: 8px; }
@@ -1508,7 +1441,6 @@
   #rmActionHint.warn, #udpNotice { color: var(--accent-rose); }
   .transport-fields { display:grid; grid-template-columns: 100px 100px minmax(0,1fr); gap:12px; }
   .transport-fields > *, .transport-fields select { min-width: 0; width:100%; }
-  #routeDialog .transport-fields { grid-template-columns: 94px minmax(0,1fr) 92px; }
   #udpNotice { padding: 6px 24px; font-size: 12px; }
   .rule-targets { border: 1px solid var(--border-hairline); border-radius: 9px; padding: 10px 12px; }
   .rule-targets summary { cursor: pointer; font-size: 12px; color: var(--text-primary); }
@@ -1755,8 +1687,6 @@
   .toast-dot.warning { background: var(--accent-amber); }
 </style>
 <link rel="stylesheet" href="traffic.css">
-<link rel="stylesheet" href="route-checks.css">
-<link rel="stylesheet" href="rule-edits.css">
 </head>
 <body>
   <!-- Frameless resize edges -->
@@ -1852,7 +1782,7 @@
 
     <div class="sidebar-footer">
       <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-        <span id="sidebarVersionText" class="mono" style="font-size:10.5px;">v0.5.0</span>
+        <span id="sidebarVersionText" class="mono" style="font-size:10.5px;">v0.6.0</span>
         <button id="sidebarUpdateBtn" class="ghost-chip" onclick="onUpdateChipClick()" style="padding:2px 7px;font-size:10.5px;">检查更新</button>
       </div>
       <button id="langToggleBtn" class="ghost-chip" onclick="toggleLanguage()">EN</button>
@@ -1922,21 +1852,7 @@
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           <input id="ruleSearchInput" type="text" placeholder="筛选应用或进程..." oninput="renderRules()" />
         </div>
-        <button type="button" class="btn btn-sm" id="testRouteBtn" onclick="openRoutePreview()">
-          <svg viewBox="0 0 24 24"><path d="M4 4v13a3 3 0 0 0 3 3h12M4 9h10a3 3 0 0 0 3-3V3M14 17l3 3-3 3"/></svg>
-          <span data-i18n="testRoute">模拟连接</span>
-        </button>
-        <button type="button" class="btn btn-sm" id="reviewBtn" onclick="ruleReview.open()">
-          <svg viewBox="0 0 24 24"><path d="M9 4h11M9 12h11M9 20h11M3 4l1 1 2-2M3 12l1 1 2-2M4 17v3M4 22h.01"/></svg>
-          <span data-i18n="reviewTitle">排查冲突</span>
-        </button>
         <div id="rulesSummaryMeta" class="summary-meta"></div>
-      </div>
-
-      <div id="ruleChangeNotice" role="status" aria-live="polite" hidden>
-        <span id="ruleChangeMessage"></span>
-        <button type="button" id="ruleChangeChecks" class="btn btn-sm" hidden></button>
-        <button type="button" id="undoRuleChange" class="btn btn-sm" data-i18n="rulesUndo"></button>
       </div>
       <div class="scroll-area">
         <div id="rulesContainer" class="inset-surface"></div>
@@ -2134,14 +2050,6 @@
               <div id="lblSniDesc" data-i18n="lblSniDesc" style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">用 TLS SNI 或 HTTP Host 匹配域名并交给代理解析。关闭后跳过域名规则。</div>
             </div>
             <div id="sniSwitch" class="switch" onclick="toggleGlobalSetting('sniffTlsSni')"></div>
-          </div>
-
-          <div class="list-row" style="padding:15px 18px;">
-            <div>
-              <div data-i18n="networkTitle" style="font-size:13px;font-weight:600;">按网络切换方案</div>
-              <div id="networkSummary" class="rule-hint" style="margin-top:3px;"></div>
-            </div>
-            <button type="button" id="networkManage" data-i18n="networkManage" class="btn btn-sm" onclick="networkEditor.open()"></button>
           </div>
 
           <div class="list-row" style="padding:15px 18px;">
@@ -2385,10 +2293,8 @@
         </div>
         <div id="rmPosition" class="rule-hint"></div>
         <div id="ruleSaveError" role="alert"></div>
-        <section id="draftImpact" role="status" aria-live="polite" hidden></section>
       </div>
       <div class="modal-foot">
-        <button type="button" class="btn" id="rmImpact" data-i18n="impactBtn" onclick="saveRuleModal(true)" hidden></button>
         <button class="btn" data-i18n="cancel" onclick="closeModal('ruleModal')">取消</button>
         <button class="btn btn-primary" id="rmSave" data-i18n="saveRule" onclick="saveRuleModal()">保存规则</button>
       </div>
@@ -2431,7 +2337,7 @@
           <div style="min-width:0;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="updTitleText" style="font-size:15px;font-weight:700;letter-spacing:-0.02em;color:var(--text-primary);">PidRoute</span>
-              <span id="updVersionPill" class="pill-tag mono">v0.5.0</span>
+              <span id="updVersionPill" class="pill-tag mono">v0.6.0</span>
             </div>
             <div id="updSubtitleText" style="font-size:12px;color:var(--text-muted);margin-top:4px;line-height:1.4;">当前已是最新版本</div>
           </div>
@@ -2446,7 +2352,7 @@
         <div id="updUpToDateBody" class="upd-meta-kv">
           <div class="upd-kv-row">
             <span id="updKvVerKey" class="upd-kv-key">当前版本</span>
-            <span id="updKvVerVal" class="upd-kv-val mono">v0.5.0 (x64)</span>
+            <span id="updKvVerVal" class="upd-kv-val mono">v0.6.0 (x64)</span>
           </div>
           <div class="upd-kv-row">
             <span id="updKvDrvKey" class="upd-kv-key">内核驱动引擎</span>
@@ -2512,120 +2418,6 @@
     </form>
   </dialog>
 
-  <dialog id="networkDialog" class="direct-dialog" aria-labelledby="networkTitle">
-    <form class="modal-dialog" onsubmit="event.preventDefault(); networkEditor.save()">
-      <div class="modal-head" id="networkTitle" data-i18n="networkTitle"></div>
-      <div class="modal-content">
-        <label class="network-opts"><input type="checkbox" id="networkEnabled" /><span data-i18n="networkEnable"></span></label>
-        <div class="rule-hint" data-i18n="networkHelp"></div>
-        <div class="network-rows" id="networkRows"></div>
-        <div id="networkPreview" role="status"></div>
-        <div class="rule-hint" data-i18n="networkPrivacy"></div>
-        <div id="networkError" role="alert"></div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" id="networkReload" class="btn" data-i18n="networkReload" hidden onclick="networkEditor.open()"></button>
-        <button type="button" class="btn" data-i18n="reviewCancel" onclick="networkEditor.close()"></button>
-        <button type="submit" class="btn btn-primary" id="networkSave" disabled></button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="reviewDialog" class="direct-dialog" aria-labelledby="reviewTitle" aria-describedby="reviewStatus">
-    <div class="modal-dialog">
-      <div class="modal-head">
-        <span id="reviewTitle" data-i18n="reviewTitle"></span>
-        <small id="reviewProfile"></small>
-      </div>
-      <div class="modal-content">
-        <p id="reviewStatus" role="status"></p>
-        <div id="reviewMessage" role="status" hidden></div>
-        <div id="reviewList"></div>
-        <p id="reviewNote" data-i18n="reviewNote"></p>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn" id="reviewUndo" hidden data-i18n="reviewUndo"></button>
-        <button type="button" class="btn" data-i18n="previewDone" onclick="document.getElementById('reviewDialog').close()"></button>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="routeChecksDialog" class="direct-dialog" aria-labelledby="checksTitle" aria-describedby="routeCheckStatus">
-    <div class="modal-dialog">
-      <div class="modal-head">
-        <span id="checksTitle" data-i18n="checksTitle"></span>
-        <small id="checksProfile"></small>
-      </div>
-      <div class="modal-content">
-        <div id="routeCheckStatus" role="status"></div>
-        <div id="routeCheckRows"></div>
-        <div class="rule-hint" data-i18n="checksScope"></div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn btn-sm" id="newRouteCheck" data-i18n="testRoute"></button>
-        <button type="button" class="btn" id="closeRouteChecks" data-i18n="previewDone"></button>
-        <button type="button" class="btn btn-primary" id="runRouteChecks" data-i18n="checksRun"></button>
-      </div>
-    </div>
-  </dialog>
-
-  <dialog id="routeDialog" class="direct-dialog" aria-labelledby="routeTitle">
-    <form class="modal-dialog" onsubmit="event.preventDefault(); runRoutePreview()" oninput="invalidateRoutePreview()">
-      <div class="modal-head">
-        <div><span id="routeTitle" data-i18n="testRoute">模拟连接</span>
-          <small data-i18n="previewLocal"></small></div>
-        <button type="button" class="btn btn-sm" id="openRouteChecks"></button>
-      </div>
-      <div class="modal-content">
-        <div id="routeContext"></div>
-        <div class="field">
-          <label for="routeProgram" data-i18n="previewProgram"></label>
-          <div class="route-input-group">
-            <input type="text" id="routeProgram" maxlength="1024" spellcheck="false" placeholder="C:\Tools\git.exe" required />
-            <button type="button" class="btn" onclick="pickPreviewProgram()" data-i18n="previewBrowse"></button>
-          </div>
-        </div>
-        <details id="routeFamily">
-          <summary data-i18n="previewParents"></summary>
-          <textarea id="routeParents" spellcheck="false" maxlength="6250" placeholder="C:\Tools\Code.exe"></textarea>
-        </details>
-        <div class="transport-fields">
-          <div class="field">
-            <label for="routeTransport" data-i18n="transportLabel"></label>
-            <select id="routeTransport" onchange="syncPreviewHost()">
-              <option value="Tcp">TCP</option>
-              <option value="Udp">UDP</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="routeAddress" data-i18n="previewAddress"></label>
-            <input type="text" id="routeAddress" spellcheck="false" maxlength="64" placeholder="192.0.2.1" required />
-          </div>
-          <div class="field">
-            <label for="routePort" data-i18n="previewPort"></label>
-            <input type="number" id="routePort" min="1" max="65535" step="1" value="443" required />
-          </div>
-        </div>
-        <div class="field" id="routeHostField">
-          <label for="routeHost" data-i18n="previewHost"></label>
-          <input type="text" id="routeHost" spellcheck="false" maxlength="253" placeholder="api.example.com" />
-        </div>
-        <div id="routeHint"></div>
-        <div id="routeRemember" hidden>
-          <button type="button" class="btn btn-sm" id="saveRouteCheck" data-i18n="checksSave" aria-describedby="checksPrivacy"></button>
-          <span class="rule-hint" id="checksPrivacy" data-i18n="checksPrivacy"></span>
-          <span id="saveCheckStatus" role="status"></span>
-        </div>
-        <div role="status" id="routeResult" aria-live="polite"></div>
-      </div>
-      <div class="modal-foot">
-        <button type="button" class="btn" data-i18n="previewDone" onclick="document.getElementById('routeDialog').close()"></button>
-        <button type="button" class="btn" id="routeAdd" data-i18n="previewAdd" onclick="ruleFromPreview()" style="display:none"></button>
-        <button class="btn btn-primary" type="submit" data-i18n="previewRun"></button>
-      </div>
-    </form>
-  </dialog>
-
   <dialog id="directDialog" class="direct-dialog" aria-labelledby="directTitle" aria-describedby="directScope directChildren directEffect directWhen">
     <form method="dialog" class="modal-dialog">
       <div class="modal-head" id="directTitle"></div>
@@ -2675,8 +2467,6 @@
   <div id="toastStack" class="toast-stack" role="status" aria-live="polite"></div>
 
 <script src="traffic.js"></script>
-<script src="route-checks.js"></script>
-<script src="rule-edits.js"></script>
 <script src="proxy-probes.js"></script>
 <script>
   const I18N = {
@@ -3163,7 +2953,6 @@
   let editingRuleScope = 'ExactPath';
   let liveFilter = 'ALL';
   let frozenConnections = null;
-  let routeRevision = 0;
   const testingProxyIds = new Set();
   let isTestingAll = false;
   let isCheckingUpdate = false;
@@ -3278,11 +3067,39 @@
     document.getElementById('breadcrumbCurrent').textContent = map[currentTab] || '';
   }
 
+  const ruleEdits = (() => {
+    let pending = false;
+    async function save(rules, profileId, revision) {
+      const current = () => appState.revision === revision && getActiveProfile().id === profileId;
+      if (!current()) return { ok: false, changed: true };
+      if (pending) return { ok: false, error: t('rulesBusy') };
+      pending = true;
+      try {
+        const result = await rpc('saveRules', { rules, profileId, revision });
+        return current() ? result : { ok: false, changed: true };
+      } finally {
+        pending = false;
+      }
+    }
+    async function change(edit, profile = getActiveProfile()) {
+      if (profile !== getActiveProfile()) {
+        showToast(t('rulesRefresh'), 'error');
+        return false;
+      }
+      const rules = structuredClone(profile.rules || []);
+      edit(rules);
+      const result = await save(rules, profile.id, appState.revision);
+      if (result?.state) applyFullState(result.state);
+      if (!result?.ok) showToast(result?.error || t('rulesRefresh'), 'error');
+      return !!result?.ok;
+    }
+    return { save, change };
+  })();
+
   function closeModal(id) {
     document.getElementById(id).classList.remove('open');
     if (id === 'discoverModal') { discoverySession = null; discoveredApps = []; }
     if (id === 'ruleModal') {
-      ruleImpact.clear();
       ruleEditorContext = null;
     }
     if (id === 'proxyModal') {
@@ -3351,24 +3168,15 @@
   }
 
   function applyFullState(st) {
-    ruleReview.applyState(st);
-    networkEditor.applyState(st);
     const changedProfile = appState.appVersion && appState.settings.activeProfileId !== st.settings.activeProfileId;
     appState = st;
-    routeCheckView.applyState(st, changedProfile);
-    ruleImpact.update(st);
-    ruleEdits.applyState(st);
     if (discoverySession && discoverySession.revision !== st.revision) closeModal('discoverModal');
-    if (changedProfile) localProxyPicker.close();
     if (changedProfile) {
+      localProxyPicker.close();
       document.getElementById('ruleSearchInput').value = '';
       document.getElementById('popoverMenu').classList.remove('open');
       expandedRuleIds.clear();
       drawerRenderSig.clear();
-      if (document.getElementById('routeDialog').open) {
-        invalidateRoutePreview();
-        document.getElementById('routeDialog').close();
-      }
       showToast(t('switchedProfile') + ' · ' + getActiveProfile().name);
     }
     if (st.storageWarning && st.storageWarning !== shownStorageWarning) {
@@ -3393,8 +3201,6 @@
   function applyTranslations() {
     const isEn = appState.settings.language === 'en';
     document.documentElement.lang = isEn ? 'en' : 'zh-CN';
-    routeCheckView.updateLabel();
-    document.getElementById('undoRuleChange').title = t('undoHint');
     document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
     document.getElementById('langToggleBtn').textContent = isEn ? '中文' : 'EN';
     document.getElementById('uacPillText').textContent = t('uac');
@@ -3418,7 +3224,6 @@
     search.placeholder = t('activitySearch');
     search.setAttribute('aria-label', t('activitySearch'));
     document.getElementById('freezeActivity').title = t('activityHint');
-    document.getElementById('routeParents').setAttribute('aria-label', t('previewParents'));
     document.getElementById('descLive').textContent = t('descLive');
     document.getElementById('btnClearConn').textContent = t('clearBtn');
     document.getElementById('discoverModalTitle').textContent = t('discoverTitle');
@@ -3432,7 +3237,6 @@
   }
 
   function renderHeaderAndSidebar() {
-    networkEditor.summary();
     const udpNotice = document.getElementById('udpNotice');
     udpNotice.hidden = !appState.udpError;
     udpNotice.textContent = appState.udpError ? t('udpError') : '';
@@ -3662,7 +3466,7 @@
           <div class="pt-left">
             <div class="pt-identity" title="${escapeHtml(node.executablePath || node.processName)}">
               <span class="pt-node-dot ${dotClass}"></span>
-              <button type="button" class="pt-proc-name mono route-tree-btn" title="${t('testRoute')}" data-family="${escapeHtml(JSON.stringify(family))}" onclick="openRoutePreview(JSON.parse(this.dataset.family), null, '${rule.transport === 'Udp' ? 'Udp' : 'Tcp'}')">${escapeHtml(node.processName)}</button>
+              <span class="pt-proc-name mono">${escapeHtml(node.processName)}</span>
               <span class="pt-pid mono">PID ${node.pid}</span>
               ${ghostBadge}
             </div>
@@ -4106,316 +3910,6 @@
     renderConnections();
   }
 
-  function invalidateRoutePreview() {
-    routeRevision++;
-    routeCheckView.clearOffer();
-    document.getElementById('routeResult').replaceChildren();
-    document.getElementById('routeAdd').style.display = 'none';
-  }
-
-  const networkEditor = (() => {
-    const byId = id => document.getElementById(id);
-    const dialog = byId('networkDialog');
-    const rows = byId('networkRows');
-    const enabled = byId('networkEnabled');
-    const preview = byId('networkPreview');
-    const error = byId('networkError');
-    const submit = byId('networkSave');
-    const reload = byId('networkReload');
-    let draft;
-    let opening = 0;
-    function summary() {
-      const info = appState.networkSummary;
-      const text = info?.enabled ? t('networkOn').replace('{n}', info.count) + ' · ' + t('network' + info.status)
-        : info?.count ? t('networkOffStored').replace('{n}', info.count) : t('networkOff');
-      if (byId('networkSummary').textContent !== text) byId('networkSummary').textContent = text;
-    }
-    function stale(text = t('networkChanged')) {
-      draft = null;
-      error.textContent = text;
-      reload.hidden = false;
-      submit.disabled = true;
-    }
-    function applyState(state) {
-      if (dialog.open && draft && draft.revision !== state.revision) stale();
-    }
-    function values() {
-      return { enabled: enabled.checked, bindings: draft.entries.filter(e => e.select.value).map(e =>
-        ({ networkId: e.id, profileId: e.select.value, label: e.alias.value.trim() || null })) };
-    }
-    function refresh() {
-      if (!draft || draft.saving) return;
-      const options = values();
-      const matches = new Set(draft.entries.filter(e => e.connected && e.select.value).map(e => e.select.value));
-      const target = options.enabled && matches.size === 1 && appState.settings.profiles.find(p => matches.has(p.id));
-      const switching = target && target.id !== appState.settings.activeProfileId;
-      const invalid = options.enabled && (!options.bindings.length || draft.unavailable);
-      const removed = draft.entries.filter(e => e.wasBound && !e.select.value).length;
-      let hint = !options.enabled ? t('networkKeep') : draft.unavailable ? t('networkUnavailable') :
-        invalid ? t('networkChoose') : matches.size > 1 ? t('networkConflict') : !target ?
-        t('networkUnmapped') : t('networkUse').replace('{name}', () => target.name);
-      if (removed) hint += ' ' + t('networkRemove').replace('{n}', removed);
-      preview.textContent = hint;
-      preview.classList.toggle('warning', !!(invalid || removed || (options.enabled && matches.size > 1)));
-      submit.disabled = !!invalid;
-      submit.textContent = t(switching ? 'networkSwitch' : 'networkSave');
-      for (const e of draft.entries) e.alias.disabled = !e.select.value;
-    }
-    function row(id, network, binding, index) {
-      const block = document.createElement('div');
-      block.className = 'network-item';
-      const name = document.createElement('div');
-      name.className = 'network-name';
-      const title = document.createElement('strong');
-      title.textContent = network?.name || binding?.label || t('networkUnknown').replace('{n}', index + 1);
-      const state = document.createElement('small');
-      state.classList.toggle('active', !!network);
-      state.textContent = t(network ? 'networkConnected' : 'networkOffline');
-      name.append(title, state);
-      function field(caption, input) {
-        const label = document.createElement('label');
-        label.className = 'field';
-        const text = document.createElement('span');
-        text.className = 'rule-hint';
-        text.textContent = t(caption);
-        label.append(text, input);
-        return label;
-      }
-      const select = document.createElement('select');
-      select.add(new Option(t('networkUnassigned'), ''));
-      for (const p of appState.settings.profiles) select.add(new Option(p.name, p.id));
-      select.value = binding?.profileId || '';
-      const alias = document.createElement('input');
-      alias.type = 'text';
-      alias.maxLength = 64;
-      alias.placeholder = t('networkAliasExample');
-      alias.value = binding?.label || '';
-      block.append(name, field('networkProfile', select), field('networkAlias', alias));
-      rows.append(block);
-      return { id, connected: !!network, wasBound: !!binding, select, alias };
-    }
-    async function open() {
-      const generation = ++opening;
-      draft = null;
-      rows.replaceChildren();
-      error.textContent = '';
-      preview.textContent = t('networkChecking');
-      preview.classList.remove('warning');
-      enabled.checked = false;
-      enabled.disabled = submit.disabled = true;
-      reload.hidden = true;
-      submit.textContent = t('networkSave');
-      if (!dialog.open) dialog.showModal();
-      dialog.querySelector('.modal-content').scrollTop = 0;
-      const response = await rpc('getNetworkProfiles');
-      if (!dialog.open || generation !== opening) return;
-      if (!response?.ok || response.revision !== appState.revision) { stale(); return; }
-      const { revision, options, networks } = response;
-      const online = new Map((networks || []).map(n => [n.id, n]));
-      const stored = new Map(options.bindings.map(b => [b.networkId, b]));
-      const ids = [...new Set([...online.keys(), ...stored.keys()])];
-      const entries = ids.map((id, i) => row(id, online.get(id), stored.get(id), i));
-      draft = { revision, entries, unavailable: networks == null };
-      enabled.disabled = !ids.length;
-      enabled.checked = options.enabled;
-      if (!networks || !ids.length) {
-        error.textContent = t(!networks ? 'networkUnavailable' : 'networkNoRows');
-        reload.hidden = false;
-      }
-      refresh();
-    }
-    async function save() {
-      if (!draft || draft.saving || submit.disabled) return;
-      const sending = draft;
-      sending.saving = submit.disabled = true;
-      const response = await rpc('saveNetworkProfiles', { revision: sending.revision, options: values() });
-      const visible = dialog.open && sending === draft;
-      if (visible && response?.ok) close();
-      if (response?.state) applyFullState(response.state);
-      if (!visible) return;
-      if (response?.ok) { showToast(t('networkSaved'), 'success'); return; }
-      if (response?.changed || response?.invalid) { stale(t(response.invalid ? 'networkInvalid' : 'networkChanged')); return; }
-      if (response?.unavailable) { sending.unavailable = true; reload.hidden = false; }
-      error.textContent = response?.unavailable ? t('networkUnavailable') : response?.error || t('profileError');
-      sending.saving = false;
-      refresh();
-    }
-    // HTMLDialogElement queues its close event. Discard local names and the
-    // pending read before hiding the window, even on an immediate reopen.
-    function close() {
-      ++opening;
-      draft = null;
-      rows.replaceChildren();
-      preview.textContent = error.textContent = '';
-      dialog.close();
-    }
-    dialog.addEventListener('change', refresh);
-    dialog.addEventListener('cancel', event => { event.preventDefault(); close(); });
-    return { open, close, save, applyState, summary };
-  })();
-
-  const ruleReview = (() => {
-    const byId = id => document.getElementById(id);
-    const dialog = byId('reviewDialog');
-    const list = byId('reviewList');
-    const status = byId('reviewStatus');
-    const message = byId('reviewMessage');
-    const undo = byId('reviewUndo');
-    let current;
-    const label = (rule, i) => [`#${i + 1}`, rule.displayName || rule.processName,
-      t(rule.action), rule.action === 'Proxy' && resolveProxyChipLabel(rule)].filter(Boolean).join(' · ');
-    function button(key, onClick, style = 'btn btn-sm') {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.className = style;
-      element.textContent = key;
-      element.onclick = onClick;
-      return element;
-    }
-    function note(text, error = false) {
-      message.hidden = !text;
-      message.classList.toggle('error', error);
-      message.textContent = text || '';
-    }
-    function stale() {
-      current = null;
-      undo.hidden = true;
-      note('');
-      status.textContent = t('reviewStale');
-      list.replaceChildren(button(t('reviewRetry'), () => open()));
-    }
-    function applyState(state) {
-      if (!dialog.open || !current || current.revision === state.revision) return;
-      if (current.profileId !== state.settings.activeProfileId) dialog.close();
-      else stale();
-    }
-    async function move(session, from, to, restoring = false) {
-      if (session !== current || session.saving || !dialog.open) return;
-      if (!session.revision || appState.revision !== session.revision) { stale(); return; }
-      const rules = structuredClone(getActiveProfile().rules);
-      if (!restoring) {
-        const [moving] = rules.splice(from, 1);
-        rules.splice(to, 0, moving);
-      }
-      session.saving = true;
-      dialog.classList.add('busy');
-      undo.disabled = true;
-      const result = restoring
-        ? await ruleEdits.undo(session.profileId, session.revision)
-        : await ruleEdits.save(rules, session.profileId, session.revision);
-      dialog.classList.remove('busy');
-      session.saving = false;
-      undo.disabled = false;
-      const showing = dialog.open && current === session;
-      if (showing) current = null;
-      if (result?.state) applyFullState(result.state);
-      if (!showing) return;
-      if (!result?.ok || !result.state) {
-        stale();
-        if (!result?.changed) note(result?.error || t('changedRule'), true);
-        return;
-      }
-      await open(!restoring && !!result.state.ruleChange, t(restoring ? 'reviewUndone' : 'reviewMoved'));
-    }
-
-    function item(session, issue, rules) {
-      const { index, earlierIndex, reason } = issue;
-      const rule = rules[index];
-      const card = document.createElement('div');
-      card.className = 'review-item';
-      const title = document.createElement('strong');
-      title.textContent = label(rule, index);
-      const target = document.createElement('div');
-      target.className = 'review-target mono';
-      const scope = inferRuleScope(rule);
-      target.textContent = [scope === 'ExactPath' ? rule.executablePath : scope === 'Directory' ? rule.directoryPrefix : rule.processName,
-        transportLabel(rule), rule.launcher && t('launcherFrom').replace('{name}', () => rule.launcher),
-        rule.targetDomains, rule.targetNetworks, rule.targetPorts].filter(Boolean).join(' · ');
-      const hint = document.createElement('p');
-      const description = t('review' + reason).replace('{n}', earlierIndex + 1);
-      hint.textContent = description;
-      card.append(title, target, hint);
-      const actions = document.createElement('div');
-      actions.className = 'review-actions';
-      const edit = button(t('editRule'), () => { dialog.close(); openRuleModal(index); });
-      if (reason === 'Shadowed') {
-        const earlier = rules[earlierIndex];
-        card.append(button(label(earlier, earlierIndex) + ' ↗', () => {
-          dialog.close();
-          jumpToRuleTree(earlier.id);
-        }, 'review-earlier'));
-        const reorder = button(t('reviewMove').replace('{n}', earlierIndex + 1), () => {
-          hint.textContent = t('reviewAhead').replace('{from}', index + 1).replace('{to}', earlierIndex + 1);
-          const cancel = button(t('reviewCancel'), () => {
-            hint.textContent = description;
-            actions.replaceChildren(edit, reorder);
-            reorder.focus();
-          });
-          actions.replaceChildren(cancel, button(t('reviewApply'), () => move(session, index, earlierIndex), 'btn btn-sm btn-primary'));
-          cancel.focus();
-        });
-        actions.append(edit, reorder);
-      } else {
-        actions.append(edit);
-        if (reason === 'NoObservation')
-          actions.append(button(t('reviewSettings'), () => { dialog.close(); switchTab('settings'); }));
-      }
-      card.append(actions);
-      return card;
-    }
-
-    async function open(previous = null, info = '') {
-      const profile = getActiveProfile();
-      const session = current = { profileId: profile.id, revision: appState.revision };
-      byId('reviewProfile').textContent = profile.name;
-      status.textContent = t('reviewLoading');
-      note(info);
-      list.replaceChildren();
-      undo.hidden = true;
-      if (!dialog.open) dialog.showModal();
-      dialog.querySelector('.modal-content').scrollTop = 0;
-      const result = await rpc('reviewRules');
-      if (!dialog.open || current !== session) return;
-      if (!result?.ok || result.revision !== session.revision || result.activeProfileId !== profile.id ||
-          result.findings.some(f => profile.rules[f.index]?.id !== f.ruleId)) { stale(); return; }
-      const findings = result.findings;
-      status.textContent = findings.length ? t('reviewCount').replace('{count}', findings.length) : t('reviewClean');
-      list.replaceChildren(...findings.map(issue => item(session, issue, profile.rules)));
-      undo.hidden = !previous;
-      undo.onclick = previous ? () => move(session, null, null, true) : null;
-    }
-    return { open, applyState };
-  })();
-
-  function syncPreviewHost() {
-    const udp = document.getElementById('routeTransport').value === 'Udp';
-    const disabled = appState.settings.sniffTlsSni === false;
-    document.getElementById('routeHostField').style.display = udp ? 'none' : '';
-    document.getElementById('routeHost').disabled = udp || disabled;
-    document.getElementById('routeHint').textContent = [!appState.isRunning && t('previewStopped'),
-      !udp && disabled && t('domainOff'), t('previewHint')].filter(Boolean).join(' ');
-  }
-
-  function openRoutePreview(programs = [], connection = null, transport = 'Tcp') {
-    invalidateRoutePreview();
-    const dialog = document.getElementById('routeDialog');
-    document.getElementById('routeProgram').value = programs[0] || '';
-    document.getElementById('routeFamily').open = programs.length > 1;
-    document.getElementById('routeParents').value = programs.slice(1, 7).join('\n');
-    document.getElementById('routeAddress').value = connection?.destinationIp || '';
-    document.getElementById('routePort').value = connection?.destinationPort || 443;
-    document.getElementById('routeTransport').value = connection?.transport === 'UDP' || transport === 'Udp' ? 'Udp' : 'Tcp';
-    document.getElementById('routeContext').textContent = connection ?
-      [t('observed'), connection.time, t(connection.action), connection.proxyName, connection.matchedRule,
-       t('observedHint')].filter(Boolean).join(' · ') : '';
-    document.getElementById('routeHost').value = connection?.observedHost || '';
-    syncPreviewHost();
-    if (!dialog.open) dialog.showModal();
-    dialog.querySelector('.modal-content').scrollTop = 0;
-    document.getElementById(programs[0] ? 'routeAddress' : 'routeProgram').focus();
-    if (connection?.destinationIp) runRoutePreview();
-  }
-
   async function pickRuleLauncher() {
     const context = ruleEditorContext;
     const picked = await rpc('pickExe');
@@ -4423,93 +3917,6 @@
     const input = document.getElementById('rmLauncher');
     input.value = picked.executablePath;
     input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-
-  async function pickPreviewProgram() {
-    const picked = await rpc('pickExe');
-    if (!picked?.picked) return;
-    invalidateRoutePreview();
-    document.getElementById('routeProgram').value = picked.executablePath;
-  }
-
-  async function inspectConnection(id) {
-    const record = (frozenConnections ?? appState.connections ?? []).find(c => String(c.id) === id);
-    if (!record) return;
-    const revision = ++routeRevision;
-    const data = Number.isSafeInteger(record.id) ? await rpc('getConnectionPrograms', { id: record.id }) : null;
-    if (revision !== routeRevision || currentTab !== 'live') return;
-    const names = record.ancestryPath?.split(' ▸ ').reverse();
-    openRoutePreview(data?.programs?.length ? data.programs : (names || [record.processName]), record);
-  }
-
-  function previewInput() {
-    const input = document.getElementById('routeHost');
-    const host = input.disabled ? '' : input.value.trim();
-    return {
-      ...(host ? { host } : {}),
-      program: document.getElementById('routeProgram').value.trim().replace(/^"|"$/g, ''),
-      parents: document.getElementById('routeParents').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean),
-      address: document.getElementById('routeAddress').value.trim(),
-      port: Number(document.getElementById('routePort').value),
-      isUdp: document.getElementById('routeTransport').value === 'Udp'
-    };
-  }
-
-  async function runRoutePreview() {
-    const revision = ++routeRevision;
-    const request = previewInput();
-    routeCheckView.clearOffer();
-    const response = await rpc('previewRoute', { request });
-    const dialog = document.getElementById('routeDialog');
-    if (revision !== routeRevision || !dialog.open) return;
-    const target = document.getElementById('routeResult');
-    document.getElementById('routeAdd').style.display = 'none';
-    if (!response?.ok) {
-      target.innerHTML = `<div class="route-error">${escapeHtml(t('invalid' + (response?.error || 'Program')))}</div>`;
-    } else {
-      const { action, reason, proxyName, backupName, steps } = response.result;
-      if (response.canSave) routeCheckView.offer(request, response.revision);
-      const explanation = reason === 'Local' ? 'LocalAddress' : reason;
-      const heading = [t(action), proxyName].filter(Boolean).join(' · ');
-      const lines = steps.map(step => {
-        const check = ['Port', 'Address'].includes(step.check) ? step.check + 'Miss' : step.check;
-        return `<button type="button" data-rule="${escapeHtml(step.ruleId)}" class="route-step ${check === 'Match' ? 'is-match' : ''}"
-          onclick="document.getElementById('routeDialog').close(); jumpToRuleTree(this.dataset.rule)">
-          <span>#${step.position} · ${escapeHtml(step.ruleName || step.program)} ↗</span>
-          <span>${escapeHtml(step.program)}</span><span>${escapeHtml(t('preview' + check))}</span></button>`;
-      }).join('');
-      target.innerHTML = `<div class="route-answer ${action.toLowerCase()}"><strong>${escapeHtml(heading)}</strong>
-        <small>${escapeHtml(t('preview' + explanation))}</small>
-        ${backupName ? `<small>${t('backupProxy')} · ${escapeHtml(backupName)}</small>` : ''}</div>${lines}`;
-      if (reason !== 'Local' && reason !== 'Upstream') {
-        document.getElementById('routeAdd').style.display = '';
-      }
-    }
-    target.firstElementChild?.scrollIntoView({ block: 'nearest' });
-  }
-
-  function ruleFromPreview() {
-    const { program, parents, address, port, isUdp, host } = previewInput();
-    document.getElementById('routeDialog').close();
-    const file = program.split(/[\\/]/).pop();
-    openRuleModal(null);
-    document.getElementById('rmName').value = `${file} · ${address}`;
-    document.getElementById('rmProc').value = file;
-    if (file !== program) {
-      document.getElementById('rmExe').value = program;
-      selectRuleScope('ExactPath');
-    }
-    document.getElementById('rmTargets').open = true;
-    document.getElementById('rmNetworks').value = address;
-    document.getElementById('rmDomains').value = host || '';
-    document.getElementById('rmPorts').value = String(port);
-    if (parents.length) {
-      document.getElementById('rmLauncher').value = parents.at(-1);
-      document.getElementById('rmLauncherGroup').open = true;
-    }
-    document.getElementById('rmTransport').value = isUdp ? 'Udp' : 'Tcp';
-    syncRuleAction();
-    setRuleSpawn(false);
   }
 
   function toggleActivityFreeze() {
@@ -4574,9 +3981,9 @@
               ${ruleSub}
               ${ancestrySub}
             </td>
-            <td><button type="button" class="destination mono" data-connection="${escapeHtml(String(c.id))}" onclick="inspectConnection(this.dataset.connection)" title="${escapeHtml(c.host + ':' + c.destinationPort + ' · ' + t('testRoute'))}">
-              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort} ↗</span>${v6Tag}${c.transport === 'UDP' ? '<span class="pill-tag">UDP</span>' : ''}
-            </button></td>
+            <td class="mono" title="${escapeHtml(c.host + ':' + c.destinationPort)}">
+              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort}</span>${v6Tag}${c.transport === 'UDP' ? '<span class="pill-tag">UDP</span>' : ''}
+            </td>
             <td class="cell-route">${routeBadge}
               ${c.failedPrimary ? `<div class="rule-target-line" title="${escapeHtml(t('viaBackup') + ' · ' + c.failedPrimary + ' → ' + c.proxyName)}">${t('backupProxy')} · ${escapeHtml(c.failedPrimary)} →</div>` : ''}
             </td>
@@ -4911,10 +4318,8 @@
     const items = [
       { label: t('renameProfile'), onSelect: () => changeProfileName(false) },
       { label: t('copyProfile'), onSelect: () => changeProfileName(true) },
-      { label: t('networkTitle'), onSelect: () => networkEditor.open() },
       { label: t('exportProfile'), onSelect: exportProfile },
-      { label: t('importProfile'), onSelect: pickProfile },
-      { label: routeCheckView.label(), onSelect: routeCheckView.open }
+      { label: t('importProfile'), onSelect: pickProfile }
     ];
     if (appState.settings.profiles.length > 1) items.push({ label: t('btnDelProfile'), onSelect: deleteCurrentProfile });
     showPopover(ev.currentTarget, items);
@@ -4974,12 +4379,8 @@
     if (appState.settings.profiles.length <= 1) return;
     const cur = getActiveProfile();
     const en = appState.settings.language === 'en';
-    const count = appState.networkSummary?.activeCount || 0;
     const question = en ? `Delete "${cur.name}" and all its rules?` : `确定删除「${cur.name}」及其全部规则吗？`;
-    const checks = appState.routeCheckCount || 0;
-    const ok = await showConfirmDialog(t('btnDelProfile'), question +
-      (count ? ' ' + t('networkDelete').replace('{n}', count) : '') +
-      (checks ? ' ' + t('checksDeleting').replace('{n}', checks) : ''));
+    const ok = await showConfirmDialog(t('btnDelProfile'), question);
     if (!ok || cur.id !== getActiveProfile().id) return;
     const draft = structuredClone(appState.settings);
     draft.profiles = draft.profiles.filter(p => p.id !== cur.id);
@@ -5091,7 +4492,6 @@
     const profile = getActiveProfile();
     const rule = profile.rules[idx];
     const items = [
-      { label: t('testRoute'), onSelect: () => openRoutePreview([rule.executablePath || rule.processName?.split(/[,;]/)[0]?.trim() || '', ...(rule.launcher ? [rule.launcher] : [])], null, rule.transport) },
       { label: t('duplicateRule'), onSelect: () => openRuleModal(idx, true) }
     ];
     const move = (label, to) => {
@@ -5152,7 +4552,6 @@
   }
 
   function selectRuleScope(scope) {
-    ruleImpact.clear();
     editingRuleScope = scope;
     document.querySelectorAll('#rmScopeSeg .seg-opt').forEach(b => {
       b.classList.toggle('selected', b.dataset.scope === scope);
@@ -5164,7 +4563,6 @@
   }
 
   function setRuleSpawn(enabled) {
-    ruleImpact.clear();
     const toggle = document.getElementById('rmSpawnSwitch');
     toggle.classList.toggle('on', enabled);
     toggle.setAttribute('aria-checked', String(enabled));
@@ -5198,9 +4596,7 @@
   }
 
   function openRuleModal(idx, duplicate = false) {
-    ruleImpact.clear();
     document.getElementById('rmSave').disabled = false;
-    document.getElementById('rmImpact').disabled = false;
     const profile = getActiveProfile();
     const source = idx === null ? null : profile.rules[idx];
     const insert = duplicate || idx === null;
@@ -5261,7 +4657,7 @@
     selectRuleScope('ExactPath');
   }
 
-  async function saveRuleModal(previewOnly = false) {
+  async function saveRuleModal() {
     const context = ruleEditorContext;
     if (!context || context.pending) return;
     const rules = getActiveProfile().rules;
@@ -5302,27 +4698,19 @@
       iconDataUrl: editingRuleIcon
     };
 
-    // Save a draft. On validation or disk failure the user can fix it without losing form input.
     const proposed = structuredClone(rules);
     proposed.splice(context.index, context.insert ? 0 : 1, item);
     const save = document.getElementById('rmSave');
-    const preview = document.getElementById('rmImpact');
     const error = document.getElementById('ruleSaveError');
     const revision = appState.revision;
-    const token = previewOnly ? ruleImpact.start(revision) : null;
     error.textContent = '';
-    context.pending = save.disabled = preview.disabled = true;
+    context.pending = save.disabled = true;
     try {
-      const res = previewOnly
-        ? await rpc('previewRuleImpact', { profileId: context.profileId, revision, rules: proposed })
-        : await ruleEdits.save(proposed, context.profileId, revision);
-      if (previewOnly && (!ruleImpact.current(token) || revision !== appState.revision)) return;
+      const res = await ruleEdits.save(proposed, context.profileId, revision);
       if (res?.state && appState.revision === revision) applyFullState(res.state);
       if (context !== ruleEditorContext) return;
       if (res?.ok) {
-        if (!previewOnly) closeModal('ruleModal');
-        else if (res.revision === revision) ruleImpact.show(res.impact);
-        else error.textContent = t('changedRule');
+        closeModal('ruleModal');
         return;
       }
       if (res?.invalidField) {
@@ -5343,7 +4731,7 @@
       error.scrollIntoView({ block: 'nearest' });
     } finally {
       context.pending = false;
-      if (context === ruleEditorContext) save.disabled = preview.disabled = false;
+      if (context === ruleEditorContext) save.disabled = false;
     }
   }
 
@@ -5666,7 +5054,6 @@
       appState.isRunning = live.isRunning;
       appState.unknownPidFlows = live.unknownPidFlows || 0;
       appState.udpError = live.udpError;
-      if (live.networkSummary) appState.networkSummary = live.networkSummary;
       appState.isAdmin = live.isAdmin;
       if (live.ruleTrees) appState.ruleTrees = live.ruleTrees;
       appState.connections = live.connections || [];

@@ -98,9 +98,8 @@ try {
         throw "Fresh desktop must start paused with one profile and no assumed proxy."
     }
     $before = (Get-FileHash -LiteralPath $settingsPath).Hash
-    $example = Join-Path $root 'examples\route-checks.settings.json'
-    $report = & $exe --check-routes --settings $example | Out-String
-    if ($LASTEXITCODE -ne 0 -or ($report | ConvertFrom-Json).passed -ne 3 -or $desktop.HasExited -or
+    $verOut = (& $exe --version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($verOut) -or $desktop.HasExited -or
         $before -ne (Get-FileHash -LiteralPath $settingsPath).Hash) {
         throw "The installed CLI must finish independently without mutating desktop settings."
     }

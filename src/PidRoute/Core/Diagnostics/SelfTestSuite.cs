@@ -54,19 +54,13 @@ public static class SelfTestSuite
         TestRuleMatchBoundaries(Check);
         DestinationChecks.Run(Check);
         AddressRangeChecks.Run(Check);
-        RouteCheckTests.Run(Check);
-        RuleImpactChecks.Run(Check);
-        RuleEditChecks.Run(Check);
         TrafficChecks.Run(Check);
-        RuleReviewChecks.Run(Check);
         LauncherChecks.Run(Check);
         await DomainChecks.RunAsync(Check).ConfigureAwait(false);
         ProfileChecks.Run(Check);
-        NetworkProfileChecks.Run(Check);
         await UdpChecks.RunAsync(Check).ConfigureAwait(false);
         if (isCi && UdpDriverChecks.IsHostedWindowsRunner)
         {
-            NetworkProfileChecks.CheckHostedReader(Check);
             await UdpDriverChecks.RunAsync(Check).ConfigureAwait(false);
         }
         TestExitedIntermediateInheritance(Check);
@@ -206,8 +200,8 @@ public static class SelfTestSuite
         check(duplicateRejected && timeoutRejected, "Duplicate and timed-out relaunch cannot bypass a live owner");
         check(acquired, "Elevation handoff can acquire the mutex after shutdown");
 
-        string showName = name + "_show";
-        using var show = new EventWaitHandle(false, EventResetMode.AutoReset, showName);
+        string showName = @"Local\PidRoute_SelfTest_" + Guid.NewGuid().ToString("N") + "_show";
+        using var show = SingleInstance.CreateShowEvent(showName);
         using var initial = SingleInstance.TryEnter(name, showName, []);
         bool Enter(params string[] args)
         {
@@ -1072,7 +1066,6 @@ public static class SelfTestSuite
         Directory.CreateDirectory(tempDir);
         try
         {
-            RuleEditChecks.TestOlderSettings(tempDir, check);
             string cfgPath = Path.Combine(tempDir, "settings.json");
             var store = new JsonSettingsStore(cfgPath, new DpapiCredentialProtector());
 

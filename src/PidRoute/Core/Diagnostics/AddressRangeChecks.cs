@@ -25,17 +25,11 @@ internal static class AddressRangeChecks
 
         const string end = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff";
         var entire = DestinationFilter.Compile($"::-{end},0.0.0.0-255.255.255.255", null);
-        var prefixes = DestinationFilter.Compile("::/0,0.0.0.0/0", null);
-        check(entire.Covers(prefixes) && prefixes.Covers(entire) && Matches(entire, "::") && Matches(entire, end),
-            "Full-width ranges and zero-length prefixes agree without arithmetic overflow");
+        check(Matches(entire, "::") && Matches(entire, end),
+            "Full-width ranges match without arithmetic overflow");
         var except = DestinationFilter.Compile($"!::-{end}", null);
-        check(Matches(except, "10.0.0.1") && !Matches(except, "2001:db8::1") &&
-              DestinationFilter.Compile(range + ",!" + range, null).NoAddresses,
-            "Exclusion-only ranges preserve other families and review detects an entirely empty rule");
-        var halves = DestinationFilter.Compile("192.0.2.0-192.0.2.127,192.0.2.128/25", null);
-        check(halves.Covers(DestinationFilter.Compile("192.0.2.0/24", null)) &&
-              !ipv4.Covers(DestinationFilter.Compile(range, "443")),
-            "Coverage merges adjacent ranges and CIDRs without hiding excluded holes");
+        check(Matches(except, "10.0.0.1") && !Matches(except, "2001:db8::1"),
+            "Exclusion-only ranges preserve other address families");
 
         static bool Invalid(string network)
         {
@@ -54,8 +48,6 @@ internal static class AddressRangeChecks
         var second = new AppRule { ProcessName = "git.exe", DisplayName = "More specific",
             Action = RuleAction.Direct, TargetNetworks = "192.0.2.16/29" };
         settings.ActiveRules = [rule, second];
-        check(RuleReview.Inspect(settings) is [{ Reason: "Shadowed", Index: 1, EarlierIndex: 0 }],
-            "Review finds a whole CIDR masked by one earlier address range");
         var request = new RoutePreviewRequest("git.exe", [], "192.0.2.16", 443, IsUdp: true);
         RoutePreview? Preview(RoutePreviewRequest test) => RoutePreview.TryCreate(test, settings, _ => null, out _);
         check(Preview(request)?.Action == RuleAction.Block &&
@@ -83,7 +75,6 @@ internal static class AddressRangeChecks
         string Address(int i) => v6 ? $"2001:db8::{i:x}" : $"192.0.2.{i}";
         var samples = Enumerable.Range(0, 32).Select(i => new ConnectionTarget(IPAddress.Parse(Address(i)), 443)).ToArray();
         var random = new Random(v6 ? 912 : 712);
-        var cases = new List<(DestinationFilter Filter, uint Mask)>();
         bool matches = true;
         for (int i = 0; i < 64; i++)
         {
@@ -101,9 +92,7 @@ internal static class AddressRangeChecks
             var filter = DestinationFilter.Compile($"{a.Text},{b.Text},!{exclude.Text}", null);
             for (int bit = 0; bit < samples.Length; bit++)
                 matches &= filter.Matches(samples[bit]) == ((expected & (1u << bit)) != 0);
-            cases.Add((filter, expected));
         }
-        check(matches && cases.All(a => cases.All(b => a.Filter.Covers(b.Filter) == ((b.Mask & ~a.Mask) == 0))),
-            $"IPv{(v6 ? 6 : 4)}: 2,048 matches and 4,096 coverage checks agree with independent enumeration");
+        check(matches, $"IPv{(v6 ? 6 : 4)}: 2,048 interval union/subtraction matches agree with independent enumeration");
     }
 }

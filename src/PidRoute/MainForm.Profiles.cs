@@ -54,17 +54,15 @@ public sealed partial class MainForm
         return null;
     }
 
-    private string? SwitchProfile(string? id, bool automatic = false)
+    private string? SwitchProfile(string? id)
     {
-        var error = CommitProfileChange(candidate =>
+        return CommitProfileChange(candidate =>
         {
             if (id is null || !candidate.Profiles.Any(p => p.Id == id))
                 return (false, "Profile not found.");
             candidate.ActiveProfileId = id;
             return (true, null);
         });
-        if (error is null && !automatic) MarkManualProfile();
-        return error;
     }
 
     private void HandleProfileRequest(string requestId, string command, JsonElement message)

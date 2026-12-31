@@ -769,7 +769,6 @@ public sealed partial class WinDivertEngine : IDisposable
             MatchedRuleId = eval.MatchedRule?.Id,
             MatchedRule = eval.MatchedRule?.DisplayName,
             AncestryPath = eval.FormatAncestryBreadcrumb(),
-            ObservedChain = eval.AncestryChain,
             ProxyName = proxyName,
             Host = !string.IsNullOrEmpty(dnsDom) ? $"{dnsDom} ({dstIp})" : dstIp.ToString(),
             DestinationIp = dstIp.ToString(),
@@ -813,10 +812,6 @@ public sealed partial class WinDivertEngine : IDisposable
             return _cachedRuleTrees;
         }
     }
-
-    internal string[]? GetObservedProgramChain(long connectionId) =>
-        _recentConnections.FirstOrDefault(c => c.Id == connectionId)?.ObservedChain?
-            .Reverse().Select(p => string.IsNullOrWhiteSpace(p.FullPath) ? p.ProcessName : p.FullPath).ToArray();
 
     public List<object> GetRecentConnectionsSnapshot()
     {

@@ -1,5 +1,4 @@
 using System.Text.Json.Serialization;
-using PidRoute.Core.Profiles;
 using PidRoute.Core.Routing;
 using PidRoute.Core.Transport;
 
@@ -248,9 +247,6 @@ public sealed class ConnectionRecord
     public string? MatchedRuleId { get; init; }
     public string? MatchedRule { get; init; }
     public string? AncestryPath { get; init; }
-    // Retain the observed portion of the process chain in memory until this connection rolls off.
-    // It is read on demand by the inspector, never included in logs or the polling response.
-    internal IReadOnlyList<ProcessMetadata>? ObservedChain { get; init; }
     public string? ProxyName { get; set; }
     public string? FailedPrimary { get; set; }
     public string Host { get; set; } = "";
@@ -308,11 +304,6 @@ public sealed class AppSettings
     /// Opt-in startup update check (defaults to false to honor zero-unrequested-network privacy policy).
     /// </summary>
     public bool AutoCheckUpdates { get; set; } = false;
-    public NetworkProfileOptions NetworkProfiles { get; set; } = new();
-
-    // Deliberately separate from portable profiles, discovery and connection history.
-    [JsonInclude]
-    internal List<SavedRouteCheck> LocalRouteChecks { get; set; } = [];
 
     public List<ProxyServerConfig> Proxies { get; set; } = [];
     public string? DefaultProxyId { get; set; }
@@ -331,8 +322,6 @@ public sealed class AppSettings
         UseDnsFallbackForTarget = UseDnsFallbackForTarget,
         AutoStartEngine = AutoStartEngine,
         AutoCheckUpdates = AutoCheckUpdates,
-        NetworkProfiles = NetworkProfiles.Copy(),
-        LocalRouteChecks = LocalRouteChecks.Select(c => c.Copy()).ToList(),
         DefaultProxyId = DefaultProxyId,
         ActiveProfileId = ActiveProfileId,
         Proxies = Proxies.Select(p => p.DeepClone()).ToList(),
@@ -368,12 +357,6 @@ public sealed class AppSettings
 
         if (!Profiles.Any(p => p.Id == ActiveProfileId))
             ActiveProfileId = Profiles[0].Id;
-
-        NetworkProfiles ??= new();
-        NetworkProfiles.Reconcile(Profiles);
-        LocalRouteChecks ??= [];
-        LocalRouteChecks.RemoveAll(c => c is null || c.Input is null || c.Id == Guid.Empty ||
-            !Profiles.Any(p => p.Id == c.ProfileId));
 
         if (Proxies.Count > 0)
         {

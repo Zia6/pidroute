@@ -220,7 +220,7 @@ public sealed partial class MainForm : Form
         {
             try
             {
-                _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.ShowEventName);
+                _showEvent = SingleInstance.CreateShowEvent(Program.ShowEventName);
                 _showRegistration = ThreadPool.RegisterWaitForSingleObject(_showEvent, (_, _) =>
                 {
                     if (IsDisposed || !IsHandleCreated) return;
@@ -443,16 +443,6 @@ public sealed partial class MainForm : Form
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, fs);
                     }
 
-                    if (_demoMode)
-                    {
-                        await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); routeCheckView.open();");
-                        await Task.Delay(300);
-                        await using var checks = File.Create(Path.Combine(_screenshotDir, $"route_checks{suffix}.png"));
-                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, checks);
-                        await _webView.CoreWebView2.ExecuteScriptAsync("routeCheckView.close();");
-                        await CaptureDemoRuleEditAsync(suffix);
-                    }
-
                     await _webView.CoreWebView2.ExecuteScriptAsync("switchTab('rules'); openDiscoverModal();");
                     await Task.Delay(260);
                     await using (var discFs = File.Create(Path.Combine(_screenshotDir, $"discover{suffix}.png")))
@@ -482,9 +472,6 @@ public sealed partial class MainForm : Form
                 }
             };
         }
-        await ObserveNetworkAsync(startup: true);
-        if (_networkStopped) return;
-        SetNetworkTimer();
         _webView.CoreWebView2.Navigate(ClientPage.Url);
 
         if (_screenshotDir is null && !_keepStopped && _settings.Proxies.Count > 0 &&
@@ -558,7 +545,6 @@ public sealed partial class MainForm : Form
                         isAdmin = WinDivertEngine.IsAdministrator(),
                         unknownPidFlows = _engine.UnknownPidFlowCount,
                         udpError = _engine.UdpError,
-                        networkSummary = NetworkSummary(),
                         ruleTrees,
                         connections = _engine.GetRecentConnectionsSnapshot(),
                         logs = _engine.GetRecentLogs()
@@ -577,16 +563,6 @@ public sealed partial class MainForm : Form
                     SendReply(reqId, new { ruleTrees });
                     break;
                 }
-
-            case "reviewRules":
-            {
-                // Inspect an immutable settings generation off the WebView thread.
-                // Avoid stale recommendations if the tray switches profiles mid-check.
-                var snapshot = _settings;
-                var findings = await Task.Run(() => RuleReview.Inspect(snapshot));
-                SendReply(reqId, new { ok = ReferenceEquals(snapshot, _settings), snapshot.ActiveProfileId, snapshot.Revision, findings });
-                break;
-            }
 
             case "previewChildDirect":
             case "exemptSubprocess":
@@ -648,9 +624,8 @@ public sealed partial class MainForm : Form
 
                 var draft = profile.DeepClone();
                 var rule = plan.ApplyTo(draft, procName, friendly, iconUrl);
-                var result = _ruleEdits.Replace(_settings, _settingsStore, _settings.Revision, profile.Id, draft.Rules);
                 string name = string.IsNullOrWhiteSpace(rule.DisplayName) ? procName : rule.DisplayName;
-                FinishRuleEdit(reqId, result, name);
+                CommitActiveProfileRules(reqId, _settings.Revision, profile.Id, draft.Rules, name);
                 break;
             }
 
@@ -677,17 +652,6 @@ public sealed partial class MainForm : Form
                     SendReply(reqId, new { ok = false });
                 break;
 
-            case "getConnectionPrograms":
-                SendReply(reqId, new { programs = _engine.GetObservedProgramChain(msg.GetProperty("id").GetInt64()) });
-                break;
-
-            case "getNetworkProfiles":
-                await ShowNetworkProfilesAsync(reqId);
-                break;
-            case "saveNetworkProfiles":
-                await SaveNetworkProfilesAsync(reqId, msg);
-                break;
-
             case "switchProfile":
             case "exportProfile":
             case "pickProfile":
@@ -695,31 +659,9 @@ public sealed partial class MainForm : Form
                 HandleProfileRequest(reqId, cmd, msg);
                 break;
 
-            case "previewRuleImpact":
             case "saveRules":
-            case "undoRules":
-                HandleRuleEdit(reqId, cmd, msg);
+                HandleSaveRules(reqId, msg);
                 break;
-
-            case "getRouteChecks":
-            case "addRouteCheck":
-            case "removeRouteCheck":
-                HandleRouteChecks(reqId, cmd, msg);
-                break;
-
-            case "previewRoute":
-            {
-                var request = msg.GetProperty("request").Deserialize<RoutePreviewRequest>(JsonOpts);
-                string? error = "Program";
-                var result = request is null ? null
-                    : RoutePreview.TryCreate(request, _settings, _engine.PreviewBypassReason, out error);
-                SendReply(reqId, new
-                {
-                    ok = result is not null, result, error, _settings.Revision,
-                    canSave = result is not null && !RouteChecks.IsUnavailable(result)
-                });
-                break;
-            }
 
             case "saveSettings":
             {
@@ -760,10 +702,6 @@ public sealed partial class MainForm : Form
                     break;
                 }
 
-                // Bindings live only in the native store. A generic edit, copy or
-                // import cannot create or replace a network association.
-                parsed.NetworkProfiles = _settings.NetworkProfiles.Copy();
-                parsed.LocalRouteChecks = _settings.LocalRouteChecks.Select(c => c.Copy()).ToList();
                 try { parsed.EnsureValidStructure(); }
                 catch (RuleFieldFormatException error)
                 {
@@ -785,10 +723,7 @@ public sealed partial class MainForm : Form
                 _storageWarning = saveRes.BackupWarning;
                 if (!string.IsNullOrEmpty(saveRes.BackupWarning))
                     _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
-                bool profileChanged = parsed.ActiveProfileId != _settings.ActiveProfileId;
                 _settings = parsed;
-                if (profileChanged) MarkManualProfile();
-                SetNetworkTimer();
                 HydrateActiveProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
@@ -1067,16 +1002,101 @@ public sealed partial class MainForm : Form
         }
     }
 
-    /// <summary>
-    /// Projects application state for WebView2 while stripping all raw/encrypted credential secrets.
-    /// </summary>
+    private void HandleSaveRules(string requestId, JsonElement message)
+    {
+        if (!message.TryGetProperty("revision", out var revision) ||
+            revision.ValueKind != JsonValueKind.String || !revision.TryGetGuid(out var expected) ||
+            !message.TryGetProperty("profileId", out var id) || id.ValueKind != JsonValueKind.String ||
+            (_screenshotDir is not null && !_demoMode))
+        {
+            SendReply(requestId, new { ok = false, changed = true, state = _demoMode ? BuildDemoFullState() : BuildFullState() });
+            return;
+        }
+
+        List<AppRule> proposed;
+        try
+        {
+            if (!message.TryGetProperty("rules", out var rules) || rules.ValueKind != JsonValueKind.Array ||
+                rules.Deserialize<List<AppRule>>(JsonOpts) is not { } parsedRules ||
+                parsedRules.Any(r => r is null || !Enum.IsDefined(r.Action) || !Enum.IsDefined(r.Transport) ||
+                    (r.MatchScope is { } scope && !Enum.IsDefined(scope))))
+                throw new JsonException();
+            proposed = parsedRules;
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
+        {
+            SendReply(requestId, new { ok = false, invalidDraft = true });
+            return;
+        }
+
+        CommitActiveProfileRules(requestId, expected, id.GetString(), proposed);
+    }
+
+    private void CommitActiveProfileRules(string requestId, Guid expectedRevision, string? profileId,
+        List<AppRule> proposed, string? ruleName = null)
+    {
+        if (expectedRevision != _settings.Revision || string.IsNullOrEmpty(profileId) || profileId != _settings.ActiveProfileId)
+        {
+            SendReply(requestId, new { ok = false, changed = true, state = _demoMode ? BuildDemoFullState() : BuildFullState() });
+            return;
+        }
+
+        try
+        {
+            var candidate = _settings.DeepClone();
+            foreach (var r in proposed)
+            {
+                _ = r.Destinations;
+                _ = r.Domains;
+                if (!LauncherCondition.TryNormalize(r.Launcher, out var cleanLauncher))
+                    throw new RuleFieldFormatException("launcher", r.Launcher ?? "");
+                r.Launcher = cleanLauncher;
+            }
+            candidate.GetActiveProfile().Rules = proposed.Select(r => r.DeepClone()).ToList();
+            candidate.EnsureValidStructure();
+
+            var saveRes = _settingsStore.Save(candidate);
+            if (!saveRes.Ok)
+            {
+                SendReply(requestId, new { ok = false, error = saveRes.ErrorMessage, state = _demoMode ? BuildDemoFullState() : BuildFullState() });
+                return;
+            }
+
+            if (_demoMode)
+            {
+                _settings = candidate;
+            }
+            else
+            {
+                _storageWarning = saveRes.BackupWarning;
+                if (!string.IsNullOrEmpty(saveRes.BackupWarning))
+                    _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
+                _settings = candidate;
+                HydrateActiveProfileRuleIcons();
+                _engine.UpdateSettings(_settings);
+                UpdateTrayState();
+            }
+
+            SendReply(requestId, new
+            {
+                ok = true, warning = saveRes.BackupWarning, ruleName,
+                state = _demoMode ? BuildDemoFullState() : BuildFullState()
+            });
+        }
+        catch (RuleFieldFormatException error)
+        {
+            SendReply(requestId, new { ok = false, invalidField = error.Field, invalidValue = error.InvalidValue });
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException)
+        {
+            SendReply(requestId, new { ok = false, invalidDraft = true });
+        }
+    }
+
     private object BuildFullState() => new
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
-        routeCheckCount = RouteChecks.Count(_settings),
-        ruleChange = _ruleEdits.Describe(_settings),
-        networkSummary = NetworkSummary(),
         logFilePath = AppLogger.Shared.ActiveLogFilePath,
         latestUpdate = _latestUpdate,
         isRunning = _engine.IsRunning,
@@ -1141,15 +1161,6 @@ public sealed partial class MainForm : Form
         ],
         DefaultProxyId = "px-local",
         ActiveProfileId = "prof-dev",
-        LocalRouteChecks =
-        [
-            new(Guid.NewGuid(), "prof-dev", new("git.exe", ["Code.exe"], "192.0.2.7", 443, Host: "github.com"),
-                RuleAction.Proxy, "px-ssh"),
-            new(Guid.NewGuid(), "prof-dev", new("git.exe", ["pwsh.exe"], "192.0.2.7", 443, Host: "github.com"),
-                RuleAction.Direct, null),
-            new(Guid.NewGuid(), "prof-dev", new("updater.exe", [], "198.51.100.51", 443, Host: "updates.example.com"),
-                RuleAction.Block, null)
-        ],
         Profiles =
         [
             new RoutingProfile
@@ -1173,9 +1184,6 @@ public sealed partial class MainForm : Form
     {
         appVersion = UpdateService.GetCurrentVersionString(),
         _settings.Revision,
-        routeCheckCount = RouteChecks.Count(_settings),
-        ruleChange = _ruleEdits.Describe(_settings),
-        networkSummary = NetworkSummary(),
         latestUpdate = (UpdateCheckResult?)null,
         isRunning = true,
         isAdmin = true,
@@ -1528,6 +1536,12 @@ public sealed partial class MainForm : Form
             }
         }
 
+        if (!TopMost)
+        {
+            TopMost = true;
+            TopMost = false;
+        }
+        BringToFront();
         Activate();
     }
 
@@ -1540,7 +1554,6 @@ public sealed partial class MainForm : Form
             return;
         }
 
-        StopNetworkObserver();
         _trayIcon.Visible = false;
         _showRegistration?.Unregister(null);
         _showRegistration = null;
@@ -1555,7 +1568,6 @@ public sealed partial class MainForm : Form
     private void ExitApplication()
     {
         _allowExit = true;
-        StopNetworkObserver();
         _trayIcon.Visible = false;
         try { _shutdownEvent?.Dispose(); } catch { }
         _engine.Dispose();

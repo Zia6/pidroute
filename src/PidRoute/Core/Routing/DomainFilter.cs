@@ -53,46 +53,6 @@ internal sealed class DomainFilter
         return _include.Count == 0 ? RuleCheck.Match : RuleCheck.Domain;
     }
 
-    // Domain patterns are either a single name or all descendants of a name.
-    // Intersecting two patterns yields the narrower one or no names at all.
-    internal bool IsEmpty => _include.Count != 0 && _include.All(IsExcluded);
-
-    private bool IsExcluded(Pattern part)
-    {
-        foreach (var excluded in _exclude)
-            if (Contains(excluded, part)) return true;
-        return false;
-    }
-
-    private static bool Contains(Pattern outer, Pattern inner)
-        => inner.Subdomains
-            ? outer.Subdomains && (outer == inner || outer.Matches(inner.Name))
-            : outer.Matches(inner.Name);
-
-    internal bool Covers(DomainFilter other)
-    {
-        if (this == Any || this == other) return true;
-        if (other == Any) return false; // No Host is possible only without a domain condition.
-        if (other._include.Count == 0)
-        {
-            if (_include.Count != 0) return false;
-            foreach (var excluded in _exclude)
-                if (!other.IsExcluded(excluded)) return false;
-            return true;
-        }
-        foreach (var part in other._include)
-        {
-            if (other.IsExcluded(part)) continue;
-            if (_include.Count != 0 && !_include.Any(outer => Contains(outer, part))) return false;
-            foreach (var excluded in _exclude)
-            {
-                if (Contains(excluded, part)) return false;
-                if (Contains(part, excluded) && !other.IsExcluded(excluded)) return false;
-            }
-        }
-        return true;
-    }
-
     internal static bool TryNormalize(string? value, out string canonical)
     {
         canonical = "";
