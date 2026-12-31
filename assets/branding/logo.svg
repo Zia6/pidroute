@@ -1,41 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="#23232b"/>
-      <stop offset="100%" stop-color="#111115"/>
+    <linearGradient id="brandBg" x1="0.15" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#2575FC"/>
+      <stop offset="100%" stop-color="#0B57D0"/>
     </linearGradient>
-    <linearGradient id="strokeGrad" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="rgba(255,255,255,0.26)"/>
-      <stop offset="100%" stop-color="rgba(255,255,255,0.06)"/>
-    </linearGradient>
-    <filter id="glow" x="-35%" y="-35%" width="170%" height="170%">
-      <feGaussianBlur stdDeviation="3.5" result="blur"/>
-      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-    </filter>
   </defs>
 
-  <!-- Obsidian Squircle Base -->
-  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)" stroke="url(#strokeGrad)" stroke-width="2"/>
-  <path d="M36 9.5 H92" stroke="rgba(255,255,255,0.18)" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Google-Blue Squircle Container -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#brandBg)"/>
 
-  <!-- Subtle Background Routing Grid Lines -->
-  <path d="M28 44 H100 M28 64 H100 M28 84 H100" stroke="rgba(255,255,255,0.035)" stroke-width="1.5"/>
+  <!-- Child Subprocess Route Branch (forms 'R' leg off 'P') -->
+  <path d="M56 67 C66 67 70 88 82 88 H86"
+        fill="none" stroke="#A8C7FA" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="87" cy="88" r="6.4" fill="#A8C7FA"/>
 
-  <!-- Secondary Child Direct-Bypass Fork Branch -->
-  <path d="M39 78 H63 C72 78 76 88 85 88 H90"
-        fill="none" stroke="#52525b" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="90" cy="88" r="4.2" fill="#71717a"/>
-
-  <!-- Active Emerald Proxy Egress Spur & Node -->
-  <g filter="url(#glow)">
-    <path d="M79 52.5 H93" fill="none" stroke="#10b981" stroke-width="6.5" stroke-linecap="round"/>
-    <circle cx="93" cy="52.5" r="6.5" fill="#10b981"/>
-  </g>
-
-  <!-- Primary 'P' Parent-Process Trunk & Proxy Routing Loop -->
-  <path d="M39 90 V38 H64.5 A14.5 14.5 0 0 1 64.5 67 H39"
-        fill="none" stroke="#f4f4f5" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
-
-  <!-- Parent Root Origin Node -->
-  <circle cx="39" cy="90" r="5.8" fill="#f4f4f5"/>
+  <!-- Primary 'P' Process Stem & Loop -->
+  <path d="M42 90 V38 H65 A14.5 14.5 0 0 1 65 67 H42"
+        fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

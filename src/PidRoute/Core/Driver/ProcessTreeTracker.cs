@@ -77,6 +77,19 @@ public sealed class ProcessTreeTracker
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CloseHandle(IntPtr hObject);
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int SHDefExtractIconW(
+        string pszIconFile,
+        int iIndex,
+        uint uFlags,
+        out IntPtr phiconLarge,
+        out IntPtr phiconSmall,
+        uint nIconSize);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool QueryFullProcessImageNameW(IntPtr hProcess, uint dwFlags, char[] lpExeName, ref uint lpdwSize);
@@ -346,6 +359,31 @@ public sealed class ProcessTreeTracker
 
         return _iconCache.GetOrAdd(exePath, static path =>
         {
+            IntPtr hLarge = IntPtr.Zero;
+            IntPtr hSmall = IntPtr.Zero;
+            try
+            {
+                // Request a sharp 48x48 shell icon first so High-DPI displays never upscale 32x32 bitmaps.
+                uint packedSizes = (16u << 16) | 48u;
+                if (SHDefExtractIconW(path, 0, 0, out hLarge, out hSmall, packedSizes) == 0 && hLarge != IntPtr.Zero)
+                {
+                    using var hiIcon = Icon.FromHandle(hLarge);
+                    using var hiBmp = hiIcon.ToBitmap();
+                    using var hiMs = new MemoryStream();
+                    hiBmp.Save(hiMs, ImageFormat.Png);
+                    return "data:image/png;base64," + Convert.ToBase64String(hiMs.ToArray());
+                }
+            }
+            catch
+            {
+                // Fall back to GDI associated icon extraction below.
+            }
+            finally
+            {
+                if (hLarge != IntPtr.Zero) DestroyIcon(hLarge);
+                if (hSmall != IntPtr.Zero) DestroyIcon(hSmall);
+            }
+
             try
             {
                 using var icon = Icon.ExtractAssociatedIcon(path);
@@ -360,6 +398,91 @@ public sealed class ProcessTreeTracker
                 return null;
             }
         });
+    }
+
+    public string? ResolveProgramIconDataUrl(string? executablePath, string? directoryPrefix, string? processName)
+    {
+        if (!string.IsNullOrWhiteSpace(executablePath))
+        {
+            var byExe = GetIconDataUrl(executablePath);
+            if (byExe is not null) return byExe;
+        }
+
+        string? primaryProc = ExtractPrimaryExeToken(processName);
+
+        if (!string.IsNullOrWhiteSpace(directoryPrefix) && Directory.Exists(directoryPrefix))
+        {
+            try
+            {
+                string folderHint = Path.GetFileName(directoryPrefix.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)) + ".exe";
+                string? best = null;
+                foreach (string file in Directory.EnumerateFiles(directoryPrefix, "*.exe", SearchOption.TopDirectoryOnly))
+                {
+                    string name = Path.GetFileName(file);
+                    if (name.StartsWith("unins", StringComparison.OrdinalIgnoreCase)) continue;
+                    if ((primaryProc is not null && name.Equals(primaryProc, StringComparison.OrdinalIgnoreCase)) ||
+                        name.Equals(folderHint, StringComparison.OrdinalIgnoreCase))
+                    {
+                        best = file;
+                        break;
+                    }
+                    best ??= file;
+                }
+                if (best is not null)
+                {
+                    var byDir = GetIconDataUrl(best);
+                    if (byDir is not null) return byDir;
+                }
+            }
+            catch { }
+        }
+
+        if (primaryProc is not null)
+        {
+            foreach (var proc in SnapshotLiveProcesses())
+            {
+                if (proc.ProcessName.Equals(primaryProc, StringComparison.OrdinalIgnoreCase) &&
+                    !string.IsNullOrWhiteSpace(proc.FullPath))
+                {
+                    var liveIcon = GetIconDataUrl(proc.FullPath);
+                    if (liveIcon is not null) return liveIcon;
+                }
+            }
+
+            string? envPath = Environment.GetEnvironmentVariable("PATH");
+            if (!string.IsNullOrWhiteSpace(envPath))
+            {
+                foreach (string rawDir in envPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    try
+                    {
+                        string candidate = Path.Combine(rawDir.Trim(), primaryProc);
+                        if (File.Exists(candidate))
+                        {
+                            var pathIcon = GetIconDataUrl(candidate);
+                            if (pathIcon is not null) return pathIcon;
+                        }
+                    }
+                    catch { }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private static string? ExtractPrimaryExeToken(string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(processName)) return null;
+        foreach (string part in processName.Split([';', ','], StringSplitOptions.RemoveEmptyEntries))
+        {
+            string token = Path.GetFileName(part.Trim());
+            if (string.IsNullOrWhiteSpace(token)) continue;
+            if (!token.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                token += ".exe";
+            return token;
+        }
+        return null;
     }
 
     public List<DiscoveredApp> DiscoverRunningApps()

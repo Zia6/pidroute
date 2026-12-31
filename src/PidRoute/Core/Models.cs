@@ -289,6 +289,7 @@ public sealed class AppSettings
     internal Guid Revision { get; } = Guid.NewGuid();
     public int SchemaVersion { get; set; } = 3;
     public string Language { get; set; } = "zh";
+    public string Theme { get; set; } = "light";
     public int LocalRelayPort { get; set; } = 34010;
     public bool SniffTlsSni { get; set; } = true;
 
@@ -317,6 +318,7 @@ public sealed class AppSettings
     {
         SchemaVersion = SchemaVersion,
         Language = Language,
+        Theme = Theme,
         LocalRelayPort = LocalRelayPort,
         SniffTlsSni = SniffTlsSni,
         UseDnsFallbackForTarget = UseDnsFallbackForTarget,
@@ -349,6 +351,9 @@ public sealed class AppSettings
 
     public void EnsureValidStructure()
     {
+        if (Theme is not ("light" or "dark" or "system"))
+            Theme = "light";
+
         if (LocalRelayPort is <= 1024 or >= 65535)
             LocalRelayPort = 34010;
 

@@ -151,8 +151,10 @@ public sealed partial class MainForm : Form
         // default window via premature Handle creation or double-scales manual physical pixel bounds.
         AutoScaleMode = AutoScaleMode.None;
         StartPosition = FormStartPosition.Manual;
-        BackColor = Color.FromArgb(10, 10, 12);
-        ForeColor = Color.White;
+        bool initialDark = ResolveIsDarkTheme(_settings.Theme);
+        var hostBg = initialDark ? Color.FromArgb(19, 19, 20) : Color.FromArgb(248, 250, 253);
+        BackColor = hostBg;
+        ForeColor = initialDark ? Color.White : Color.FromArgb(31, 31, 31);
         _ownedAppIcon = CreateDynamicIcon(active: false);
         Icon = _ownedAppIcon;
         ApplyInitialCursorScreenPlacement();
@@ -165,7 +167,7 @@ public sealed partial class MainForm : Form
         _webView = new WebView2
         {
             Dock = DockStyle.Fill,
-            DefaultBackgroundColor = Color.FromArgb(10, 10, 12)
+            DefaultBackgroundColor = hostBg
         };
         Controls.Add(_webView);
 
@@ -234,7 +236,7 @@ public sealed partial class MainForm : Form
                 _showEvent = null;
             }
         }
-        ApplyWin11DarkMica(Handle);
+        ApplyWindowThemeChrome(Handle, ResolveIsDarkTheme(_settings.Theme));
 
         var work = Screen.FromHandle(Handle).WorkingArea;
         int dpi = DeviceDpi > 0 ? DeviceDpi : QueryPointDpi(new Point(work.Left + work.Width / 2, work.Top + work.Height / 2));
@@ -369,15 +371,43 @@ public sealed partial class MainForm : Form
         return new Rectangle(clampedX, clampedY, clampedW, clampedH);
     }
 
-    private static void ApplyWin11DarkMica(IntPtr hwnd)
+    private static bool ResolveIsDarkTheme(string? theme)
+    {
+        if (string.Equals(theme, "dark", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(theme, "system", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+                if (key?.GetValue("AppsUseLightTheme") is int lightVal)
+                    return lightVal == 0;
+            }
+            catch { }
+        }
+        return false;
+    }
+
+    private void SyncHostWindowTheme(bool isDark)
+    {
+        var bg = isDark ? Color.FromArgb(19, 19, 20) : Color.FromArgb(248, 250, 253);
+        BackColor = bg;
+        ForeColor = isDark ? Color.White : Color.FromArgb(31, 31, 31);
+        try { _webView.DefaultBackgroundColor = bg; } catch { }
+        if (IsHandleCreated)
+            ApplyWindowThemeChrome(Handle, isDark);
+    }
+
+    private static void ApplyWindowThemeChrome(IntPtr hwnd, bool isDark)
     {
         try
         {
-            int dark = 1;
+            int dark = isDark ? 1 : 0;
             DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
             int cornerPref = 2;
             DwmSetWindowAttribute(hwnd, 33, ref cornerPref, sizeof(int));
-            int borderColor = 0x00242220;
+            int borderColor = isDark ? 0x002C2A28 : 0x00EAE2DC;
             DwmSetWindowAttribute(hwnd, 34, ref borderColor, sizeof(int));
             int backdrop = 2;
             DwmSetWindowAttribute(hwnd, 38, ref backdrop, sizeof(int));
@@ -389,8 +419,11 @@ public sealed partial class MainForm : Form
     {
         foreach (var rule in _settings.ActiveRules)
         {
-            if (string.IsNullOrEmpty(rule.IconDataUrl) && !string.IsNullOrEmpty(rule.ExecutablePath))
-                rule.IconDataUrl = _engine.ProcessTracker.GetIconDataUrl(rule.ExecutablePath);
+            if (string.IsNullOrEmpty(rule.IconDataUrl))
+            {
+                rule.IconDataUrl = _engine.ProcessTracker.ResolveProgramIconDataUrl(
+                    rule.ExecutablePath, rule.DirectoryPrefix, rule.ProcessName);
+            }
         }
     }
 
@@ -464,6 +497,13 @@ public sealed partial class MainForm : Form
                     await using (var updFs = File.Create(Path.Combine(_screenshotDir, $"update_modal{suffix}.png")))
                     {
                         await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, updFs);
+                    }
+
+                    await _webView.CoreWebView2.ExecuteScriptAsync("closeModal('updateModal'); setThemePreference('dark');");
+                    await Task.Delay(240);
+                    await using (var darkFs = File.Create(Path.Combine(_screenshotDir, $"process_tree_dark{suffix}.png")))
+                    {
+                        await _webView.CoreWebView2.CapturePreviewAsync(CoreWebView2CapturePreviewImageFormat.Png, darkFs);
                     }
                 }
                 finally
@@ -724,6 +764,7 @@ public sealed partial class MainForm : Form
                 if (!string.IsNullOrEmpty(saveRes.BackupWarning))
                     _engine.AddLog($"[Storage Warning] {saveRes.BackupWarning}");
                 _settings = parsed;
+                SyncHostWindowTheme(ResolveIsDarkTheme(_settings.Theme));
                 HydrateActiveProfileRuleIcons();
                 _engine.UpdateSettings(_settings);
                 UpdateTrayState();
@@ -987,6 +1028,15 @@ public sealed partial class MainForm : Form
                 break;
             }
 
+            case "syncWindowTheme":
+            {
+                bool dark = msg.TryGetProperty("dark", out var dp) && dp.GetBoolean();
+                SyncHostWindowTheme(dark);
+                if (!string.IsNullOrEmpty(reqId))
+                    SendReply(reqId, new { ok = true });
+                break;
+            }
+
             case "minimizeWindow":
                 WindowState = FormWindowState.Minimized;
                 break;
@@ -1108,6 +1158,7 @@ public sealed partial class MainForm : Form
         {
             _settings.SchemaVersion,
             _settings.Language,
+            _settings.Theme,
             _settings.LocalRelayPort,
             _settings.SniffTlsSni,
             _settings.UseDnsFallbackForTarget,
@@ -1135,20 +1186,27 @@ public sealed partial class MainForm : Form
         logs = _engine.GetRecentLogs()
     };
 
+    private static string DemoSvgIcon(string bgHex, string fgPathMarkup)
+    {
+        string svg = $"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'><rect width='48' height='48' rx='12' fill='{bgHex}'/>{fgPathMarkup}</svg>";
+        return "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
+    }
+
     private static List<DiscoveredApp> BuildDemoDiscoveredApps() =>
     [
-        new DiscoveredApp { DisplayName = "AI Coding IDE", ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", ProcessCount = 5, HasWindow = true },
-        new DiscoveredApp { DisplayName = "Windows Terminal", ProcessName = "WindowsTerminal.exe", ExecutablePath = @"C:\Program Files\WindowsApps\Terminal\WindowsTerminal.exe", ProcessCount = 2, HasWindow = true },
-        new DiscoveredApp { DisplayName = "Postman API Client", ProcessName = "Postman.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Postman\Postman.exe", ProcessCount = 4, HasWindow = true },
-        new DiscoveredApp { DisplayName = "Docker Desktop", ProcessName = "Docker Desktop.exe", ExecutablePath = @"C:\Program Files\Docker\Docker\Docker Desktop.exe", ProcessCount = 3, HasWindow = true },
-        new DiscoveredApp { DisplayName = "Internal DB Client", ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", ProcessCount = 1, HasWindow = true },
-        new DiscoveredApp { DisplayName = "Node.js Runtime", ProcessName = "node.exe", ExecutablePath = @"C:\Program Files\nodejs\node.exe", ProcessCount = 2, HasWindow = false },
-        new DiscoveredApp { DisplayName = "Python Interpreter", ProcessName = "python.exe", ExecutablePath = @"C:\Python312\python.exe", ProcessCount = 1, HasWindow = false }
+        new DiscoveredApp { DisplayName = "AI Coding IDE", ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", ProcessCount = 5, HasWindow = true, IconDataUrl = DemoSvgIcon("#0B57D0", "<path d='M19 16l-7 8 7 8M29 16l7 8-7 8' fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>") },
+        new DiscoveredApp { DisplayName = "Windows Terminal", ProcessName = "WindowsTerminal.exe", ExecutablePath = @"C:\Program Files\WindowsApps\Terminal\WindowsTerminal.exe", ProcessCount = 2, HasWindow = true, IconDataUrl = DemoSvgIcon("#1E293B", "<path d='M14 18l6 6-6 6M24 30h10' fill='none' stroke='#93C5FD' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>") },
+        new DiscoveredApp { DisplayName = "Postman API Client", ProcessName = "Postman.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Postman\Postman.exe", ProcessCount = 4, HasWindow = true, IconDataUrl = DemoSvgIcon("#EA580C", "<circle cx='24' cy='24' r='10' fill='none' stroke='#fff' stroke-width='3.2'/><path d='M20 28l8-8' stroke='#fff' stroke-width='3.2' stroke-linecap='round'/>") },
+        new DiscoveredApp { DisplayName = "Docker Desktop", ProcessName = "Docker Desktop.exe", ExecutablePath = @"C:\Program Files\Docker\Docker\Docker Desktop.exe", ProcessCount = 3, HasWindow = true, IconDataUrl = DemoSvgIcon("#0284C7", "<rect x='13' y='21' width='22' height='10' rx='4' fill='#fff'/><rect x='16' y='15' width='5' height='5' rx='1' fill='#BAE6FD'/><rect x='23' y='15' width='5' height='5' rx='1' fill='#BAE6FD'/>") },
+        new DiscoveredApp { DisplayName = "Internal DB Client", ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", ProcessCount = 1, HasWindow = true, IconDataUrl = DemoSvgIcon("#4F46E5", "<ellipse cx='24' cy='16' rx='10' ry='4.5' fill='none' stroke='#fff' stroke-width='3'/><path d='M14 16v16c0 2.5 4.5 4.5 10 4.5s10-2 10-4.5V16' fill='none' stroke='#fff' stroke-width='3'/>") },
+        new DiscoveredApp { DisplayName = "Node.js Runtime", ProcessName = "node.exe", ExecutablePath = @"C:\Program Files\nodejs\node.exe", ProcessCount = 2, HasWindow = false, IconDataUrl = DemoSvgIcon("#059669", "<polygon points='24,12 34,18 34,30 24,36 14,30 14,18' fill='none' stroke='#fff' stroke-width='3' stroke-linejoin='round'/>") },
+        new DiscoveredApp { DisplayName = "Python Interpreter", ProcessName = "python.exe", ExecutablePath = @"C:\Python312\python.exe", ProcessCount = 1, HasWindow = false, IconDataUrl = DemoSvgIcon("#2563EB", "<circle cx='24' cy='24' r='10' fill='none' stroke='#FDE047' stroke-width='3.2'/>") }
     ];
 
     private static AppSettings BuildDemoSettings(string lang = "en") => new()
     {
         Language = lang,
+        Theme = "light",
         LocalRelayPort = 34010,
         SniffTlsSni = true,
         AutoStartEngine = true,
@@ -1170,11 +1228,11 @@ public sealed partial class MainForm : Form
                 DefaultProxyId = "px-local",
                 Rules =
                 [
-                    new AppRule { Id = "r1", DisplayName = "AI Coding IDE", MatchScope = RuleMatchScope.ExactPath, ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true },
-                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-ssh", IncludeSpawned = true, Enabled = true },
-                    new AppRule { Id = "r3", DisplayName = "Internal DB Client", MatchScope = RuleMatchScope.ExactPath, ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true },
-                    new AppRule { Id = "r5", DisplayName = "Ollama Local Runtime", MatchScope = RuleMatchScope.ExactPath, ProcessName = "ollama.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Programs\Ollama\ollama.exe", Action = RuleAction.Direct },
-                    new AppRule { Id = "r4", DisplayName = "Telemetry Updater", MatchScope = RuleMatchScope.ProcessName, ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true }
+                    new AppRule { Id = "r1", DisplayName = "AI Coding IDE", MatchScope = RuleMatchScope.ExactPath, ProcessName = "Code.exe", ExecutablePath = @"C:\Program Files\IDE\Code.exe", Action = RuleAction.Proxy, ProxyId = "default", IncludeSpawned = true, Enabled = true, IconDataUrl = DemoSvgIcon("#0B57D0", "<path d='M19 16l-7 8 7 8M29 16l7 8-7 8' fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>") },
+                    new AppRule { Id = "r2", DisplayName = "Git & Node Toolchain", MatchScope = RuleMatchScope.ProcessName, ProcessName = "git.exe; node.exe", Action = RuleAction.Proxy, ProxyId = "px-ssh", IncludeSpawned = true, Enabled = true, IconDataUrl = DemoSvgIcon("#059669", "<path d='M15 19l5 5-5 5M23 29h9' fill='none' stroke='#fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/>") },
+                    new AppRule { Id = "r3", DisplayName = "Internal DB Client", MatchScope = RuleMatchScope.ExactPath, ProcessName = "datagrip64.exe", ExecutablePath = @"C:\Program Files\JetBrains\datagrip64.exe", Action = RuleAction.Direct, ProxyId = "default", IncludeSpawned = false, Enabled = true, IconDataUrl = DemoSvgIcon("#4F46E5", "<ellipse cx='24' cy='16' rx='10' ry='4.5' fill='none' stroke='#fff' stroke-width='3'/><path d='M14 16v16c0 2.5 4.5 4.5 10 4.5s10-2 10-4.5V16' fill='none' stroke='#fff' stroke-width='3'/>") },
+                    new AppRule { Id = "r5", DisplayName = "Ollama Local Runtime", MatchScope = RuleMatchScope.ExactPath, ProcessName = "ollama.exe", ExecutablePath = @"C:\Users\dev\AppData\Local\Programs\Ollama\ollama.exe", Action = RuleAction.Direct, IconDataUrl = DemoSvgIcon("#334155", "<circle cx='24' cy='24' r='9.5' fill='none' stroke='#fff' stroke-width='3.2'/>") },
+                    new AppRule { Id = "r4", DisplayName = "Telemetry Updater", MatchScope = RuleMatchScope.ProcessName, ProcessName = "updater.exe", Action = RuleAction.Block, ProxyId = "default", IncludeSpawned = true, Enabled = true, IconDataUrl = DemoSvgIcon("#DC2626", "<path d='M24 13l10 4.5v6.5c0 6-4.3 10.2-10 12-5.7-1.8-10-6-10-12v-6.5L24 13z' fill='none' stroke='#fff' stroke-width='3' stroke-linejoin='round'/>") }
                 ]
             }
         ]
@@ -1193,6 +1251,7 @@ public sealed partial class MainForm : Form
         {
             _settings.SchemaVersion,
             _settings.Language,
+            _settings.Theme,
             _settings.LocalRelayPort,
             _settings.SniffTlsSni,
             _settings.UseDnsFallbackForTarget,
@@ -1586,66 +1645,48 @@ public sealed partial class MainForm : Form
 
             using var bgBrush = new LinearGradientBrush(
                 new Rectangle(2, 2, 28, 28),
-                Color.FromArgb(38, 38, 46),
-                Color.FromArgb(20, 20, 25),
-                90f);
+                Color.FromArgb(37, 117, 252),
+                Color.FromArgb(11, 87, 208),
+                65f);
 
-            using var path = RoundedRect(new Rectangle(2, 2, 28, 28), 8);
+            using var path = RoundedRect(new Rectangle(2, 2, 28, 28), 7);
             g.FillPath(bgBrush, path);
-            using var borderSpec = new Pen(Color.FromArgb(75, 255, 255, 255), 1f);
-            g.DrawPath(borderSpec, path);
 
-            // Secondary child Direct-bypass branch from lower parent trunk
-            using (var bypassPen = new Pen(Color.FromArgb(92, 92, 104), 1.5f)
+            // Child subprocess route leg ('R' branch off 'P')
+            using (var childPen = new Pen(Color.FromArgb(168, 199, 250), 2.5f)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
                 LineJoin = LineJoin.Round
             })
             {
-                using var bypassPath = new GraphicsPath();
-                bypassPath.AddLine(9.8f, 19.5f, 15.2f, 19.5f);
-                bypassPath.AddBezier(15.2f, 19.5f, 17.5f, 19.5f, 18.5f, 22.0f, 21.0f, 22.0f);
-                g.DrawPath(bypassPen, bypassPath);
+                using var childPath = new GraphicsPath();
+                childPath.AddBezier(14.0f, 16.8f, 16.5f, 16.8f, 17.5f, 22.0f, 21.2f, 22.0f);
+                g.DrawPath(childPen, childPath);
+            }
+            using (var childNode = new SolidBrush(Color.FromArgb(168, 199, 250)))
+            {
+                g.FillEllipse(childNode, 21.6f - 1.6f, 22.0f - 1.6f, 3.2f, 3.2f);
             }
 
-            // Emerald proxy egress spur & node from P-loop apex
-            using (var egressPen = new Pen(Color.FromArgb(16, 185, 129), 1.9f)
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round
-            })
-            {
-                g.DrawLine(egressPen, 19.5f, 13.0f, 23.2f, 13.0f);
-            }
-            using (var egressBrush = new SolidBrush(Color.FromArgb(16, 185, 129)))
-            {
-                g.FillEllipse(egressBrush, 23.2f - 1.8f, 13.0f - 1.8f, 3.6f, 3.6f);
-            }
-
-            // Primary 'P' parent-process trunk & routing loop
-            using var pen = new Pen(Color.FromArgb(244, 244, 245), 2.3f)
+            // Primary 'P' parent-process stem & loop
+            using var pen = new Pen(Color.White, 2.75f)
             {
                 StartCap = LineCap.Round,
                 EndCap = LineCap.Round,
                 LineJoin = LineJoin.Round
             };
             using var pPath = new GraphicsPath();
-            pPath.AddLine(9.8f, 22.5f, 9.8f, 9.2f);
-            pPath.AddLine(9.8f, 9.2f, 16.0f, 9.2f);
-            pPath.AddArc(12.2f, 9.2f, 7.6f, 7.6f, 270f, 180f);
-            pPath.AddLine(16.0f, 16.8f, 9.8f, 16.8f);
+            pPath.AddLine(10.5f, 22.5f, 10.5f, 9.5f);
+            pPath.AddLine(10.5f, 9.5f, 16.2f, 9.5f);
+            pPath.AddArc(12.6f, 9.5f, 7.3f, 7.3f, 270f, 180f);
+            pPath.AddLine(16.2f, 16.8f, 10.5f, 16.8f);
             g.DrawPath(pen, pPath);
-
-            using (var rootBrush = new SolidBrush(Color.FromArgb(244, 244, 245)))
-            {
-                g.FillEllipse(rootBrush, 9.8f - 1.6f, 22.5f - 1.6f, 3.2f, 3.2f);
-            }
 
             if (active)
             {
-                using var dotBrush = new SolidBrush(Color.FromArgb(16, 185, 129));
-                using var dotBorder = new Pen(Color.FromArgb(16, 16, 19), 2f);
+                using var dotBrush = new SolidBrush(Color.FromArgb(22, 163, 74));
+                using var dotBorder = new Pen(Color.White, 1.8f);
                 g.FillEllipse(dotBrush, 21, 21, 9, 9);
                 g.DrawEllipse(dotBorder, 21, 21, 9, 9);
             }
