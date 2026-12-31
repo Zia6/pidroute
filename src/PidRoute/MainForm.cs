@@ -238,7 +238,9 @@ public sealed partial class MainForm : Form
         }
         ApplyWindowThemeChrome(Handle, ResolveIsDarkTheme(_settings.Theme));
 
-        var work = Screen.FromHandle(Handle).WorkingArea;
+        var work = _screenshotDir is not null
+            ? new Rectangle(0, 0, 1440, 920)
+            : Screen.FromHandle(Handle).WorkingArea;
         int dpi = DeviceDpi > 0 ? DeviceDpi : QueryPointDpi(new Point(work.Left + work.Width / 2, work.Top + work.Height / 2));
         var layout = CalculateCenteredLayout(work, dpi);
 
@@ -283,7 +285,9 @@ public sealed partial class MainForm : Form
         catch { cursorPt = Point.Empty; }
 
         var screen = Screen.FromPoint(cursorPt) ?? Screen.PrimaryScreen;
-        var work = screen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1040);
+        var work = _screenshotDir is not null
+            ? new Rectangle(0, 0, 1440, 920)
+            : (screen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1040));
         int dpi = QueryPointDpi(cursorPt);
         var layout = CalculateCenteredLayout(work, dpi);
 

@@ -36,8 +36,10 @@ jobs:
       - name: Capture Demo UI Screenshots
         shell: pwsh
         run: |
-          & artifacts/publish/win-x64/PidRoute.exe --demo-screenshot artifacts/screenshots
-          & artifacts/publish/win-x64/PidRoute.exe --demo-screenshot artifacts/screenshots --zh
+          $p1 = Start-Process -FilePath "artifacts/publish/win-x64/PidRoute.exe" -ArgumentList "--demo-screenshot","artifacts/screenshots" -PassThru
+          if (-not $p1.WaitForExit(30000)) { throw "Demo screenshot EN timed out" }
+          $p2 = Start-Process -FilePath "artifacts/publish/win-x64/PidRoute.exe" -ArgumentList "--demo-screenshot","artifacts/screenshots","--zh" -PassThru
+          if (-not $p2.WaitForExit(30000)) { throw "Demo screenshot ZH timed out" }
 
       - name: Upload Release Packages
         uses: actions/upload-artifact@v4

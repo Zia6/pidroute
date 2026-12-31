@@ -666,9 +666,9 @@
   /* Grid column layout for Rules table */
   .rules-head {
     display: grid;
-    grid-template-columns: 52px minmax(200px, 1.6fr) 128px 96px minmax(110px, 1fr) 98px 76px;
+    grid-template-columns: 44px minmax(160px, 1.8fr) 96px 78px minmax(96px, 1.1fr) 88px 78px;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     padding: 0 12px 10px;
     border-bottom: 1px solid var(--border-subtle);
     font-size: 11.5px;
@@ -685,14 +685,15 @@
   }
   .rule-row {
     display: grid;
-    grid-template-columns: 52px minmax(200px, 1.6fr) 128px 96px minmax(110px, 1fr) 98px 76px;
+    grid-template-columns: 44px minmax(160px, 1.8fr) 96px 78px minmax(96px, 1.1fr) 88px 78px;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     min-height: 58px;
     padding: 9px 12px;
     border-radius: 11px;
     transition: background 0.13s ease, opacity 0.15s ease;
   }
+  .rule-row > * { min-width: 0; }
   .rule-row:hover,
   .rule-block.expanded > .rule-row {
     background: var(--bg-row-hover) !important;
@@ -1159,9 +1160,9 @@
   /* ================= ANTIFY-STYLE PROXIES TABLE ================= */
   .proxies-head {
     display: grid;
-    grid-template-columns: minmax(160px, 1.4fr) 115px minmax(150px, 1.3fr) minmax(110px, 1fr) 112px;
+    grid-template-columns: minmax(140px, 1.4fr) 98px minmax(130px, 1.3fr) minmax(96px, 1fr) 104px;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     padding: 0 14px 10px;
     border-bottom: 1px solid var(--border-subtle);
     font-size: 11.5px;
@@ -1173,14 +1174,15 @@
   }
   .proxy-row {
     display: grid;
-    grid-template-columns: minmax(160px, 1.4fr) 115px minmax(150px, 1.3fr) minmax(110px, 1fr) 112px;
+    grid-template-columns: minmax(140px, 1.4fr) 98px minmax(130px, 1.3fr) minmax(96px, 1fr) 104px;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     min-height: 54px;
     padding: 10px 14px;
     border-radius: 11px;
     transition: background 0.13s ease;
   }
+  .proxy-row > * { min-width: 0; }
   .proxy-row:hover {
     background: var(--bg-row-hover) !important;
   }
@@ -1306,15 +1308,17 @@
   /* ================= ACTIVITY TABLE & COLLAPSIBLE LOGS ================= */
   .table-scroll { overflow-x: auto; }
   .table-scroll table { table-layout: fixed; width: 100%; min-width: 540px; border-collapse: collapse; }
-  #thTime { width: 78px; }
-  #thRoute { width: 18%; }
-  #thPing { width: 72px; }
-  #thTraffic { width: 98px; }
-  #thStatus { width: 88px; }
+  #thTime { width: 72px; }
+  #thProc { width: 24%; }
+  #thHost { width: 26%; }
+  #thRoute { width: 19%; }
+  #thPing { width: 64px; }
+  #thTraffic { width: 88px; }
+  #thStatus { width: 74px; }
 
   th {
     text-align: left;
-    padding: 0 12px 10px;
+    padding: 0 10px 10px;
     font-size: 11.5px;
     font-weight: 550;
     color: var(--text-muted);
@@ -1322,10 +1326,11 @@
     white-space: nowrap;
   }
   td {
-    padding: 10px 12px;
+    padding: 10px 10px;
     font-size: 12.5px;
     border-bottom: 1px solid var(--border-subtle);
     vertical-align: middle;
+    overflow: hidden;
   }
   tbody tr:nth-child(even) td { background: var(--bg-row-zebra); }
   tbody tr:hover td { background: var(--bg-row-hover); }
@@ -1339,8 +1344,15 @@
   .cell-latency { color: var(--c-ok); font-weight: 550; }
   .cell-status.error { color: var(--c-err); }
   .cell-nowrap { white-space: nowrap; }
+  .cell-host-wrap {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+  }
   .cell-host {
     color: var(--text-primary);
+    min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -1767,11 +1779,11 @@
   .toast-dot.warning { background: var(--c-warn); }
 
   @media (max-width: 1020px) {
-    .rules-head { grid-template-columns: 46px minmax(160px, 1.5fr) 104px 86px minmax(96px, 1fr) 84px 68px; gap: 8px; }
-    .rule-row { grid-template-columns: 46px minmax(160px, 1.5fr) 104px 86px minmax(96px, 1fr) 84px 68px; gap: 8px; }
-    .proxies-head, .proxy-row { grid-template-columns: minmax(140px, 1.3fr) 96px minmax(130px, 1.2fr) minmax(96px, 1fr) 100px; gap: 10px; }
-    .page-header, .sub-toolbar, .scroll-area { padding-left: 22px; padding-right: 22px; }
-    .proc-tree-drawer { margin-left: 48px; }
+    .sidebar { width: 204px; padding: 0 10px 10px; }
+    .rules-head, .rule-row { grid-template-columns: 38px minmax(130px, 1.6fr) 84px 68px minmax(78px, 1fr) 74px 68px; gap: 6px; padding-left: 8px; padding-right: 8px; }
+    .proxies-head, .proxy-row { grid-template-columns: minmax(115px, 1.3fr) 86px minmax(115px, 1.2fr) minmax(88px, 1fr) 96px; gap: 8px; padding-left: 10px; padding-right: 10px; }
+    .page-header, .sub-toolbar, .scroll-area { padding-left: 20px; padding-right: 20px; }
+    .proc-tree-drawer { margin-left: 44px; }
   }
 </style>
 <link rel="stylesheet" href="traffic.css">
@@ -3937,9 +3949,9 @@
               ${ancestrySub}
             </td>
             <td class="mono" title="${escapeHtml(c.host + ':' + c.destinationPort)}">
-              <span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort}</span>${v6Tag}${udpTag}
+              <div class="cell-host-wrap"><span class="cell-host">${escapeHtml(c.host)}:${c.destinationPort}</span>${v6Tag}${udpTag}</div>
             </td>
-            <td class="cell-route">${routeBadge}
+            <td class="cell-route"><div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${routeBadge}</div>
               ${c.failedPrimary ? `<div class="rule-target-line">${escapeHtml(t('viaBackup'))} · ${escapeHtml(c.failedPrimary)}</div>` : ''}
             </td>
             <td class="mono cell-latency">${lat}</td>
